@@ -1,0 +1,607 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_badge.dart';
+import '../../../../core/widgets/app_bottom_sheet.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/app_text_field.dart';
+import '../../../purchases/data/models/purchase_model.dart';
+import '../../../purchases/data/providers/purchase_providers.dart';
+import '../../../purchases/data/providers/purchase_sync_helper.dart';
+import '../../data/models/supplier_ledger_model.dart';
+import '../../data/models/supplier_model.dart';
+import '../../data/providers/supplier_providers.dart';
+import '../../data/repositories/supplier_repository.dart';
+import '../widgets/supplier_record_payment_sheet.dart';
+
+class SupplierDetailScreen extends ConsumerWidget {
+  final String supplierId;
+
+  const SupplierDetailScreen({super.key, required this.supplierId});
+
+  static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final supAsync = ref.watch(supplierDetailProvider(supplierId));
+
+    return supAsync.when(
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (err, _) => Scaffold(appBar: AppBar(), body: Center(child: Text('Error: $err'))),
+      data: (supplier) {
+        if (supplier == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: const AppEmptyState(
+              icon: Icons.local_shipping_outlined,
+              title: 'Supplier not found',
+              description: 'This supplier may have been removed.',
+            ),
+          );
+        }
+
+        return DefaultTabController(
+          length: 3,
+          child: Scaffold(
+            backgroundColor: AppColors.background,
+            appBar: AppBar(
+              title: Text(supplier.name),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: 'Edit Supplier',
+                  onPressed: () => context.push('/suppliers/${supplier.id}/edit'),
+                ),
+                PopupMenuButton<String>(
+                  onSelected: (value) async {
+                    if (value == 'delete') {
+                      _confirmDelete(context, ref, supplier);
+                    } else if (value == 'adjust') {
+                      _openAdjustBalanceSheet(context, ref, supplier);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'adjust', child: Text('Adjust Outstanding Balance')),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Delete Supplier', style: TextStyle(color: AppColors.error)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            body: Column(
+              children: [
+                // Profile Header Summary
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: AppColors.primaryLighter,
+                            child: Text(
+                              supplier.initials,
+                              style: AppTypography.button.copyWith(color: AppColors.primary),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    AppBadge(label: supplier.type.label, type: AppBadgeType.info, showDot: false),
+                                    if (supplier.uiId.isNotEmpty)
+                                      Text(supplier.uiId, style: AppTypography.caption),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(supplier.phone, style: AppTypography.bodySmall),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text('Payable Due', style: AppTypography.caption),
+                              Text(
+                                _inr.format(supplier.outstanding),
+                                style: AppTypography.monoBold.copyWith(
+                                  fontSize: 16,
+                                  color: supplier.hasOutstanding ? AppColors.error : AppColors.success,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => context.push('/purchases/add?supplierId=${supplier.id}'),
+                              icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
+                              label: const Text('Add Purchase'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                              onPressed: supplier.hasOutstanding
+                                  ? () => SupplierRecordPaymentSheet.show(
+                                        context,
+                                        supplierId: supplier.id,
+                                        supplierName: supplier.name,
+                                      )
+                                  : () => _openAdjustBalanceSheet(context, ref, supplier),
+                              icon: Icon(
+                                supplier.hasOutstanding
+                                    ? Icons.payments_outlined
+                                    : Icons.tune_rounded,
+                                size: 16,
+                              ),
+                              label: Text(supplier.hasOutstanding ? 'Record Payment' : 'Adjust Due'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const Material(
+                  color: Colors.white,
+                  child: TabBar(
+                    labelColor: AppColors.primary,
+                    unselectedLabelColor: AppColors.textSecondary,
+                    indicatorColor: AppColors.primary,
+                    tabs: [
+                      Tab(text: 'General Info'),
+                      Tab(text: 'Purchases'),
+                      Tab(text: 'Payment Ledger'),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _GeneralInfoTab(supplier: supplier),
+                      _SupplierPurchasesTab(supplier: supplier),
+                      _SupplierLedgerTab(supplier: supplier),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openAdjustBalanceSheet(BuildContext context, WidgetRef ref, SupplierModel supplier) {
+    String mode = 'INCREMENT';
+    final amountCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+    String? errorMsg;
+
+    AppBottomSheet.show(
+      context: context,
+      title: 'Update Outstanding Balance',
+      child: StatefulBuilder(
+        builder: (ctx, setModalState) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current Payable: ${_inr.format(supplier.outstanding)}',
+                  style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ('INCREMENT', 'Add (+)'),
+                    ('DECREMENT', 'Subtract (-)'),
+                    ('DIRECT', 'Set Direct'),
+                  ].map((item) {
+                    return ChoiceChip(
+                      label: Text(item.$2),
+                      selected: mode == item.$1,
+                      selectedColor: AppColors.primaryLighter,
+                      onSelected: (_) => setModalState(() => mode = item.$1),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                AppTextField(
+                  label: 'Amount (₹)',
+                  hint: '0.00',
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  errorText: errorMsg,
+                ),
+                const SizedBox(height: 12),
+                AppTextField(
+                  label: 'Reason / Notes *',
+                  hint: 'e.g. Opening payable adjustment',
+                  controller: reasonCtrl,
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 16),
+                AppButton(
+                  text: 'Apply Adjustment',
+                  isFullWidth: true,
+                  onPressed: () async {
+                    final amt = double.tryParse(amountCtrl.text.trim()) ?? -1;
+                    final notes = reasonCtrl.text.trim();
+                    if (amt < 0 || (mode != 'DIRECT' && amt <= 0)) {
+                      setModalState(() => errorMsg = 'Enter a valid amount');
+                      return;
+                    }
+                    if (notes.isEmpty) {
+                      setModalState(() => errorMsg = 'Reason / notes is required');
+                      return;
+                    }
+                    await ref.read(supplierRepositoryProvider).updateOutstanding(
+                          supplierId: supplier.id,
+                          mode: mode,
+                          amount: amt,
+                          notes: notes,
+                        );
+                    invalidatePurchaseAndSupplierProviders(ref, supplierId: supplier.id);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref, SupplierModel supplier) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Supplier'),
+        content: Text('Delete "${supplier.name}"? Suppliers with outstanding payables cannot be deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await ref.read(supplierRepositoryProvider).deleteSupplier(supplier.id);
+      invalidatePurchaseAndSupplierProviders(ref, supplierId: supplier.id);
+      if (context.mounted) context.pop();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
+      }
+    }
+  }
+}
+
+class _GeneralInfoTab extends StatelessWidget {
+  final SupplierModel supplier;
+
+  const _GeneralInfoTab({required this.supplier});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Contact & Tax Details', style: AppTypography.h4),
+              const SizedBox(height: 10),
+              _infoRow('Phone', supplier.phone),
+              _infoRow('Email', supplier.email ?? '—'),
+              _infoRow('GSTIN', supplier.gstNumber ?? '—'),
+              _infoRow('Supplier Type', supplier.type.label),
+              _infoRow(
+                'Address',
+                supplier.address.formatted.isEmpty ? '—' : supplier.address.formatted,
+              ),
+              if (supplier.internalNotes != null) _infoRow('Notes', supplier.internalNotes!),
+            ],
+          ),
+        ),
+        if (supplier.contactPerson != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Point of Contact', style: AppTypography.h4),
+                const SizedBox(height: 10),
+                _infoRow('Name', supplier.contactPerson!.name),
+                if (supplier.contactPerson!.designation != null)
+                  _infoRow('Designation', supplier.contactPerson!.designation!),
+                if (supplier.contactPerson!.mobileNumber != null)
+                  _infoRow('Mobile', supplier.contactPerson!.mobileNumber!),
+                if (supplier.contactPerson!.email != null)
+                  _infoRow('Email', supplier.contactPerson!.email!),
+              ],
+            ),
+          ),
+        ],
+        if (supplier.customFields.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Custom Fields', style: AppTypography.h4),
+                const SizedBox(height: 10),
+                ...supplier.customFields.map(
+                  (cf) => _infoRow(
+                    cf.label ?? cf.fieldId,
+                    cf.value == 'true' ? 'Yes' : (cf.value == 'false' ? 'No' : cf.value),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 112, child: Text(label, style: AppTypography.caption)),
+          Expanded(
+            child: Text(value, style: AppTypography.bodyMedium),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SupplierPurchasesTab extends ConsumerWidget {
+  final SupplierModel supplier;
+
+  const _SupplierPurchasesTab({required this.supplier});
+
+  static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asyncList = ref.watch(purchasesBySupplierProvider(supplier.id));
+
+    return asyncList.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Error: $e')),
+      data: (list) {
+        if (list.isEmpty) {
+          return const AppEmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'No purchases yet',
+            description: 'Purchases and POs linked to this supplier will appear here.',
+          );
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: list.length,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (_, i) {
+            final po = list[i];
+            final due = po.effectiveOutstanding;
+            return AppCard(
+              onTap: () => context.push('/purchases/${po.id}'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          po.invoiceNo.isNotEmpty ? '${po.uiId} · ${po.invoiceNo}' : po.uiId,
+                          style: AppTypography.monoBold,
+                        ),
+                      ),
+                      AppBadge(
+                        label: po.status.label,
+                        type: po.status == PurchaseStatus.cancelled
+                            ? AppBadgeType.error
+                            : (po.status == PurchaseStatus.draft
+                                ? AppBadgeType.neutral
+                                : AppBadgeType.purchase),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${DateFormat('dd MMM yyyy').format(po.purchaseDate)} · ${po.type.label}',
+                    style: AppTypography.caption,
+                  ),
+                  const Divider(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Net Total', style: AppTypography.caption),
+                          Text(_inr.format(po.effectiveNetTotal), style: AppTypography.monoBold),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('Outstanding', style: AppTypography.caption),
+                          Text(
+                            _inr.format(due),
+                            style: AppTypography.monoBold.copyWith(
+                              color: due > 0.009 ? AppColors.error : AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (due > 0.009)
+                        TextButton(
+                          onPressed: () => SupplierRecordPaymentSheet.show(
+                            context,
+                            supplierId: supplier.id,
+                            supplierName: supplier.name,
+                            initialPurchaseId: po.id,
+                          ),
+                          child: const Text('Pay'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _SupplierLedgerTab extends ConsumerWidget {
+  final SupplierModel supplier;
+
+  const _SupplierLedgerTab({required this.supplier});
+
+  static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asyncLedger = ref.watch(supplierLedgerProvider(supplier.id));
+
+    return asyncLedger.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Error: $e')),
+      data: (entries) {
+        if (entries.isEmpty) {
+          return const AppEmptyState(
+            icon: Icons.menu_book_outlined,
+            title: 'No ledger entries',
+            description: 'Purchases, payments, returns, and balance adjustments appear here chronologically.',
+          );
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: entries.length,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (_, i) {
+            final entry = entries[i];
+            final badgeType = _badgeForEntry(entry);
+            final sign = entry.type.isCreditToPayable
+                ? '+'
+                : (entry.type == SupplierLedgerEntryType.balanceDirectSet ? '=' : '−');
+            final amtColor = entry.type.isCreditToPayable ? AppColors.error : AppColors.success;
+
+            return AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      AppBadge(label: entry.type.badgeLabel, type: badgeType),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          entry.referenceNo,
+                          style: AppTypography.monoBold.copyWith(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '$sign${_inr.format(entry.amount)}',
+                        style: AppTypography.monoBold.copyWith(color: amtColor),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (entry.notes != null && entry.notes!.isNotEmpty)
+                    Text(entry.notes!, style: AppTypography.bodySmall),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        DateFormat('dd MMM yyyy, hh:mm a').format(entry.timestamp),
+                        style: AppTypography.caption,
+                      ),
+                      Text(
+                        'Bal: ${_inr.format(entry.runningSupplierBalance)}',
+                        style: AppTypography.captionBold,
+                      ),
+                    ],
+                  ),
+                  if (entry.runningInvoiceBalance != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Invoice Remaining: ${_inr.format(entry.runningInvoiceBalance)}',
+                      style: AppTypography.caption,
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  AppBadgeType _badgeForEntry(SupplierLedgerEntry e) {
+    switch (e.type) {
+      case SupplierLedgerEntryType.purchase:
+      case SupplierLedgerEntryType.poReceipt:
+        return AppBadgeType.purchase;
+      case SupplierLedgerEntryType.payment:
+        return AppBadgeType.success;
+      case SupplierLedgerEntryType.purchaseReturnAdjusted:
+        return AppBadgeType.warning;
+      case SupplierLedgerEntryType.purchaseReturnRefund:
+        return AppBadgeType.purchaseReturn;
+      case SupplierLedgerEntryType.balanceIncrement:
+      case SupplierLedgerEntryType.balanceDecrement:
+      case SupplierLedgerEntryType.balanceDirectSet:
+        return AppBadgeType.stockAdjustment;
+    }
+  }
+}

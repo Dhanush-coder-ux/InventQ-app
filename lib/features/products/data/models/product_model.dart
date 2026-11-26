@@ -1,0 +1,622 @@
+import 'package:flutter/foundation.dart';
+import '../../utils/pricing_calculator.dart';
+
+enum SerialStatus { available, allocated, sold, defective }
+
+class ProductSerialModel {
+  final String id;
+  final String? variantId;
+  final String serialNumber;
+  final SerialStatus status;
+  final DateTime? createdAt;
+
+  const ProductSerialModel({
+    required this.id,
+    this.variantId,
+    required this.serialNumber,
+    this.status = SerialStatus.available,
+    this.createdAt,
+  });
+
+  ProductSerialModel copyWith({
+    String? id,
+    String? variantId,
+    String? serialNumber,
+    SerialStatus? status,
+    DateTime? createdAt,
+  }) {
+    return ProductSerialModel(
+      id: id ?? this.id,
+      variantId: variantId ?? this.variantId,
+      serialNumber: serialNumber ?? this.serialNumber,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'variantId': variantId,
+        'serialNumber': serialNumber,
+        'status': status.name,
+        'createdAt': createdAt?.toIso8601String(),
+      };
+
+  factory ProductSerialModel.fromJson(Map<String, dynamic> json) {
+    return ProductSerialModel(
+      id: json['id'] as String,
+      variantId: json['variantId'] as String?,
+      serialNumber: json['serialNumber'] as String,
+      status: SerialStatus.values.firstWhere(
+        (e) => e.name == json['status'],
+        orElse: () => SerialStatus.available,
+      ),
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'] as String)
+          : null,
+    );
+  }
+}
+
+class ProductBatchModel {
+  final String id;
+  final String batchNumber;
+  final DateTime mfgDate;
+  final DateTime expDate;
+  final double initialQty;
+  final double currentQty;
+  final double costPrice;
+
+  const ProductBatchModel({
+    required this.id,
+    required this.batchNumber,
+    required this.mfgDate,
+    required this.expDate,
+    required this.initialQty,
+    required this.currentQty,
+    required this.costPrice,
+  });
+
+  bool get isExpired => DateTime.now().isAfter(expDate);
+
+  bool get isNearExpiry {
+    if (isExpired) return false;
+    final diff = expDate.difference(DateTime.now()).inDays;
+    return diff <= 30;
+  }
+
+  int get daysUntilExpiry => expDate.difference(DateTime.now()).inDays;
+
+  ProductBatchModel copyWith({
+    String? id,
+    String? batchNumber,
+    DateTime? mfgDate,
+    DateTime? expDate,
+    double? initialQty,
+    double? currentQty,
+    double? costPrice,
+  }) {
+    return ProductBatchModel(
+      id: id ?? this.id,
+      batchNumber: batchNumber ?? this.batchNumber,
+      mfgDate: mfgDate ?? this.mfgDate,
+      expDate: expDate ?? this.expDate,
+      initialQty: initialQty ?? this.initialQty,
+      currentQty: currentQty ?? this.currentQty,
+      costPrice: costPrice ?? this.costPrice,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'batchNumber': batchNumber,
+        'mfgDate': mfgDate.toIso8601String(),
+        'expDate': expDate.toIso8601String(),
+        'initialQty': initialQty,
+        'currentQty': currentQty,
+        'costPrice': costPrice,
+      };
+
+  factory ProductBatchModel.fromJson(Map<String, dynamic> json) {
+    return ProductBatchModel(
+      id: json['id'] as String,
+      batchNumber: json['batchNumber'] as String,
+      mfgDate: DateTime.parse(json['mfgDate'] as String),
+      expDate: DateTime.parse(json['expDate'] as String),
+      initialQty: (json['initialQty'] as num).toDouble(),
+      currentQty: (json['currentQty'] as num).toDouble(),
+      costPrice: (json['costPrice'] as num).toDouble(),
+    );
+  }
+}
+
+class ProductVariantModel {
+  final String id;
+  final String sku;
+  final String? barcode;
+  final Map<String, String> attributes; // e.g. {'Color': 'Black', 'Size': 'XL'}
+  final double sellingPrice;
+  final double costPrice;
+  final double? mrp;
+  final double stock;
+  final double reorderPoint;
+  final bool isActive;
+
+  const ProductVariantModel({
+    required this.id,
+    required this.sku,
+    this.barcode,
+    required this.attributes,
+    required this.sellingPrice,
+    required this.costPrice,
+    this.mrp,
+    this.stock = 0,
+    this.reorderPoint = 1,
+    this.isActive = true,
+  });
+
+  String get displayName {
+    if (attributes.isEmpty) return sku;
+    return attributes.values.join(' / ');
+  }
+
+  ProductVariantModel copyWith({
+    String? id,
+    String? sku,
+    String? barcode,
+    Map<String, String>? attributes,
+    double? sellingPrice,
+    double? costPrice,
+    double? mrp,
+    double? stock,
+    double? reorderPoint,
+    bool? isActive,
+  }) {
+    return ProductVariantModel(
+      id: id ?? this.id,
+      sku: sku ?? this.sku,
+      barcode: barcode ?? this.barcode,
+      attributes: attributes ?? this.attributes,
+      sellingPrice: sellingPrice ?? this.sellingPrice,
+      costPrice: costPrice ?? this.costPrice,
+      mrp: mrp ?? this.mrp,
+      stock: stock ?? this.stock,
+      reorderPoint: reorderPoint ?? this.reorderPoint,
+      isActive: isActive ?? this.isActive,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'sku': sku,
+        'barcode': barcode,
+        'attributes': attributes,
+        'sellingPrice': sellingPrice,
+        'costPrice': costPrice,
+        'mrp': mrp,
+        'stock': stock,
+        'reorderPoint': reorderPoint,
+        'isActive': isActive,
+      };
+
+  factory ProductVariantModel.fromJson(Map<String, dynamic> json) {
+    return ProductVariantModel(
+      id: json['id'] as String,
+      sku: json['sku'] as String,
+      barcode: json['barcode'] as String?,
+      attributes: Map<String, String>.from(json['attributes'] as Map),
+      sellingPrice: (json['sellingPrice'] as num).toDouble(),
+      costPrice: (json['costPrice'] as num).toDouble(),
+      mrp: json['mrp'] != null ? (json['mrp'] as num).toDouble() : null,
+      stock: (json['stock'] as num?)?.toDouble() ?? 0,
+      reorderPoint: (json['reorderPoint'] as num?)?.toDouble() ?? 1,
+      isActive: json['isActive'] as bool? ?? true,
+    );
+  }
+}
+
+class StockMovementModel {
+  final String id;
+  final String type; // 'sale', 'purchase', 'adjustment', 'return'
+  final double quantity; // positive for in, negative for out
+  final String referenceNo;
+  final DateTime timestamp;
+  final String? note;
+
+  const StockMovementModel({
+    required this.id,
+    required this.type,
+    required this.quantity,
+    required this.referenceNo,
+    required this.timestamp,
+    this.note,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'quantity': quantity,
+        'referenceNo': referenceNo,
+        'timestamp': timestamp.toIso8601String(),
+        'note': note,
+      };
+
+  factory StockMovementModel.fromJson(Map<String, dynamic> json) {
+    return StockMovementModel(
+      id: json['id'] as String,
+      type: json['type'] as String,
+      quantity: (json['quantity'] as num).toDouble(),
+      referenceNo: json['referenceNo'] as String,
+      timestamp: DateTime.parse(json['timestamp'] as String),
+      note: json['note'] as String?,
+    );
+  }
+}
+
+class PurchaseHistoryItem {
+  final String id;
+  final String poNumber;
+  final String vendorName;
+  final DateTime date;
+  final double unitPrice;
+  final double allocatedCharges;
+  final double landedCost;
+  final double qty;
+
+  const PurchaseHistoryItem({
+    required this.id,
+    required this.poNumber,
+    required this.vendorName,
+    required this.date,
+    required this.unitPrice,
+    required this.allocatedCharges,
+    required this.landedCost,
+    required this.qty,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'poNumber': poNumber,
+        'vendorName': vendorName,
+        'date': date.toIso8601String(),
+        'unitPrice': unitPrice,
+        'allocatedCharges': allocatedCharges,
+        'landedCost': landedCost,
+        'qty': qty,
+      };
+
+  factory PurchaseHistoryItem.fromJson(Map<String, dynamic> json) {
+    return PurchaseHistoryItem(
+      id: json['id'] as String,
+      poNumber: json['poNumber'] as String,
+      vendorName: json['vendorName'] as String,
+      date: DateTime.parse(json['date'] as String),
+      unitPrice: (json['unitPrice'] as num).toDouble(),
+      allocatedCharges: (json['allocatedCharges'] as num).toDouble(),
+      landedCost: (json['landedCost'] as num).toDouble(),
+      qty: (json['qty'] as num).toDouble(),
+    );
+  }
+}
+
+@immutable
+class ProductModel {
+  final String id;
+  final String name;
+  final String brand;
+  final String categoryId;
+  final String categoryName;
+  final String unitId;
+  final String unitName;
+  final String? description;
+  final String barcode;
+  final String sku;
+  final String? hsnCode;
+
+  // Pricing & Tax
+  final double? mrp;
+  final double sellingPrice; // ALWAYS Inclusive of GST
+  final double costPrice;
+  final bool buyPriceTaxInclusive;
+  final double gstRate; // 0, 5, 12, 18, 28
+
+  // Discounts
+  final double discountPercent;
+  final double discountAmount;
+  final DateTime? offerValidUntil;
+
+  // Stock & Inventory
+  final bool trackStock;
+  final double openingStock;
+  final double currentStock;
+  final double reorderPoint;
+  final double? maxStock;
+  final String? location; // Shelf / Rack / Bin
+  final bool visibleOnline;
+
+  // Tracking Modes
+  final bool hasVariants;
+  final bool batchTracking;
+  final bool serialTracking;
+
+  // Nested Collections
+  final List<ProductVariantModel> variants;
+  final List<ProductBatchModel> batches;
+  final List<ProductSerialModel> serials;
+  final List<StockMovementModel> stockMovements;
+  final List<PurchaseHistoryItem> purchaseHistory;
+  final List<String> imageUrls;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const ProductModel({
+    required this.id,
+    required this.name,
+    required this.brand,
+    required this.categoryId,
+    required this.categoryName,
+    required this.unitId,
+    required this.unitName,
+    this.description,
+    required this.barcode,
+    required this.sku,
+    this.hsnCode,
+    this.mrp,
+    required this.sellingPrice,
+    required this.costPrice,
+    this.buyPriceTaxInclusive = false,
+    this.gstRate = 0.0,
+    this.discountPercent = 0.0,
+    this.discountAmount = 0.0,
+    this.offerValidUntil,
+    this.trackStock = true,
+    this.openingStock = 0.0,
+    this.currentStock = 0.0,
+    this.reorderPoint = 1.0,
+    this.maxStock,
+    this.location,
+    this.visibleOnline = true,
+    this.hasVariants = false,
+    this.batchTracking = false,
+    this.serialTracking = false,
+    this.variants = const [],
+    this.batches = const [],
+    this.serials = const [],
+    this.stockMovements = const [],
+    this.purchaseHistory = const [],
+    this.imageUrls = const [],
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  // Effective stock computed across variants/batches if enabled
+  double get effectiveStock {
+    if (!trackStock) return 999.0;
+    if (hasVariants && variants.isNotEmpty) {
+      return variants
+          .where((v) => v.isActive)
+          .fold<double>(0.0, (sum, v) => sum + v.stock);
+    }
+    if (batchTracking && batches.isNotEmpty) {
+      return batches.fold<double>(0.0, (sum, b) => sum + b.currentQty);
+    }
+    if (serialTracking && serials.isNotEmpty) {
+      return serials
+          .where((s) => s.status == SerialStatus.available)
+          .length
+          .toDouble();
+    }
+    return currentStock;
+  }
+
+  bool get isOutOfStock => trackStock && effectiveStock <= 0;
+  bool get isLowStock =>
+      trackStock && effectiveStock > 0 && effectiveStock <= reorderPoint;
+
+  String get stockStatusText {
+    if (!trackStock) return 'Service / Non-Stocked';
+    if (isOutOfStock) return 'Out of Stock';
+    if (isLowStock) return 'Low Stock';
+    return 'In Stock';
+  }
+
+  ProductEffectivePricing get effectivePricing {
+    return PricingCalculator.calculateProductEffectivePrice(
+      mrp: mrp,
+      sellingPrice: sellingPrice,
+      gstRate: gstRate,
+      discountPercent: discountPercent,
+      offerValidUntil: offerValidUntil,
+      costPrice: costPrice,
+      costGstInclusive: buyPriceTaxInclusive,
+      isGstRegistered: true,
+    );
+  }
+
+  double get profit => effectivePricing.profit ?? 0.0;
+  double get marginPercent => effectivePricing.marginPercent ?? 0.0;
+
+  ProductModel copyWith({
+    String? id,
+    String? name,
+    String? brand,
+    String? categoryId,
+    String? categoryName,
+    String? unitId,
+    String? unitName,
+    String? description,
+    String? barcode,
+    String? sku,
+    String? hsnCode,
+    double? mrp,
+    double? sellingPrice,
+    double? costPrice,
+    bool? buyPriceTaxInclusive,
+    double? gstRate,
+    double? discountPercent,
+    double? discountAmount,
+    DateTime? offerValidUntil,
+    bool? trackStock,
+    double? openingStock,
+    double? currentStock,
+    double? reorderPoint,
+    double? maxStock,
+    String? location,
+    bool? visibleOnline,
+    bool? hasVariants,
+    bool? batchTracking,
+    bool? serialTracking,
+    List<ProductVariantModel>? variants,
+    List<ProductBatchModel>? batches,
+    List<ProductSerialModel>? serials,
+    List<StockMovementModel>? stockMovements,
+    List<PurchaseHistoryItem>? purchaseHistory,
+    List<String>? imageUrls,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return ProductModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      brand: brand ?? this.brand,
+      categoryId: categoryId ?? this.categoryId,
+      categoryName: categoryName ?? this.categoryName,
+      unitId: unitId ?? this.unitId,
+      unitName: unitName ?? this.unitName,
+      description: description ?? this.description,
+      barcode: barcode ?? this.barcode,
+      sku: sku ?? this.sku,
+      hsnCode: hsnCode ?? this.hsnCode,
+      mrp: mrp ?? this.mrp,
+      sellingPrice: sellingPrice ?? this.sellingPrice,
+      costPrice: costPrice ?? this.costPrice,
+      buyPriceTaxInclusive: buyPriceTaxInclusive ?? this.buyPriceTaxInclusive,
+      gstRate: gstRate ?? this.gstRate,
+      discountPercent: discountPercent ?? this.discountPercent,
+      discountAmount: discountAmount ?? this.discountAmount,
+      offerValidUntil: offerValidUntil ?? this.offerValidUntil,
+      trackStock: trackStock ?? this.trackStock,
+      openingStock: openingStock ?? this.openingStock,
+      currentStock: currentStock ?? this.currentStock,
+      reorderPoint: reorderPoint ?? this.reorderPoint,
+      maxStock: maxStock ?? this.maxStock,
+      location: location ?? this.location,
+      visibleOnline: visibleOnline ?? this.visibleOnline,
+      hasVariants: hasVariants ?? this.hasVariants,
+      batchTracking: batchTracking ?? this.batchTracking,
+      serialTracking: serialTracking ?? this.serialTracking,
+      variants: variants ?? this.variants,
+      batches: batches ?? this.batches,
+      serials: serials ?? this.serials,
+      stockMovements: stockMovements ?? this.stockMovements,
+      purchaseHistory: purchaseHistory ?? this.purchaseHistory,
+      imageUrls: imageUrls ?? this.imageUrls,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'brand': brand,
+        'categoryId': categoryId,
+        'categoryName': categoryName,
+        'unitId': unitId,
+        'unitName': unitName,
+        'description': description,
+        'barcode': barcode,
+        'sku': sku,
+        'hsnCode': hsnCode,
+        'mrp': mrp,
+        'sellingPrice': sellingPrice,
+        'costPrice': costPrice,
+        'buyPriceTaxInclusive': buyPriceTaxInclusive,
+        'gstRate': gstRate,
+        'discountPercent': discountPercent,
+        'discountAmount': discountAmount,
+        'offerValidUntil': offerValidUntil?.toIso8601String(),
+        'trackStock': trackStock,
+        'openingStock': openingStock,
+        'currentStock': currentStock,
+        'reorderPoint': reorderPoint,
+        'maxStock': maxStock,
+        'location': location,
+        'visibleOnline': visibleOnline,
+        'hasVariants': hasVariants,
+        'batchTracking': batchTracking,
+        'serialTracking': serialTracking,
+        'variants': variants.map((v) => v.toJson()).toList(),
+        'batches': batches.map((b) => b.toJson()).toList(),
+        'serials': serials.map((s) => s.toJson()).toList(),
+        'stockMovements': stockMovements.map((m) => m.toJson()).toList(),
+        'purchaseHistory': purchaseHistory.map((p) => p.toJson()).toList(),
+        'imageUrls': imageUrls,
+        'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+      };
+
+  factory ProductModel.fromJson(Map<String, dynamic> json) {
+    return ProductModel(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      brand: json['brand'] as String,
+      categoryId: json['categoryId'] as String,
+      categoryName: json['categoryName'] as String,
+      unitId: json['unitId'] as String,
+      unitName: json['unitName'] as String,
+      description: json['description'] as String?,
+      barcode: json['barcode'] as String,
+      sku: json['sku'] as String,
+      hsnCode: json['hsnCode'] as String?,
+      mrp: json['mrp'] != null ? (json['mrp'] as num).toDouble() : null,
+      sellingPrice: (json['sellingPrice'] as num).toDouble(),
+      costPrice: (json['costPrice'] as num).toDouble(),
+      buyPriceTaxInclusive: json['buyPriceTaxInclusive'] as bool? ?? false,
+      gstRate: (json['gstRate'] as num?)?.toDouble() ?? 0.0,
+      discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0.0,
+      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
+      offerValidUntil: json['offerValidUntil'] != null
+          ? DateTime.tryParse(json['offerValidUntil'] as String)
+          : null,
+      trackStock: json['trackStock'] as bool? ?? true,
+      openingStock: (json['openingStock'] as num?)?.toDouble() ?? 0.0,
+      currentStock: (json['currentStock'] as num?)?.toDouble() ?? 0.0,
+      reorderPoint: (json['reorderPoint'] as num?)?.toDouble() ?? 1.0,
+      maxStock: json['maxStock'] != null
+          ? (json['maxStock'] as num).toDouble()
+          : null,
+      location: json['location'] as String?,
+      visibleOnline: json['visibleOnline'] as bool? ?? true,
+      hasVariants: json['hasVariants'] as bool? ?? false,
+      batchTracking: json['batchTracking'] as bool? ?? false,
+      serialTracking: json['serialTracking'] as bool? ?? false,
+      variants: (json['variants'] as List<dynamic>?)
+              ?.map((v) => ProductVariantModel.fromJson(v as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      batches: (json['batches'] as List<dynamic>?)
+              ?.map((b) => ProductBatchModel.fromJson(b as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      serials: (json['serials'] as List<dynamic>?)
+              ?.map((s) => ProductSerialModel.fromJson(s as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      stockMovements: (json['stockMovements'] as List<dynamic>?)
+              ?.map((m) => StockMovementModel.fromJson(m as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      purchaseHistory: (json['purchaseHistory'] as List<dynamic>?)
+              ?.map((p) => PurchaseHistoryItem.fromJson(p as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      imageUrls: (json['imageUrls'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      updatedAt: DateTime.parse(json['updatedAt'] as String),
+    );
+  }
+}

@@ -1,0 +1,242 @@
+import '../../../../core/utils/pricing_calculator.dart';
+import '../../../billing/data/models/customer_model.dart';
+
+class SaleItemModel {
+  final String id;
+  final String productId;
+  final String name;
+  final String barcode;
+  final double quantity;
+  final double returnedQuantity;
+  final double unitPrice; // Inclusive selling price
+  final double? mrp;
+  final double discountAmount;
+  final double finalInclusive;
+  final double taxableValue;
+  final double gstRate;
+  final double gstAmount;
+  final String? variantId;
+  final String? variantName;
+  final String? batchId;
+  final String? batchName;
+  final DateTime? expiryDate;
+  final List<String> serialNumbers;
+  final String unit;
+  final String hsnCode;
+  final String? status; // 'REFUNDED', 'EXCHANGED', null
+
+  const SaleItemModel({
+    required this.id,
+    required this.productId,
+    required this.name,
+    required this.barcode,
+    required this.quantity,
+    this.returnedQuantity = 0.0,
+    required this.unitPrice,
+    this.mrp,
+    this.discountAmount = 0.0,
+    required this.finalInclusive,
+    required this.taxableValue,
+    this.gstRate = 18.0,
+    this.gstAmount = 0.0,
+    this.variantId,
+    this.variantName,
+    this.batchId,
+    this.batchName,
+    this.expiryDate,
+    this.serialNumbers = const [],
+    this.unit = 'pcs',
+    this.hsnCode = '',
+    this.status,
+  });
+
+  /// Quantity available for return / exchange
+  double get availableForReturn => (quantity - returnedQuantity).clamp(0.0, double.infinity);
+
+  /// Check if fully returned
+  bool get isFullyReturned => returnedQuantity >= quantity;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'product_id': productId,
+    'name': name,
+    'barcode': barcode,
+    'quantity': quantity,
+    'returned_quantity': returnedQuantity,
+    'unit_price': unitPrice,
+    'mrp': mrp,
+    'discount_amount': discountAmount,
+    'final_inclusive': finalInclusive,
+    'taxable_value': taxableValue,
+    'gst_rate': gstRate,
+    'gst_amount': gstAmount,
+    'variant_id': variantId,
+    'variant_name': variantName,
+    'batch_id': batchId,
+    'batch_name': batchName,
+    'expiry_date': expiryDate?.toIso8601String(),
+    'serial_numbers': serialNumbers,
+    'unit': unit,
+    'hsn_code': hsnCode,
+    'status': status,
+  };
+
+  factory SaleItemModel.fromJson(Map<String, dynamic> json) => SaleItemModel(
+    id: json['id'] as String? ?? '',
+    productId: (json['product_id'] ?? json['inventory_id'] ?? '') as String,
+    name: json['name'] as String? ?? 'Item',
+    barcode: (json['barcode'] ?? json['sku'] ?? '') as String,
+    quantity: (json['quantity'] ?? json['qty'] as num?)?.toDouble() ?? 1.0,
+    returnedQuantity: (json['returned_quantity'] as num?)?.toDouble() ?? 0.0,
+    unitPrice: (json['unit_price'] ?? json['price'] as num?)?.toDouble() ?? 0.0,
+    mrp: (json['mrp'] as num?)?.toDouble(),
+    discountAmount: (json['discount_amount'] as num?)?.toDouble() ?? 0.0,
+    finalInclusive: (json['final_inclusive'] ?? json['total_amount'] as num?)?.toDouble() ?? 0.0,
+    taxableValue: (json['taxable_value'] ?? json['taxable_amount'] as num?)?.toDouble() ?? 0.0,
+    gstRate: (json['gst_rate'] as num?)?.toDouble() ?? 18.0,
+    gstAmount: (json['gst_amount'] as num?)?.toDouble() ?? 0.0,
+    variantId: json['variant_id'] as String?,
+    variantName: json['variant_name'] as String?,
+    batchId: json['batch_id'] as String?,
+    batchName: (json['batch_name'] ?? json['batch_number']) as String?,
+    expiryDate: json['expiry_date'] != null ? DateTime.tryParse(json['expiry_date']) : null,
+    serialNumbers: (json['serial_numbers'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+    unit: json['unit'] as String? ?? 'pcs',
+    hsnCode: (json['hsn_code'] ?? json['hsn']) as String? ?? '',
+    status: json['status'] as String?,
+  );
+}
+
+class SaleReturnRecordModel {
+  final String id;
+  final String returnUiId;
+  final DateTime date;
+  final String mode; // 'refund' or 'exchange'
+  final double amount;
+  final String paymentMode;
+  final String reason;
+  final List<String> returnedItemNames;
+
+  const SaleReturnRecordModel({
+    required this.id,
+    required this.returnUiId,
+    required this.date,
+    required this.mode,
+    required this.amount,
+    required this.paymentMode,
+    required this.reason,
+    required this.returnedItemNames,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'return_ui_id': returnUiId,
+    'date': date.toIso8601String(),
+    'mode': mode,
+    'amount': amount,
+    'payment_mode': paymentMode,
+    'reason': reason,
+    'returned_item_names': returnedItemNames,
+  };
+
+  factory SaleReturnRecordModel.fromJson(Map<String, dynamic> json) => SaleReturnRecordModel(
+    id: json['id'] as String? ?? '',
+    returnUiId: (json['return_ui_id'] ?? json['ui_id']) as String? ?? '',
+    date: json['date'] != null ? DateTime.parse(json['date']) : DateTime.now(),
+    mode: json['mode'] as String? ?? 'refund',
+    amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+    paymentMode: json['payment_mode'] as String? ?? 'Cash',
+    reason: json['reason'] as String? ?? '',
+    returnedItemNames: (json['returned_item_names'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+  );
+}
+
+class SaleRecordModel {
+  final String id;
+  final String uiId;
+  final DateTime date;
+  final String status; // 'Completed', 'Pending', 'Cancelled'
+  final String origin; // 'OFFLINE', 'ONLINE', 'OFFLINE_SALES_RETURN'
+  final String billingType; // 'BILL' or 'INVOICE'
+  final CustomerModel? customer;
+  final List<SaleItemModel> items;
+  final BillTotals calculationInfos;
+  final Map<String, double> paymentInfos;
+  final List<SaleReturnRecordModel> returns;
+  final Map<String, dynamic> additionalInfos;
+
+  const SaleRecordModel({
+    required this.id,
+    required this.uiId,
+    required this.date,
+    this.status = 'Completed',
+    this.origin = 'OFFLINE',
+    this.billingType = 'BILL',
+    this.customer,
+    required this.items,
+    required this.calculationInfos,
+    required this.paymentInfos,
+    this.returns = const [],
+    this.additionalInfos = const {},
+  });
+
+  /// Total units count
+  double get totalUnits => items.fold(0.0, (sum, i) => sum + i.quantity);
+
+  /// Check if order is eligible for return/exchange
+  bool get isReturnable {
+    if (status != 'Completed' && status != 'Delivered') return false;
+    if (origin == 'OFFLINE_SALES_RETURN') return false;
+    return items.any((i) => i.availableForReturn > 0);
+  }
+
+  /// Primary payment mode label
+  String get primaryPaymentMode {
+    if (paymentInfos.isEmpty) return 'Cash';
+    return paymentInfos.keys.first;
+  }
+
+  SaleRecordModel copyWith({
+    String? id,
+    String? uiId,
+    DateTime? date,
+    String? status,
+    String? origin,
+    String? billingType,
+    CustomerModel? customer,
+    List<SaleItemModel>? items,
+    BillTotals? calculationInfos,
+    Map<String, double>? paymentInfos,
+    List<SaleReturnRecordModel>? returns,
+    Map<String, dynamic>? additionalInfos,
+  }) {
+    return SaleRecordModel(
+      id: id ?? this.id,
+      uiId: uiId ?? this.uiId,
+      date: date ?? this.date,
+      status: status ?? this.status,
+      origin: origin ?? this.origin,
+      billingType: billingType ?? this.billingType,
+      customer: customer ?? this.customer,
+      items: items ?? this.items,
+      calculationInfos: calculationInfos ?? this.calculationInfos,
+      paymentInfos: paymentInfos ?? this.paymentInfos,
+      returns: returns ?? this.returns,
+      additionalInfos: additionalInfos ?? this.additionalInfos,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'ui_id': uiId,
+    'date': date.toIso8601String(),
+    'status': status,
+    'origin': origin,
+    'billing_type': billingType,
+    'customer': customer?.toJson(),
+    'items': items.map((i) => i.toJson()).toList(),
+    'payment_infos': paymentInfos,
+    'returns': returns.map((r) => r.toJson()).toList(),
+    'additional_infos': additionalInfos,
+  };
+}
