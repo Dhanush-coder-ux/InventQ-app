@@ -23,15 +23,18 @@ class CurrencyFormatter {
 
   static String formatShort(num? amount) {
     if (amount == null) return '${AppConstants.currencySymbol}0';
-    if (amount >= 10000000) {
-      return '${AppConstants.currencySymbol}${(amount / 10000000).toStringAsFixed(2)} Cr';
+    final isNegative = amount < 0;
+    final absVal = amount.abs();
+    final prefix = isNegative ? '-${AppConstants.currencySymbol}' : AppConstants.currencySymbol;
+    if (absVal >= 10000000) {
+      return '$prefix${(absVal / 10000000).toStringAsFixed(2)} Cr';
     }
-    if (amount >= 100000) {
-      return '${AppConstants.currencySymbol}${(amount / 100000).toStringAsFixed(2)} L';
+    if (absVal >= 100000) {
+      return '$prefix${(absVal / 100000).toStringAsFixed(2)} L';
     }
-    if (amount >= 1000) {
-      return '${AppConstants.currencySymbol}${(amount / 1000).toStringAsFixed(1)} K';
+    if (absVal >= 1000) {
+      return '$prefix${(absVal / 1000).toStringAsFixed(1)} K';
     }
-    return _inrCompact.format(amount);
+    return isNegative ? '-${_inrCompact.format(absVal)}' : _inrCompact.format(absVal);
   }
 }

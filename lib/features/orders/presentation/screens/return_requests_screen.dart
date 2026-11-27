@@ -98,7 +98,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
             // KPI StatCard Carousel
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 140,
+                height: 152,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
@@ -200,6 +200,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
             // Requests List
             requestsAsync.when(
               loading: () => const SliverFillRemaining(
+                hasScrollBody: false,
                 child: Center(
                   child: AppLoadingIndicator(
                     message: 'Loading return requests...',
@@ -207,6 +208,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
                 ),
               ),
               error: (err, _) => SliverFillRemaining(
+                hasScrollBody: false,
                 child: AppEmptyState(
                   icon: Icons.error_outline,
                   title: 'Failed to Load Requests',

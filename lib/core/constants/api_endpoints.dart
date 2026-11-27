@@ -25,6 +25,12 @@ class ApiEndpoints {
   static const String shops = '/shops';
   static String shopsByUser(String userId) => '/shops/by/user/$userId';
   static String shopById(String shopId) => '/shops/by/$shopId';
+  static const String shopsUploadImages = '/shops/upload/images';
+  static String shopFollowers(String shopId) => '/shops/followers/shop/$shopId';
+  static String shopRequestDeletion(String shopId) =>
+      '/shops/$shopId/request-deletion';
+  static String shopConfirmDeletion(String shopId) =>
+      '/shops/$shopId/confirm-deletion';
   static const String subscriptions = '/shops/subscriptions';
 
   // Employees & RBAC (Hyperlocal-ShopEmp-Service)
@@ -48,7 +54,7 @@ class ApiEndpoints {
 
   // Purchases & Purchase Custom Fields (verified against Gateway constants)
   static const String purchases = '/purchases';
-  static const String purchaseCustomFields = '/purchases/custom-fields';
+  static const String purchaseCustomFields = '/purchase-fields';
   static const String purchaseReturns = '/purchases/returns';
 
   // Orders, POS Cart, Returns & Exchanges (Hyperlocal-Order-Service)
@@ -65,9 +71,15 @@ class ApiEndpoints {
   static const String utilities = '/utilities';
   static const String uploadAssets = '/utilities/upload/assets';
   static const String shopCategories = '/utilities/shop-categories';
+  static const String predefinedShopCategories =
+      '/utilities/shop-categories/predefined';
+  static String shopCategoriesSync(String shopId) =>
+      '/utilities/shop-categories/$shopId';
   static const String shopUnits = '/utilities/shop-units';
   static const String shopUiIds = '/utilities/shop-ui-ids';
   static const String shopIdConfig = '/utilities/shop-id-config';
   static const String activityLogs = '/utilities/activity-logs';
   static const String printer = '/printer';
+  static const String printerNetworkPing = '/printer/network-ping';
+  static const String printerNetworkPrint = '/printer/network-print';
 }

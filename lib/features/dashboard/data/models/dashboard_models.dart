@@ -4,11 +4,24 @@ enum DashboardPeriod {
   today('Today', 'Real-time updates'),
   week('This Week', 'Mon - Sun'),
   month('This Month', '1st - End of Month'),
-  year('This Year', 'FY 2026-27');
+  year('This Year', 'Jan - Dec'),
+  all('All Time', 'Complete History'),
+  custom('Custom', 'Custom Range');
 
   final String label;
   final String subtitle;
   const DashboardPeriod(this.label, this.subtitle);
+}
+
+@immutable
+class DashboardSupplierOption {
+  final String id;
+  final String name;
+
+  const DashboardSupplierOption({
+    required this.id,
+    required this.name,
+  });
 }
 
 @immutable
@@ -25,6 +38,20 @@ class DashboardKpis {
   final double averageOrderValue;
   final int totalOrders;
   final double ordersGrowth;
+  final bool isGstRegistered;
+  final double totalReturnsRefunds;
+  final double salesTaxableRevenue;
+  final double outputGstAmount;
+  final double inputTaxCredit;
+  final double netGstPayable;
+  final double itcSurplus;
+  final double transportCharges;
+  final double totalCostOfGoods;
+  final double grossProfit;
+  final double totalPurchaseAmount;
+  final int totalPurchaseCount;
+  final int exchangedOrdersCount;
+  final int returnedOrdersCount;
 
   const DashboardKpis({
     required this.netRevenue,
@@ -39,6 +66,20 @@ class DashboardKpis {
     required this.averageOrderValue,
     required this.totalOrders,
     required this.ordersGrowth,
+    this.isGstRegistered = true,
+    this.totalReturnsRefunds = 0.0,
+    this.salesTaxableRevenue = 0.0,
+    this.outputGstAmount = 0.0,
+    this.inputTaxCredit = 0.0,
+    this.netGstPayable = 0.0,
+    this.itcSurplus = 0.0,
+    this.transportCharges = 0.0,
+    this.totalCostOfGoods = 0.0,
+    this.grossProfit = 0.0,
+    this.totalPurchaseAmount = 0.0,
+    this.totalPurchaseCount = 0,
+    this.exchangedOrdersCount = 0,
+    this.returnedOrdersCount = 0,
   });
 }
 
@@ -255,6 +296,10 @@ class DashboardData {
   final List<LowStockItem> lowStockItems;
   final List<RecentSaleItem> recentSales;
   final List<RecentPurchaseItem> recentPurchases;
+  final List<DashboardSupplierOption> supplierOptions;
+  final String? selectedSupplierId;
+  final DateTime? customStartDate;
+  final DateTime? customEndDate;
 
   const DashboardData({
     required this.period,
@@ -271,5 +316,9 @@ class DashboardData {
     required this.lowStockItems,
     required this.recentSales,
     required this.recentPurchases,
+    this.supplierOptions = const [],
+    this.selectedSupplierId,
+    this.customStartDate,
+    this.customEndDate,
   });
 }

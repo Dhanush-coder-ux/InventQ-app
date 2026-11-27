@@ -22,6 +22,7 @@ class StockItemModel {
   final bool hasBatches;
   final bool hasSerials;
   final DateTime updatedAt;
+  final List<ProductSubUnitModel> subUnits;
   final List<ProductVariantModel> variants;
   final List<ProductBatchModel> batches;
   final List<ProductSerialModel> serials;
@@ -47,10 +48,39 @@ class StockItemModel {
     this.hasBatches = false,
     this.hasSerials = false,
     required this.updatedAt,
+    this.subUnits = const [],
     this.variants = const [],
     this.batches = const [],
     this.serials = const [],
   });
+
+  factory StockItemModel.fromProductModel(ProductModel p) {
+    return StockItemModel(
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      barcode: p.barcode,
+      category: p.categoryName,
+      brand: p.brand,
+      unit: p.unitName,
+      gstRate: '${p.gstRate.toStringAsFixed(p.gstRate % 1 == 0 ? 0 : 1)}%',
+      sellPrice: p.sellingPrice,
+      costPrice: p.costPrice,
+      mrp: p.mrp,
+      totalStock: p.effectiveStock,
+      reorderPoint: p.reorderPoint,
+      storageLocation: p.location ?? 'Store Front',
+      haveTracking: p.trackStock,
+      hasVariants: p.hasVariants,
+      hasBatches: p.batchTracking,
+      hasSerials: p.serialTracking,
+      updatedAt: p.updatedAt,
+      subUnits: p.subUnits,
+      variants: p.variants,
+      batches: p.batches,
+      serials: p.serials,
+    );
+  }
 
   /// Evaluates Stock Status based on React `analyzeProductStock`
   StockStatusType get stockStatus {

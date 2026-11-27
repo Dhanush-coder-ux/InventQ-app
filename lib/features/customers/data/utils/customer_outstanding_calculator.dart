@@ -157,10 +157,20 @@ class CustomerOutstandingCalculator {
     for (final ret in order.returns) {
       if (ret.mode.toLowerCase() == 'exchange') {
         totalExchangedReturnedValue += ret.amount;
-        if (ret.paymentMode.toUpperCase().contains('CREDIT')) {
-          exchangeCreditAdded += ret.amount;
+        totalReplacementsValue += ret.replacementAmount;
+        if (ret.creditAddedAmount > 0 || ret.nonCreditPaidAmount > 0) {
+          exchangeCreditAdded += ret.creditAddedAmount;
+          exchangeNonCreditPaid += ret.nonCreditPaidAmount;
+        } else if (ret.paymentMode.toUpperCase().contains('CREDIT')) {
+          final fallbackCredit = ret.replacementAmount > 0
+              ? max(0.0, ret.replacementAmount - ret.amount)
+              : ret.amount;
+          exchangeCreditAdded += fallbackCredit;
         } else {
-          exchangeNonCreditPaid += ret.amount;
+          final fallbackNonCredit = ret.replacementAmount > 0
+              ? max(0.0, ret.replacementAmount - ret.amount)
+              : ret.amount;
+          exchangeNonCreditPaid += fallbackNonCredit;
         }
       } else {
         totalRefundsValue += ret.amount;
@@ -188,7 +198,9 @@ class CustomerOutstandingCalculator {
             : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid))
         : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid);
 
-    final totalDue = baseDue + exchangeCreditAdded - exchangeNonCreditPaid.clamp(0.0, 0.0);
+    final totalDue = isBilledCredit
+        ? (baseDue + exchangeCreditAdded)
+        : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid - exchangeNonCreditPaid);
 
     // Cleared payments so far for this order
     final clearedSoFar = clearingHistory.fold<double>(0.0, (sum, h) {

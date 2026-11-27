@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/stat_card.dart';
 import '../../data/models/dashboard_models.dart';
+import 'profit_breakdown_sheet.dart';
 
 class KpiCardsSection extends StatelessWidget {
   final DashboardKpis kpis;
@@ -36,15 +38,20 @@ class KpiCardsSection extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: StatCard(
-                title: 'TOTAL PROFIT',
-                value: CurrencyFormatter.format(kpis.totalProfit),
-                icon: Icons.trending_up_rounded,
-                iconColor: AppColors.accentGold,
-                iconBgColor: const Color(0xFFFEF9C3),
-                trendText: '${kpis.profitGrowth >= 0 ? '+' : ''}${kpis.profitGrowth}%',
-                isTrendPositive: kpis.profitGrowth >= 0,
-                subtitle: 'Margin: ${((kpis.totalProfit / (kpis.netRevenue > 0 ? kpis.netRevenue : 1)) * 100).toStringAsFixed(1)}%',
+              child: InkWell(
+                onTap: () => ProfitBreakdownSheet.show(context, kpis),
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                child: StatCard(
+                  title: 'TOTAL PROFIT',
+                  value: CurrencyFormatter.format(kpis.totalProfit),
+                  icon: Icons.trending_up_rounded,
+                  iconColor: AppColors.accentGold,
+                  iconBgColor: const Color(0xFFFEF9C3),
+                  trendText: '${kpis.profitGrowth >= 0 ? '+' : ''}${kpis.profitGrowth}%',
+                  isTrendPositive: kpis.profitGrowth >= 0,
+                  subtitle:
+                      'Margin: ${((kpis.totalProfit / (kpis.netRevenue > 0 ? kpis.netRevenue : 1)) * 100).toStringAsFixed(1)}% · Breakdown ›',
+                ),
               ),
             ),
           ],
@@ -127,15 +134,21 @@ class KpiCardsSection extends StatelessWidget {
                             children: [
                               const Icon(Icons.point_of_sale_rounded, size: 14, color: AppColors.primary),
                               const SizedBox(width: 4),
-                              Text(
-                                'In-Store POS',
-                                style: AppTypography.captionBold.copyWith(color: AppColors.textSecondary),
+                              Flexible(
+                                child: Text(
+                                  'In-Store POS',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.captionBold.copyWith(color: AppColors.textSecondary),
+                                ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Text(
                             CurrencyFormatter.formatShort(kpis.offlineSalesAmount),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTypography.monoBold.copyWith(fontSize: 14),
                           ),
                           Text(
@@ -163,15 +176,21 @@ class KpiCardsSection extends StatelessWidget {
                             children: [
                               const Icon(Icons.shopping_cart_checkout_rounded, size: 14, color: AppColors.accentTeal),
                               const SizedBox(width: 4),
-                              Text(
-                                'Online App',
-                                style: AppTypography.captionBold.copyWith(color: AppColors.textSecondary),
+                              Flexible(
+                                child: Text(
+                                  'Online App',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.captionBold.copyWith(color: AppColors.textSecondary),
+                                ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Text(
                             CurrencyFormatter.formatShort(kpis.onlineSalesAmount),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTypography.monoBold.copyWith(fontSize: 14),
                           ),
                           Text(
@@ -186,6 +205,55 @@ class KpiCardsSection extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+
+        // Purchases & GST Payable Row (mirrors React AnalyticDashboard KPIs)
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => context.push('/purchases'),
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                child: StatCard(
+                  title: 'PURCHASES',
+                  value: CurrencyFormatter.format(kpis.totalPurchaseAmount),
+                  icon: Icons.shopping_bag_outlined,
+                  iconColor: AppColors.info,
+                  iconBgColor: AppColors.infoBg,
+                  subtitle: '${kpis.totalPurchaseCount} purchase orders',
+                ),
+              ),
+            ),
+            if (kpis.isGstRegistered) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: InkWell(
+                  onTap: () => ProfitBreakdownSheet.show(context, kpis),
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  child: StatCard(
+                    title: kpis.itcSurplus > 0 && kpis.netGstPayable == 0
+                        ? 'ITC SURPLUS'
+                        : 'GST PAYABLE',
+                    value: CurrencyFormatter.format(
+                      kpis.itcSurplus > 0 && kpis.netGstPayable == 0
+                          ? kpis.itcSurplus
+                          : kpis.netGstPayable,
+                    ),
+                    icon: Icons.account_balance_outlined,
+                    iconColor: kpis.itcSurplus > 0 && kpis.netGstPayable == 0
+                        ? AppColors.primary
+                        : AppColors.warning,
+                    iconBgColor: kpis.itcSurplus > 0 && kpis.netGstPayable == 0
+                        ? AppColors.primarySubtle
+                        : AppColors.warningBg,
+                    subtitle:
+                        'Out ${CurrencyFormatter.formatShort(kpis.outputGstAmount)} · ITC ${CurrencyFormatter.formatShort(kpis.inputTaxCredit)}',
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );

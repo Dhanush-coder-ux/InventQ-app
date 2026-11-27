@@ -194,42 +194,48 @@ class _VerifyDeliverySheetState extends ConsumerState<VerifyDeliverySheet> {
           const SizedBox(height: 20),
 
           // 6-digit OTP Boxes
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(6, (index) {
-              return SizedBox(
-                width: 46,
-                height: 54,
-                child: TextField(
-                  controller: _controllers[index],
-                  focusNode: _focusNodes[index],
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  maxLength: 6,
-                  style: AppTypography.monoBold.copyWith(fontSize: 20),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    contentPadding: EdgeInsets.zero,
-                    filled: true,
-                    fillColor: _errorMsg != null
-                        ? AppColors.errorBg
-                        : AppColors.surfaceMuted,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                      borderSide: const BorderSide(
-                        color: AppColors.warning,
-                        width: 2,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 6.0;
+              final boxWidth = ((constraints.maxWidth - gap * 5) / 6).clamp(36.0, 48.0);
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(6, (index) {
+                  return SizedBox(
+                    width: boxWidth,
+                    height: 54,
+                    child: TextField(
+                      controller: _controllers[index],
+                      focusNode: _focusNodes[index],
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      maxLength: 6,
+                      style: AppTypography.monoBold.copyWith(fontSize: 20),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        contentPadding: EdgeInsets.zero,
+                        filled: true,
+                        fillColor: _errorMsg != null
+                            ? AppColors.errorBg
+                            : AppColors.surfaceMuted,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                          borderSide: const BorderSide(
+                            color: AppColors.warning,
+                            width: 2,
+                          ),
+                        ),
                       ),
+                      onChanged: (val) => _onDigitChanged(index, val),
                     ),
-                  ),
-                  onChanged: (val) => _onDigitChanged(index, val),
-                ),
+                  );
+                }),
               );
-            }),
+            },
           ),
 
           if (_errorMsg != null) ...[

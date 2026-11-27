@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_app/core/utils/currency_formatter.dart';
 import 'package:mobile_app/features/dashboard/data/models/dashboard_models.dart';
 import 'package:mobile_app/features/dashboard/data/repositories/mock_dashboard_repository.dart';
 import 'package:mobile_app/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:mobile_app/features/dashboard/presentation/widgets/inventory_overview_card.dart';
+import 'package:mobile_app/features/dashboard/presentation/widgets/revenue_trend_chart_card.dart';
 
 void main() {
   group('MockDashboardRepository Tests', () {
@@ -139,6 +143,121 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('INV-2026-0842'), findsOneWidget);
+    });
+  });
+
+  group('RevenueTrendChartCard Alignment & Boundary Tests', () {
+    test('CurrencyFormatter.formatShort formats negative values compactly', () {
+      expect(CurrencyFormatter.formatShort(-1500000), equals('-₹15.00 L'));
+      expect(CurrencyFormatter.formatShort(-5200), equals('-₹5.2 K'));
+      expect(CurrencyFormatter.formatShort(2000000), equals('₹20.00 L'));
+    });
+
+    testWidgets(
+        'includes negative profit inside Y-axis bounds, enables clipping, and stays above Inventory Health across target widths',
+        (WidgetTester tester) async {
+      final points = [
+        const TrendPoint(label: '13 Nov', revenue: 1620000, profit: -1850000),
+        const TrendPoint(label: '19 Nov', revenue: 460000, profit: -920000),
+        const TrendPoint(label: '20 Nov', revenue: 140000, profit: 35000),
+      ];
+      const inventory = InventoryOverview(
+        totalProducts: 2,
+        activeSkus: 3,
+        totalStockUnits: 1800,
+        lowStockCount: 0,
+        outOfStockCount: 0,
+      );
+
+      for (final width in [320.0, 360.0, 393.0, 412.0]) {
+        tester.view.physicalSize = Size(width, 840);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      RevenueTrendChartCard(
+                        trendPoints: points,
+                        period: DashboardPeriod.month,
+                      ),
+                      const SizedBox(height: 16),
+                      const InventoryOverviewCard(inventory: inventory),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Revenue & Profit Trends'), findsOneWidget);
+        expect(find.text('13 Nov'), findsOneWidget);
+        expect(find.text('19 Nov'), findsOneWidget);
+        expect(find.text('20 Nov'), findsOneWidget);
+
+        final lineChart = tester.widget<LineChart>(find.byType(LineChart));
+        final data = lineChart.data;
+        expect(data.minY, lessThanOrEqualTo(-1850000));
+        expect(data.maxY, greaterThanOrEqualTo(1620000));
+        expect(data.clipData, equals(const FlClipData.all()));
+        expect(data.lineBarsData.length, equals(2));
+        expect(data.lineBarsData[0].preventCurveOverShooting, isTrue);
+        expect(data.lineBarsData[1].preventCurveOverShooting, isTrue);
+
+        // Verify chart card and Inventory Health card do not overlap vertically.
+        final chartRect =
+            tester.getRect(find.byType(RevenueTrendChartCard));
+        final invRect =
+            tester.getRect(find.byType(InventoryOverviewCard));
+        expect(invRect.top, greaterThanOrEqualTo(chartRect.bottom + 15.0));
+      }
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+    });
+
+    testWidgets(
+        'scales cleanly when profit exceeds revenue or only a single point exists',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: RevenueTrendChartCard(
+                trendPoints: [
+                  TrendPoint(label: '27 Nov', revenue: 5000, profit: 12000),
+                ],
+                period: DashboardPeriod.today,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final lineChart = tester.widget<LineChart>(find.byType(LineChart));
+      expect(lineChart.data.minX, equals(-0.5));
+      expect(lineChart.data.maxX, equals(0.5));
+      expect(lineChart.data.maxY, greaterThanOrEqualTo(12000));
+      expect(find.text('27 Nov'), findsOneWidget);
     });
   });
 }

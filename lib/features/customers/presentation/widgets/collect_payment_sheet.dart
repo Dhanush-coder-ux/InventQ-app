@@ -171,6 +171,7 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
               amount: amount,
               paymentMethod: _paymentMethod,
               notes: _notesController.text.trim(),
+              orderOutstanding: _selectedOrder!.computedOutstanding,
             ),
           );
 
@@ -206,51 +207,63 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
   Widget build(BuildContext context) {
     final ordersAsync = ref.watch(customerOrdersProvider(widget.customer.id));
     final ledgerAsync = ref.watch(customerLedgerProvider(widget.customer.id));
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final media = MediaQuery.of(context);
+    final bottomInset = media.viewInsets.bottom;
+    final maxH = (media.size.height - bottomInset) * 0.85;
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.82,
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        bottom: bottomInset == 0,
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: maxH > 260 ? maxH : media.size.height * 0.85,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _selectedOrder == null ? 'Select Order to Clear' : 'Record Payment',
-                    style: AppTypography.h3,
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  Text(
-                    '${widget.customer.name} · Total Due: ₹${widget.customer.outstanding.toStringAsFixed(2)}',
-                    style: AppTypography.caption.copyWith(color: AppColors.error),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _selectedOrder == null ? 'Select Order to Clear' : 'Record Payment',
+                          style: AppTypography.h3,
+                        ),
+                        Text(
+                          '${widget.customer.name} · Total Due: ₹${widget.customer.outstanding.toStringAsFixed(2)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(color: AppColors.error),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-              IconButton(
-                icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
           const SizedBox(height: AppSpacing.md),
           if (_selectedOrder == null) ...[
             AppTextField(
@@ -300,24 +313,28 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
                               border: Border.all(color: AppColors.border),
                             ),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.invoiceNo,
-                                      style: AppTypography.monoBold.copyWith(
-                                        color: AppColors.primary,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.invoiceNo,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.monoBold.copyWith(
+                                          color: AppColors.primary,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Bill Total: ₹${item.totalAmount.toStringAsFixed(2)}',
-                                      style: AppTypography.caption,
-                                    ),
-                                  ],
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Bill Total: ₹${item.totalAmount.toStringAsFixed(2)}',
+                                        style: AppTypography.caption,
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
@@ -356,15 +373,22 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
                           border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
                         ),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Selected Invoice', style: AppTypography.caption),
-                                Text(_selectedOrder!.invoiceNo, style: AppTypography.h4),
-                              ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Selected Invoice', style: AppTypography.caption),
+                                  Text(
+                                    _selectedOrder!.invoiceNo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.h4,
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
@@ -479,6 +503,8 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
             ),
           ],
         ],
+          ),
+        ),
       ),
     );
   }

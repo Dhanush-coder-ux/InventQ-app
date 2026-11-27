@@ -7,9 +7,11 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../orders/data/providers/order_providers.dart';
 import '../../../notifications/data/providers/notification_providers.dart';
+import '../../../settings/data/models/settings_model.dart';
+import '../../../settings/data/providers/settings_providers.dart';
+import '../../../settings/presentation/widgets/subscription_access_gate.dart';
 import '../widgets/shop_switcher_sheet.dart';
 import '../widgets/more_navigation_sheet.dart';
-import '../widgets/app_drawer.dart';
 
 class MainShellScreen extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -26,13 +28,15 @@ class MainShellScreen extends ConsumerWidget {
     final currentIndex = navigationShell.currentIndex;
     final pendingOrdersCount = ref.watch(pendingOrdersCountProvider);
     final unreadNotifCount = ref.watch(unreadNotificationsCountProvider);
+    final subState = ref.watch(subscriptionStateProvider).valueOrNull;
+    final isExpired = subState?.status == SubscriptionStatus.expired;
 
     return Scaffold(
-      drawer: const AppDrawer(),
       appBar: currentIndex == 0
           ? null
           : AppBar(
-              titleSpacing: 0,
+              automaticallyImplyLeading: false,
+              titleSpacing: 8,
         title: InkWell(
           onTap: () => ShopSwitcherSheet.show(context),
           borderRadius: BorderRadius.circular(AppRadii.md),
@@ -41,8 +45,7 @@ class MainShellScreen extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 200),
+                Flexible(
                   child: Text(
                     currentShop?.name ?? 'inventQ',
                     style: AppTypography.h4.copyWith(
@@ -90,7 +93,16 @@ class MainShellScreen extends ConsumerWidget {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      body: navigationShell,
+      body: isExpired
+          ? SubscriptionExpiredLockScreen(
+              planName: subState?.planName ?? 'Store Subscription',
+            )
+          : Column(
+              children: [
+                const SubscriptionAlertBanner(),
+                Expanded(child: navigationShell),
+              ],
+            ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -104,44 +116,54 @@ class MainShellScreen extends ConsumerWidget {
           ],
         ),
         child: SafeArea(
-          child: SizedBox(
-            height: 66,
+          top: false,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _navItem(
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard_rounded,
-                  label: 'Home',
-                  isSelected: currentIndex == 0,
-                  onTap: () => navigationShell.goBranch(0),
+                Expanded(
+                  child: _navItem(
+                    icon: Icons.dashboard_outlined,
+                    activeIcon: Icons.dashboard_rounded,
+                    label: 'Home',
+                    isSelected: currentIndex == 0,
+                    onTap: () => navigationShell.goBranch(0),
+                  ),
                 ),
-                _navItem(
-                  icon: Icons.receipt_long_outlined,
-                  activeIcon: Icons.receipt_long_rounded,
-                  label: 'Sales',
-                  isSelected: currentIndex == 1,
-                  onTap: () => navigationShell.goBranch(1),
+                Expanded(
+                  child: _navItem(
+                    icon: Icons.receipt_long_outlined,
+                    activeIcon: Icons.receipt_long_rounded,
+                    label: 'Sales',
+                    isSelected: currentIndex == 1,
+                    onTap: () => navigationShell.goBranch(1),
+                  ),
                 ),
                 // Prominent Billing Action Item
-                _prominentBillingItem(
-                  isSelected: currentIndex == 2,
-                  onTap: () => navigationShell.goBranch(2),
+                Expanded(
+                  child: _prominentBillingItem(
+                    isSelected: currentIndex == 2,
+                    onTap: () => navigationShell.goBranch(2),
+                  ),
                 ),
-                _navItem(
-                  icon: Icons.shopping_cart_outlined,
-                  activeIcon: Icons.shopping_cart_rounded,
-                  label: 'Orders',
-                  isSelected: currentIndex == 3,
-                  badgeCount: pendingOrdersCount,
-                  onTap: () => navigationShell.goBranch(3),
+                Expanded(
+                  child: _navItem(
+                    icon: Icons.shopping_cart_outlined,
+                    activeIcon: Icons.shopping_cart_rounded,
+                    label: 'Orders',
+                    isSelected: currentIndex == 3,
+                    badgeCount: pendingOrdersCount,
+                    onTap: () => navigationShell.goBranch(3),
+                  ),
                 ),
-                _navItem(
-                  icon: Icons.grid_view_rounded,
-                  activeIcon: Icons.grid_view_rounded,
-                  label: 'More',
-                  isSelected: false,
-                  onTap: () => MoreNavigationSheet.show(context),
+                Expanded(
+                  child: _navItem(
+                    icon: Icons.grid_view_rounded,
+                    activeIcon: Icons.grid_view_rounded,
+                    label: 'More',
+                    isSelected: false,
+                    onTap: () => MoreNavigationSheet.show(context),
+                  ),
                 ),
               ],
             ),
@@ -163,7 +185,7 @@ class MainShellScreen extends ConsumerWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadii.md),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -203,6 +225,8 @@ class MainShellScreen extends ConsumerWidget {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
@@ -223,7 +247,7 @@ class MainShellScreen extends ConsumerWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadii.md),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,

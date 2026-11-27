@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -84,7 +85,21 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
           _paidAmountCtrl.text = po.paidAmount > 0 ? po.paidAmount.toStringAsFixed(2) : '';
           _payRefCtrl.text = po.paymentReferenceNo ?? '';
           _notesCtrl.text = po.notes ?? '';
-          _items = List<PurchaseItemModel>.from(po.items);
+          final isLiveMode = ref.read(appDataModeProvider) == DataSourceMode.live;
+          _items = po.items.map((it) {
+            if (isLiveMode &&
+                po.gstMode == GstPricingMode.inclusive &&
+                it.gstRate > 0) {
+              var displayCost = it.buyPrice * (1.0 + it.gstRate / 100.0);
+              if ((displayCost - displayCost.roundToDouble()).abs() < 0.01) {
+                displayCost = displayCost.roundToDouble();
+              } else {
+                displayCost = (displayCost * 100).round() / 100.0;
+              }
+              return it.copyWith(buyPrice: displayCost);
+            }
+            return it;
+          }).toList();
           for (final v in po.customFields) {
             _customFieldValues[v.fieldId] = v.value;
           }
@@ -187,6 +202,49 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
       return;
     }
 
+    final paidAmt = _paymentMethod == PurchasePaymentMethod.none
+        ? 0.0
+        : (double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0);
+    if (!asDraft &&
+        _paymentMethod != PurchasePaymentMethod.none &&
+        paidAmt <= 0) {
+      _showError(
+        'Paid amount is mandatory and must be greater than 0 when a payment method is selected.',
+      );
+      return;
+    }
+
+    for (final item in _items) {
+      if (item.batchTracking &&
+          item.mfgDate != null &&
+          item.expDate != null &&
+          item.expDate!.isBefore(item.mfgDate!)) {
+        _showError(
+          'Expiry date cannot be earlier than manufacturing date for "${item.batchNumber?.isNotEmpty == true ? item.batchNumber : item.name}".',
+        );
+        return;
+      }
+      if (!asDraft &&
+          item.batchTracking &&
+          (item.batchId == null || item.batchId!.isEmpty) &&
+          (item.batchNumber == null || item.batchNumber!.trim().isEmpty)) {
+        _showError(
+          'Batch number is required for batch-tracked item "${item.name}".',
+        );
+        return;
+      }
+      if (!asDraft && item.serialTracking) {
+        final validSerials =
+            item.serialNumbers.where((s) => s.trim().isNotEmpty).length;
+        if (validSerials < item.quantity.floor()) {
+          _showError(
+            'Serial-tracked item "${item.name}" requires ${item.quantity.floor()} serial numbers for direct receipt.',
+          );
+          return;
+        }
+      }
+    }
+
     // Apply computed sellingPrice & landed cost into rows and check MRP rule
     final finalItems = <PurchaseItemModel>[];
     for (int i = 0; i < _items.length; i++) {
@@ -281,7 +339,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
     await AppBottomSheet.show<void>(
       context: context,
       title: 'Purchase Saved Successfully',
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -549,8 +607,15 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Landed: ${_inr.format(row.landedCostPerUnit)}/u', style: AppTypography.captionBold),
-                              Text('Subtotal: ${_inr.format(row.rowGrandTotal)}', style: AppTypography.monoBold),
+                              Flexible(child: Text('Landed: ${_inr.format(row.landedCostPerUnit)}/u', style: AppTypography.captionBold)),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Subtotal: ${_inr.format(row.rowGrandTotal)}',
+                                  textAlign: TextAlign.right,
+                                  style: AppTypography.monoBold,
+                                ),
+                              ),
                             ],
                           ),
                           if (row.isExceedingMrp)
@@ -703,8 +768,17 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: bold ? AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700) : AppTypography.bodySmall),
-          Text(val, style: AppTypography.monoBold.copyWith(color: color ?? AppColors.textPrimary)),
+          Expanded(
+            child: Text(label, style: bold ? AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700) : AppTypography.bodySmall),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              val,
+              textAlign: TextAlign.right,
+              style: AppTypography.monoBold.copyWith(color: color ?? AppColors.textPrimary),
+            ),
+          ),
         ],
       ),
     );

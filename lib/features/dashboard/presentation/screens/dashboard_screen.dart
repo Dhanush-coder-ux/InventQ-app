@@ -5,6 +5,8 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_empty_state.dart';
+import '../../../employees/data/models/role_permission_model.dart';
+import '../../../employees/data/providers/employee_providers.dart';
 import '../../data/providers/dashboard_provider.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/period_filter_bar.dart';
@@ -21,6 +23,29 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final allowedModules = ref.watch(allowedModulesProvider);
+    final hasDashboardAccess = allowedModules.contains(AppModuleKey.dashboard);
+    if (!hasDashboardAccess) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: const [
+              DashboardHeader(),
+              Expanded(
+                child: AppEmptyState(
+                  icon: Icons.lock_outline_rounded,
+                  title: 'Dashboard Restricted',
+                  description:
+                      'Your role does not currently have access to analytics & KPI metrics.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final dashboardAsync = ref.watch(dashboardControllerProvider);
 
     return Scaffold(
@@ -40,18 +65,32 @@ class DashboardScreen extends ConsumerWidget {
                   await ref.read(dashboardControllerProvider.notifier).refresh();
                 },
                 child: dashboardAsync.when(
-                  loading: () => const Center(
-                    child: AppLoadingIndicator(message: 'Loading dashboard intelligence...'),
+                  loading: () => LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                        child: const Center(
+                          child: AppLoadingIndicator(message: 'Loading dashboard intelligence...'),
+                        ),
+                      ),
+                    ),
                   ),
-                  error: (error, _) => Center(
-                    child: AppEmptyState(
-                      icon: Icons.error_outline_rounded,
-                      title: 'Unable to Load Dashboard',
-                      description: error.toString(),
-                      actionText: 'Retry',
-                      onActionPressed: () {
-                        ref.read(dashboardControllerProvider.notifier).refresh();
-                      },
+                  error: (error, _) => LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                        child: AppEmptyState(
+                          icon: Icons.error_outline_rounded,
+                          title: 'Unable to Load Dashboard',
+                          description: error.toString(),
+                          actionText: 'Retry',
+                          onActionPressed: () {
+                            ref.read(dashboardControllerProvider.notifier).refresh();
+                          },
+                        ),
+                      ),
                     ),
                   ),
                   data: (data) => SingleChildScrollView(

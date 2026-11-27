@@ -121,6 +121,7 @@ class ProductDtoMapper {
           customFields['offer_valid_until'],
     );
 
+    final subUnits = _parseSubUnits(unitInfos['sub_units'] ?? raw['sub_units']);
     final variants = _parseVariants(
       raw['variant_infos'] ?? raw['variants'] ?? raw['combinations'],
       fallbackMrp: mrp,
@@ -131,8 +132,9 @@ class ProductDtoMapper {
       raw['batch_infos'] ?? raw['batches'],
       fallbackCost: costPrice,
     );
-    final serials = _parseSerials(
-      raw['serialno_infos'] ?? raw['serial_numbers'] ?? customFields['serial_numbers'],
+    final serials = _extractAllSerials(
+      raw: raw,
+      customFields: customFields,
     );
 
     final hasVariants =
@@ -204,6 +206,7 @@ class ProductDtoMapper {
       hasVariants: hasVariants,
       batchTracking: batchTracking,
       serialTracking: serialTracking,
+      subUnits: subUnits,
       variants: variants,
       batches: batches,
       serials: serials,
@@ -518,7 +521,91 @@ class ProductDtoMapper {
     }).toList();
   }
 
-  static List<ProductSerialModel> _parseSerials(dynamic raw) {
+  static List<ProductSubUnitModel> _parseSubUnits(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <ProductSubUnitModel>[];
+    for (final entry in raw.whereType<Map>()) {
+      final m = Map<String, dynamic>.from(entry);
+      final name = _firstNonEmpty([m['name'], m['unit_name']]);
+      final factor = _toDoubleOrNull(m['factor']);
+      if (name != null && factor != null && factor > 0) {
+        out.add(
+          ProductSubUnitModel(
+            name: name,
+            shortName: _firstNonEmpty([m['short_name'], m['shortName']]),
+            factor: factor,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
+  static List<ProductSerialModel> _extractAllSerials({
+    required Map<String, dynamic> raw,
+    required Map<String, dynamic> customFields,
+  }) {
+    final all = <ProductSerialModel>[];
+    final seen = <String>{};
+
+    void append(List<ProductSerialModel> list) {
+      for (final s in list) {
+        final key = '${s.variantId ?? ""}|${s.batchId ?? ""}|${s.serialNumber}';
+        if (seen.add(key)) {
+          all.add(s);
+        }
+      }
+    }
+
+    append(
+      _parseSerials(
+        raw['serialno_infos'] ??
+            raw['serial_numbers'] ??
+            customFields['serial_numbers'],
+      ),
+    );
+
+    final rawVariants = _normalizeCollection(
+      raw['variant_infos'] ?? raw['variants'] ?? raw['combinations'],
+    );
+    for (final v in rawVariants) {
+      final vid = _firstNonEmpty([v['id'], v['_id'], v['variant_id']]);
+      append(
+        _parseSerials(
+          v['serialno_infos'] ?? v['serial_numbers'],
+          defaultVariantId: vid,
+        ),
+      );
+      for (final b in _normalizeCollection(v['batch_infos'] ?? v['batches'])) {
+        final bid = _firstNonEmpty([b['id'], b['_id'], b['batch_id']]);
+        append(
+          _parseSerials(
+            b['serialno_infos'] ?? b['serial_numbers'],
+            defaultVariantId: vid,
+            defaultBatchId: bid,
+          ),
+        );
+      }
+    }
+
+    for (final b in _normalizeCollection(raw['batch_infos'] ?? raw['batches'])) {
+      final bid = _firstNonEmpty([b['id'], b['_id'], b['batch_id']]);
+      append(
+        _parseSerials(
+          b['serialno_infos'] ?? b['serial_numbers'],
+          defaultBatchId: bid,
+        ),
+      );
+    }
+
+    return all;
+  }
+
+  static List<ProductSerialModel> _parseSerials(
+    dynamic raw, {
+    String? defaultVariantId,
+    String? defaultBatchId,
+  }) {
     if (raw is! List) return const [];
     final results = <ProductSerialModel>[];
     for (var i = 0; i < raw.length; i++) {
@@ -526,7 +613,9 @@ class ProductDtoMapper {
       if (item is String && item.trim().isNotEmpty) {
         results.add(
           ProductSerialModel(
-            id: 'ser-$i',
+            id: '',
+            variantId: defaultVariantId,
+            batchId: defaultBatchId,
             serialNumber: item.trim(),
             status: SerialStatus.available,
           ),
@@ -537,6 +626,7 @@ class ProductDtoMapper {
           m['serial_number'],
           m['name'],
           m['serial'],
+          m['serialno'],
         ]);
         if (serialNumber == null) continue;
         final statusStr = (m['status']?.toString() ?? 'available').toLowerCase();
@@ -547,8 +637,11 @@ class ProductDtoMapper {
         );
         results.add(
           ProductSerialModel(
-            id: _firstNonEmpty([m['id'], m['_id']]) ?? 'ser-$i',
-            variantId: _firstNonEmpty([m['variant_id'], m['variantId']]),
+            id: _firstNonEmpty([m['id'], m['_id'], m['serialno_id']]) ?? '',
+            variantId: _firstNonEmpty([m['variant_id'], m['variantId']]) ??
+                defaultVariantId,
+            batchId: _firstNonEmpty([m['batch_id'], m['batchId']]) ??
+                defaultBatchId,
             serialNumber: serialNumber,
             status: status,
             createdAt: _toDateTimeOrNull(m['created_at']),

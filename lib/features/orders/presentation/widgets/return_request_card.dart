@@ -172,28 +172,30 @@ class ReturnRequestDecisions {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
           title: const Text('Reject Return Request'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Provide a reason explaining why this return request is rejected. This will be recorded in the audit log.',
-                style: AppTypography.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              AppTextField(
-                controller: reasonController,
-                label: 'Rejection Reason (Required)',
-                hint: 'e.g. Seal broken / return window expired...',
-                errorText: errorText,
-                maxLines: 3,
-                onChanged: (_) {
-                  if (errorText != null) {
-                    setLocalState(() => errorText = null);
-                  }
-                },
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Provide a reason explaining why this return request is rejected. This will be recorded in the audit log.',
+                  style: AppTypography.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                AppTextField(
+                  controller: reasonController,
+                  label: 'Rejection Reason (Required)',
+                  hint: 'e.g. Seal broken / return window expired...',
+                  errorText: errorText,
+                  maxLines: 3,
+                  onChanged: (_) {
+                    if (errorText != null) {
+                      setLocalState(() => errorText = null);
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -273,11 +275,15 @@ class ReturnRequestCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Text(
-                'Order #${request.orderUiId}',
-                style: AppTypography.monoBold.copyWith(fontSize: 13.5),
+              Expanded(
+                child: Text(
+                  'Order #${request.orderUiId}',
+                  style: AppTypography.monoBold.copyWith(fontSize: 13.5),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               AppBadge(
                 label: request.status.displayLabel,
                 type: returnStatusBadgeType(request.status),
@@ -377,44 +383,50 @@ class ReturnRequestCard extends ConsumerWidget {
           ],
 
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               if (onViewOrder != null)
                 TextButton(
                   onPressed: onViewOrder,
                   child: const Text('View Order'),
                 ),
-              const Spacer(),
-              if (isPending) ...[
-                AppButton(
-                  text: 'Reject',
-                  variant: AppButtonVariant.outline,
-                  height: 36,
-                  onPressed: () => ReturnRequestDecisions.showRejectDialog(
-                    context: context,
-                    ref: ref,
-                    request: request,
-                  ),
+              if (isPending)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppButton(
+                      text: 'Reject',
+                      variant: AppButtonVariant.outline,
+                      height: 36,
+                      onPressed: () => ReturnRequestDecisions.showRejectDialog(
+                        context: context,
+                        ref: ref,
+                        request: request,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AppButton(
+                      text: 'Accept',
+                      height: 36,
+                      onPressed: () => ReturnRequestDecisions.showAcceptDialog(
+                        context: context,
+                        ref: ref,
+                        request: request,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                AppButton(
-                  text: 'Accept',
-                  height: 36,
-                  onPressed: () => ReturnRequestDecisions.showAcceptDialog(
-                    context: context,
-                    ref: ref,
-                    request: request,
-                  ),
-                ),
-              ],
-              if (isAccepted) ...[
+              if (isAccepted)
                 AppButton(
                   text: 'Go to Sales Return',
                   height: 36,
                   onPressed: () =>
                       context.push('/sales/${request.orderId}/return'),
                 ),
-              ],
               if (isRejected)
                 AppButton(
                   text: 'Change to Accept',

@@ -55,12 +55,44 @@ class ApiBillingRepository implements IBillingRepository {
   }
 
   @override
+  Future<void> syncCartAdd({
+    required String sessionId,
+    required CartItemModel item,
+  }) async {
+    if (sessionId.trim().isEmpty || item.inventoryId.trim().isEmpty) return;
+    final shopId = _requireShopId();
+    await _apiClient.post(
+      '${ApiEndpoints.orderCart}/add',
+      data: OrderDtoMapper.toCartReservePayload(
+        sessionId: sessionId.trim(),
+        shopId: shopId,
+        item: item,
+      ),
+    );
+  }
+
+  @override
+  Future<void> syncCartRemove({
+    required String sessionId,
+    required CartItemModel item,
+  }) async {
+    if (sessionId.trim().isEmpty || item.inventoryId.trim().isEmpty) return;
+    await _apiClient.post(
+      '${ApiEndpoints.orderCart}/remove',
+      data: OrderDtoMapper.toCartRemovePayload(
+        sessionId: sessionId.trim(),
+        item: item,
+      ),
+    );
+  }
+
+  @override
   Future<void> cancelCartSession(String sessionId) async {
     if (sessionId.trim().isEmpty) return;
     try {
       await _apiClient.post(
         '${ApiEndpoints.orderCart}/cancel',
-        data: {'session_id': sessionId},
+        data: {'session_id': sessionId.trim()},
       );
     } catch (_) {
       // Session cleanup on dispose should not disrupt navigation.
@@ -79,15 +111,30 @@ class ApiBillingRepository implements IBillingRepository {
         (product.batchTracking && activeBatch != null
             ? activeBatch.currentQty
             : product.effectiveStock);
-    final availableSerials = product.serials
+    final matchingSerials = product.serials
         .where(
           (s) =>
-              variant == null ||
-              s.variantId == null ||
-              s.variantId == variant.id,
+              s.status == SerialStatus.available &&
+              (variant == null ||
+                  s.variantId == null ||
+                  s.variantId == variant.id) &&
+              (activeBatch == null ||
+                  s.batchId == null ||
+                  s.batchId == activeBatch.id),
         )
-        .map((s) => s.serialNumber)
         .toList();
+    final serialIdMap = <String, String>{
+      for (final s in product.serials)
+        if (s.id.isNotEmpty && !s.id.startsWith('ser-')) s.serialNumber: s.id,
+    };
+    final isSerialTracked = product.serialTracking || matchingSerials.isNotEmpty;
+    final initialSerials = isSerialTracked && matchingSerials.isNotEmpty
+        ? [matchingSerials.first.serialNumber]
+        : const <String>[];
+    final sellingPrice = (variant != null && variant.sellingPrice > 0)
+        ? variant.sellingPrice
+        : product.sellingPrice;
+    final maxStock = product.trackStock ? stock : null;
 
     return CartItemModel(
       id: '${product.id}_${variant?.id ?? 'base'}',
@@ -96,9 +143,7 @@ class ApiBillingRepository implements IBillingRepository {
       code: (variant != null && variant.sku.isNotEmpty)
           ? variant.sku
           : (product.barcode.isNotEmpty ? product.barcode : product.sku),
-      price: (variant != null && variant.sellingPrice > 0)
-          ? variant.sellingPrice
-          : product.sellingPrice,
+      price: sellingPrice,
       mrp: variant?.mrp ?? product.mrp,
       costPrice: variant?.costPrice ?? product.costPrice,
       productDiscountPercent: product.discountPercent,
@@ -108,10 +153,20 @@ class ApiBillingRepository implements IBillingRepository {
       batchId: activeBatch?.id,
       batchNumber: activeBatch?.batchNumber,
       expiryDate: activeBatch?.expDate,
-      serialNumbers: availableSerials,
+      serialNumbers: initialSerials,
+      serialIds: serialIdMap,
+      isSerialTracked: isSerialTracked,
       unit: product.unitName,
+      baseUnit: product.unitName,
+      unitFactor: 1.0,
+      basePrice: sellingPrice,
+      baseMaxStock: maxStock,
+      subUnits: product.subUnits,
+      availableVariants: product.variants,
+      availableBatches: product.batches,
+      availableSerials: product.serials,
       hsnCode: product.hsnCode ?? '',
-      maxStock: product.trackStock ? stock : null,
+      maxStock: maxStock,
       isStockTracked: product.trackStock,
     );
   }
@@ -214,6 +269,7 @@ class ApiBillingRepository implements IBillingRepository {
     required List<PaymentSplitModel> payments,
     CustomerModel? customer,
     String billingType = 'BILL',
+    bool includeGst = true,
   }) async {
     if (items.isEmpty) {
       throw ArgumentError('Cannot confirm an empty cart.');
@@ -241,6 +297,7 @@ class ApiBillingRepository implements IBillingRepository {
           payments: payments,
           customer: customer,
           billingType: billingType,
+          includeGst: includeGst,
         ),
       );
     } on ApiException catch (e) {
@@ -262,6 +319,7 @@ class ApiBillingRepository implements IBillingRepository {
           payments: payments,
           customer: customer,
           billingType: billingType,
+          includeGst: includeGst,
         ),
       );
     }
@@ -324,6 +382,7 @@ class ApiBillingRepository implements IBillingRepository {
         batchName: cartItem.batchNumber,
         expiryDate: cartItem.expiryDate,
         serialNumbers: cartItem.serialNumbers,
+        serialIds: cartItem.serialIds,
         unit: cartItem.unit,
         hsnCode: cartItem.hsnCode,
       );

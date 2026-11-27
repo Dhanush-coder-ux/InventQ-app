@@ -76,8 +76,24 @@ class SaleOverviewTab extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Credit Limit: ₹${customer.creditLimit.toStringAsFixed(0)}', style: AppTypography.caption),
-                        Text('Outstanding: ₹${customer.outstanding.toStringAsFixed(0)}', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+                        Flexible(
+                          child: Text(
+                            'Credit Limit: ₹${customer.creditLimit.toStringAsFixed(0)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.caption,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Outstanding: ₹${customer.outstanding.toStringAsFixed(0)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -110,7 +126,8 @@ class SaleOverviewTab extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Grand Total', style: AppTypography.h3),
+                    Expanded(child: Text('Grand Total', style: AppTypography.h3)),
+                    const SizedBox(width: 8),
                     Text(
                       '₹${totals.payable.toStringAsFixed(2)}',
                       style: AppTypography.monoBold.copyWith(fontSize: 18, color: AppColors.primary),
@@ -152,7 +169,7 @@ class SaleOverviewTab extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(e.key, style: AppTypography.bodySmall),
+                        Expanded(child: Text(e.key, style: AppTypography.bodySmall)),
                         Text('₹${e.value.toStringAsFixed(2)}', style: AppTypography.monoBold),
                       ],
                     ),
@@ -190,7 +207,8 @@ class SaleOverviewTab extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: AppTypography.bodySmall),
+          Expanded(child: Text(label, style: AppTypography.bodySmall)),
+          const SizedBox(width: 8),
           Text(
             value,
             style: AppTypography.monoMedium.copyWith(
@@ -208,8 +226,15 @@ class SaleOverviewTab extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: AppTypography.caption.copyWith(color: AppColors.textSecondary)),
-          Text(value, style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+          Expanded(child: Text(label, style: AppTypography.caption.copyWith(color: AppColors.textSecondary))),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+            ),
+          ),
         ],
       ),
     );

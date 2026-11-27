@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile_app/features/settings/presentation/screens/activity_log_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/gst_business_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/prefixes_catalog_settings_screen.dart';
@@ -9,6 +10,10 @@ import 'package:mobile_app/features/settings/presentation/screens/settings_scree
 import 'package:mobile_app/features/settings/presentation/screens/subscription_plans_screen.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   Widget wrap(Widget child) {
     return ProviderScope(
       child: MaterialApp(home: child),

@@ -110,6 +110,8 @@ class MockBillingRepository implements IBillingRepository {
         hsnCode: '8517',
         unit: 'pcs',
         serialNumbers: ['SN-S24U-990142'],
+        serialIds: {'SN-S24U-990142': 'uuid-ser-990142'},
+        isSerialTracked: true,
         maxStock: 3.0,
         isStockTracked: true,
       ),
@@ -190,16 +192,41 @@ class MockBillingRepository implements IBillingRepository {
     ]);
   }
 
+  final Map<String, Map<String, CartItemModel>> _sessionReservations = {};
+
   @override
   Future<String> initCartSession() async {
     await Future.delayed(const Duration(milliseconds: 30));
-    return 'cart-sess-${_genId().substring(0, 8)}';
+    final sid = 'cart-sess-${_genId().substring(0, 8)}';
+    _sessionReservations[sid] = {};
+    return sid;
+  }
+
+  @override
+  Future<void> syncCartAdd({
+    required String sessionId,
+    required CartItemModel item,
+  }) async {
+    if (sessionId.trim().isEmpty) return;
+    _sessionReservations.putIfAbsent(sessionId, () => {})[item.id] = item;
+  }
+
+  @override
+  Future<void> syncCartRemove({
+    required String sessionId,
+    required CartItemModel item,
+  }) async {
+    _sessionReservations[sessionId]?.remove(item.id);
   }
 
   @override
   Future<void> cancelCartSession(String sessionId) async {
     await Future.delayed(const Duration(milliseconds: 10));
+    _sessionReservations.remove(sessionId);
   }
+
+  Map<String, CartItemModel> getReservedItems(String sessionId) =>
+      Map.unmodifiable(_sessionReservations[sessionId] ?? const {});
 
   @override
   Future<List<CartItemModel>> searchProducts(String query) async {
@@ -267,6 +294,7 @@ class MockBillingRepository implements IBillingRepository {
     required List<PaymentSplitModel> payments,
     CustomerModel? customer,
     String billingType = 'BILL',
+    bool includeGst = true,
   }) async {
     await Future.delayed(const Duration(milliseconds: 60));
 
@@ -283,7 +311,8 @@ class MockBillingRepository implements IBillingRepository {
           (l) => l.id == cartItem.id || l.inventoryId == cartItem.inventoryId,
         );
       } catch (_) {
-        final taxSplit = PricingCalculator.calculateTaxSplit(cartItem.lineNetTotal, cartItem.gstRate);
+        final effectiveGst = includeGst ? cartItem.gstRate : 0.0;
+        final taxSplit = PricingCalculator.calculateTaxSplit(cartItem.lineNetTotal, effectiveGst);
         lineCalc = LineCalculationResult(
           id: cartItem.id,
           inventoryId: cartItem.inventoryId,
@@ -296,7 +325,7 @@ class MockBillingRepository implements IBillingRepository {
           billDiscountShare: 0.0,
           finalInclusive: cartItem.lineNetTotal,
           taxableValue: taxSplit.taxableValue,
-          gstRate: cartItem.gstRate,
+          gstRate: effectiveGst,
           gstAmount: taxSplit.gstAmount,
           cgst: taxSplit.cgst,
           sgst: taxSplit.sgst,

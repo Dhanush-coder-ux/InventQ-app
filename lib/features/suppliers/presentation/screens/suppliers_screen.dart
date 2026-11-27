@@ -347,20 +347,19 @@ class _SupplierCard extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    Row(
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(supplier.phone, style: AppTypography.caption),
-                        if (supplier.address.shortLocation.isNotEmpty) ...[
-                          Text(' · ', style: AppTypography.caption),
-                          Expanded(
-                            child: Text(
-                              supplier.address.shortLocation,
-                              style: AppTypography.caption,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                        if (supplier.address.shortLocation.isNotEmpty)
+                          Text(
+                            '· ${supplier.address.shortLocation}',
+                            style: AppTypography.caption,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ],
                       ],
                     ),
                   ],
@@ -382,10 +381,15 @@ class _SupplierCard extends ConsumerWidget {
             ),
           ],
           const Divider(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Outstanding Payable', style: AppTypography.caption),
@@ -398,23 +402,30 @@ class _SupplierCard extends ConsumerWidget {
                     ),
                   ],
                 ),
-              ),
-              TextButton.icon(
-                onPressed: () => context.push('/purchases/add?supplierId=${supplier.id}'),
-                icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
-                label: const Text('Purchase'),
-              ),
-              if (supplier.hasOutstanding)
-                TextButton.icon(
-                  onPressed: () => SupplierRecordPaymentSheet.show(
-                    context,
-                    supplierId: supplier.id,
-                    supplierName: supplier.name,
-                  ),
-                  icon: const Icon(Icons.payments_outlined, size: 16),
-                  label: const Text('Pay'),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => context.push('/purchases/add?supplierId=${supplier.id}'),
+                      icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
+                      label: const Text('Purchase'),
+                    ),
+                    if (supplier.hasOutstanding)
+                      TextButton.icon(
+                        onPressed: () => SupplierRecordPaymentSheet.show(
+                          context,
+                          supplierId: supplier.id,
+                          supplierName: supplier.name,
+                        ),
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Pay'),
+                      ),
+                  ],
                 ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

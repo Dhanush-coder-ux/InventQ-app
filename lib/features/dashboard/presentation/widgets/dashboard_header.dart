@@ -38,31 +38,13 @@ class DashboardHeader extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Row: Menu + Shop Selector + Notifications & Refresh
+          // Top Row: Shop Selector + Notifications & Refresh
           Row(
             children: [
-              // Drawer menu button
-              IconButton(
-                icon: const Icon(Icons.menu_rounded, size: 22),
-                color: AppColors.textPrimary,
-                tooltip: 'Menu',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                onPressed: () => Scaffold.of(context).openDrawer(),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-
               // Store Selector Button
               Expanded(
                 child: InkWell(
-                  onTap: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (ctx) => const ShopSwitcherSheet(),
-                    );
-                  },
+                  onTap: () => ShopSwitcherSheet.show(context),
                   borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -102,6 +84,43 @@ class DashboardHeader extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
+
+              // Sync Analytics button (React Analytics Sync parity)
+              IconButton(
+                icon: const Icon(Icons.sync_rounded, size: 20),
+                color: AppColors.primary,
+                tooltip: 'Sync Analytics',
+                onPressed: () async {
+                  try {
+                    await ref.read(dashboardControllerProvider.notifier).sync();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Sync started in background. You will receive a notification when finished.',
+                        ),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Sync failed: $e'),
+                        backgroundColor: AppColors.error,
+                      ),
+                    );
+                  }
+                },
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.surfaceSubtle,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    side: BorderSide(color: AppColors.borderLight),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
 
               // Refresh action button
               IconButton(

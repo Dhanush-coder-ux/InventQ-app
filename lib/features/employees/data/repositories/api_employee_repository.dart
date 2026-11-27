@@ -256,6 +256,13 @@ class ApiEmployeeRepository implements IEmployeeRepository {
     final shopName = _shopName();
 
     final existing = await getEmployeeById(employee.id);
+    if (existing != null && existing.role == EmployeeRole.superAdmin && employee.role != EmployeeRole.superAdmin) {
+      final all = await getEmployees();
+      final adminCount = all.where((e) => e.isOwnerOrSuperAdmin).length;
+      if (adminCount <= 1) {
+        throw StateError('At least one Owner or Super Admin must remain active.');
+      }
+    }
     _validateCommonFields(
       name: employee.name,
       email: existing?.email ?? employee.email,
@@ -285,6 +292,19 @@ class ApiEmployeeRepository implements IEmployeeRepository {
   @override
   Future<void> deleteEmployee(String id) async {
     final shopId = _requireShopId();
+    final target = await getEmployeeById(id);
+    if (target != null) {
+      if (target.role == EmployeeRole.owner) {
+        throw StateError('Shop Owner account (${target.name}) cannot be removed.');
+      }
+      if (target.role == EmployeeRole.superAdmin) {
+        final all = await getEmployees();
+        final adminCount = all.where((e) => e.isOwnerOrSuperAdmin).length;
+        if (adminCount <= 1) {
+          throw StateError('At least one Owner or Super Admin must remain active.');
+        }
+      }
+    }
     await _apiClient.delete('${ApiEndpoints.employees}/$shopId/$id');
   }
 
@@ -294,13 +314,48 @@ class ApiEmployeeRepository implements IEmployeeRepository {
       return (deletedCount: 0, failedCount: 0, errors: const <String>[]);
     }
     final shopId = _requireShopId();
+    final all = await getEmployees();
+    final byId = {for (final e in all) e.id: e};
+    var remainingAdmins = all.where((e) => e.isOwnerOrSuperAdmin).length;
+
+    final allowedIds = <String>[];
+    final preErrors = <String>[];
+    for (final id in ids) {
+      final emp = byId[id];
+      if (emp != null && emp.role == EmployeeRole.owner) {
+        preErrors.add('Shop Owner account (${emp.name}) cannot be removed.');
+        continue;
+      }
+      if (emp != null && emp.role == EmployeeRole.superAdmin) {
+        if (remainingAdmins <= 1) {
+          preErrors.add('At least one Owner or Super Admin must remain active.');
+          continue;
+        }
+        remainingAdmins--;
+      }
+      allowedIds.add(id);
+    }
+
+    if (allowedIds.isEmpty) {
+      return (
+        deletedCount: 0,
+        failedCount: preErrors.length,
+        errors: preErrors,
+      );
+    }
+
     final response = await _apiClient.post(
       '${ApiEndpoints.employees}/$shopId/bulk-delete',
-      data: <String, dynamic>{'ids': ids},
+      data: <String, dynamic>{'ids': allowedIds},
     );
-    return EmployeeDtoMapper.bulkDeleteResultFromApi(
+    final apiRes = EmployeeDtoMapper.bulkDeleteResultFromApi(
       response,
-      requestedCount: ids.length,
+      requestedCount: allowedIds.length,
+    );
+    return (
+      deletedCount: apiRes.deletedCount,
+      failedCount: apiRes.failedCount + preErrors.length,
+      errors: [...preErrors, ...apiRes.errors],
     );
   }
 

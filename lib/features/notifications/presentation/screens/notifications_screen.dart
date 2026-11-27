@@ -88,20 +88,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  selected: !_unreadOnly,
-                  label: Text('All (${allNotifications.length})'),
-                  onSelected: (_) => setState(() => _unreadOnly = false),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  selected: _unreadOnly,
-                  label: Text('Unread ($unreadCount)'),
-                  onSelected: (_) => setState(() => _unreadOnly = true),
-                ),
-              ],
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    selected: !_unreadOnly,
+                    label: Text('All (${allNotifications.length})'),
+                    onSelected: (_) => setState(() => _unreadOnly = false),
+                  ),
+                  ChoiceChip(
+                    selected: _unreadOnly,
+                    label: Text('Unread ($unreadCount)'),
+                    onSelected: (_) => setState(() => _unreadOnly = true),
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -114,11 +118,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     description:
                         'Digital Store order updates and inventory alerts will appear here.',
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
+                : SafeArea(
+                    top: false,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                     itemCount: displayed.length,
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpacing.sm),
@@ -203,6 +206,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         ),
                       );
                     },
+                    ),
                   ),
           ),
         ],

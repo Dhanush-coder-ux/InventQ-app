@@ -86,7 +86,7 @@ class MoreNavigationSheet extends ConsumerWidget {
         .where((m) => m.moduleKey == null || allowedModules.contains(m.moduleKey))
         .toList();
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -107,50 +107,55 @@ class MoreNavigationSheet extends ConsumerWidget {
               ),
             ),
           ],
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: modules.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.85,
-            ),
-            itemBuilder: (context, index) {
-              final m = modules[index];
-              return InkWell(
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push(m.route);
-                },
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: m.color.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppRadii.card),
-                        border: Border.all(color: m.color.withValues(alpha: 0.2)),
-                      ),
-                      child: Icon(m.icon, color: m.color, size: 24),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      m.title,
-                      style: AppTypography.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth < 340 ? 3 : 4;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: modules.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: 14,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 0.85,
                 ),
+                itemBuilder: (context, index) {
+                  final m = modules[index];
+                  return InkWell(
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push(m.route);
+                    },
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: m.color.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            border: Border.all(color: m.color.withValues(alpha: 0.2)),
+                          ),
+                          child: Icon(m.icon, color: m.color, size: 23),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          m.title,
+                          style: AppTypography.caption.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  );
+                },
               );
             },
           ),

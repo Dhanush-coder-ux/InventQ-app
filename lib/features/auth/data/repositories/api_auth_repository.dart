@@ -192,6 +192,11 @@ class ApiAuthRepository implements IAuthRepository {
     await _storage.saveTokens(
       accessToken: accessToken,
       refreshToken: refreshToken,
+      sessionId: map['session_id']?.toString(),
+      userId: map['user_id']?.toString(),
+      email: map['email']?.toString(),
+      name: map['name']?.toString(),
+      role: map['role']?.toString(),
     );
 
     final user = await getCurrentUser();
@@ -237,6 +242,15 @@ class ApiAuthRepository implements IAuthRepository {
     if (shop.name.trim().isEmpty) {
       throw ArgumentError('Shop name is required.');
     }
+    final resolvedCategories = shop.categories.isNotEmpty
+        ? shop.categories
+        : [
+            if ((shop.category ?? '').trim().isNotEmpty) shop.category!.trim(),
+          ];
+    if (resolvedCategories.isEmpty) {
+      throw ArgumentError('At least one business category is required.');
+    }
+
     final session = await _storage.readSession();
     final userId = session.userId ??
         (session.accessToken != null
@@ -249,17 +263,33 @@ class ApiAuthRepository implements IAuthRepository {
     );
 
     final map = ApiResponseParser.extractMap(raw);
-    final created = map != null
-        ? ShopModel.fromJson(map)
-        : shop;
-
-    if (created.id.isNotEmpty) {
-      await _storage.saveShopContext(
-        shopId: created.id,
-        shopName: created.name,
+    final created = map != null ? ShopModel.fromJson(map) : null;
+    if (created == null || created.id.isEmpty) {
+      throw StateError(
+        'Server did not return a created shop record. Please try again.',
       );
     }
+
+    await _storage.saveShopContext(
+      shopId: created.id,
+      shopName: created.name,
+    );
+
+    try {
+      await _apiClient.post(
+        ApiEndpoints.shopCategoriesSync(created.id),
+        data: <String, dynamic>{'categories': resolvedCategories},
+      );
+    } catch (_) {
+      // Non-fatal category sync per React ProfileForm.tsx.
+    }
+
     return created;
+  }
+
+  @override
+  Future<void> clearSelectedShop() async {
+    await _storage.clearShopContext();
   }
 
   @override

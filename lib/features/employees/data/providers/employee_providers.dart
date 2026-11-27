@@ -123,3 +123,26 @@ final allowedModulesProvider = Provider<Set<AppModuleKey>>((ref) {
   final role = ref.watch(effectiveCurrentRoleProvider);
   return matrix.allowedModulesFor(role);
 });
+
+/// Whether the active/previewed role can perform write operations in [module].
+final canWriteModuleProvider =
+    Provider.family<bool, AppModuleKey>((ref, module) {
+  final allowed = ref.watch(allowedModulesProvider);
+  if (!allowed.contains(module)) return false;
+  final role = ref.watch(effectiveCurrentRoleProvider);
+  final matrix = ref.watch(rolePermissionMatrixProvider);
+  return matrix.canWriteModule(role, module);
+});
+
+/// True when [emp] is a protected account (OWNER or last remaining SUPER_ADMIN).
+bool isProtectedAdminAccount(
+  EmployeeModel emp,
+  List<EmployeeModel> allEmployees,
+) {
+  if (emp.role == EmployeeRole.owner) return true;
+  if (emp.role == EmployeeRole.superAdmin) {
+    final adminCount = allEmployees.where((e) => e.isOwnerOrSuperAdmin).length;
+    return adminCount <= 1;
+  }
+  return false;
+}

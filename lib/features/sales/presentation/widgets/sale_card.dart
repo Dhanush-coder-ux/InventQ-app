@@ -28,12 +28,17 @@ class SaleCard extends StatelessWidget {
           // Top row: Order ID, Origin pill, and Time
           Row(
             children: [
-              Text(
-                sale.uiId,
-                style: AppTypography.monoBold.copyWith(fontSize: 13, color: AppColors.primary),
+              Flexible(
+                child: Text(
+                  sale.uiId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.monoBold.copyWith(fontSize: 13, color: AppColors.primary),
+                ),
               ),
               const SizedBox(width: 8),
               _originPill(isOnline: isOnline, isReturn: isReturn),
+              const SizedBox(width: 8),
               const Spacer(),
               Text(
                 '${sale.date.day}/${sale.date.month} ${sale.date.hour}:${sale.date.minute.toString().padLeft(2, '0')}',

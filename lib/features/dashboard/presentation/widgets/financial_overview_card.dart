@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -75,95 +76,103 @@ class FinancialOverviewCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.arrow_downward_rounded, size: 14, color: AppColors.primary),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'RECEIVABLES',
-                              style: AppTypography.caption.copyWith(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
+                child: InkWell(
+                  onTap: () => context.push('/customers'),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.arrow_downward_rounded, size: 14, color: AppColors.primary),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'RECEIVABLES',
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        CurrencyFormatter.format(financial.customerReceivables),
-                        style: AppTypography.monoBold.copyWith(
-                          fontSize: 14,
-                          color: AppColors.textPrimary,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'To collect from customers',
-                        style: AppTypography.caption.copyWith(fontSize: 10, color: AppColors.textTertiary),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          CurrencyFormatter.format(financial.customerReceivables),
+                          style: AppTypography.monoBold.copyWith(
+                            fontSize: 14,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'To collect from customers ›',
+                          style: AppTypography.caption.copyWith(fontSize: 10, color: AppColors.textTertiary),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7ED),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    border: Border.all(color: const Color(0xFFFED7AA)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.arrow_upward_rounded, size: 14, color: Color(0xFFC2410C)),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'PAYABLES',
-                              style: AppTypography.caption.copyWith(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFFC2410C),
+                child: InkWell(
+                  onTap: () => context.push('/suppliers'),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                      border: Border.all(color: const Color(0xFFFED7AA)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.arrow_upward_rounded, size: 14, color: Color(0xFFC2410C)),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'PAYABLES',
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFC2410C),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        CurrencyFormatter.format(financial.supplierPayables),
-                        style: AppTypography.monoBold.copyWith(
-                          fontSize: 14,
-                          color: AppColors.textPrimary,
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'To pay to wholesalers',
-                        style: AppTypography.caption.copyWith(fontSize: 10, color: AppColors.textTertiary),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          CurrencyFormatter.format(financial.supplierPayables),
+                          style: AppTypography.monoBold.copyWith(
+                            fontSize: 14,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'To pay to wholesalers ›',
+                          style: AppTypography.caption.copyWith(fontSize: 10, color: AppColors.textTertiary),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

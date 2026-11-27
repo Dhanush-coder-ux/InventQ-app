@@ -130,18 +130,20 @@ class PurchaseDetailScreen extends ConsumerWidget {
                                 style: FilledButton.styleFrom(backgroundColor: AppColors.bluePrimary),
                                 onPressed: () => context.push('/purchases/grn/receive/${po.id}'),
                                 icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                                label: const Text('Receive Goods'),
+                                label: const Text('Receive Goods', maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                             ),
+                          if (po.canReceiveGoods && ((po.canReturn && !isPo) || due > 0.009))
+                            const SizedBox(width: 8),
                           if (po.canReturn && !isPo) ...[
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: () => PurchaseReturnSheet.show(context, po),
                                 icon: const Icon(Icons.assignment_return_outlined, size: 16),
-                                label: const Text('Return'),
+                                label: const Text('Return', maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            if (due > 0.009) const SizedBox(width: 8),
                           ],
                           if (due > 0.009)
                             Expanded(
@@ -154,7 +156,7 @@ class PurchaseDetailScreen extends ConsumerWidget {
                                   initialPurchaseId: po.id,
                                 ),
                                 icon: const Icon(Icons.payments_outlined, size: 16),
-                                label: const Text('Record Pay'),
+                                label: const Text('Record Pay', maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                             ),
                         ],
@@ -371,7 +373,10 @@ class _OverviewTab extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: bold ? AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700) : AppTypography.bodySmall),
+          Expanded(
+            child: Text(label, style: bold ? AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700) : AppTypography.bodySmall),
+          ),
+          const SizedBox(width: 8),
           Text(
             value,
             style: AppTypography.monoBold.copyWith(
@@ -441,12 +446,17 @@ class _ItemsTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Buy: ${_inr.format(item.buyPrice)}', style: AppTypography.bodySmall),
-                  if (item.landedCostPerUnit > 0)
-                    Text(
-                      'Landed: ${_inr.format(item.landedCostPerUnit)}/u',
-                      style: AppTypography.bodySmall.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+                  Flexible(child: Text('Buy: ${_inr.format(item.buyPrice)}', style: AppTypography.bodySmall)),
+                  if (item.landedCostPerUnit > 0) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Landed: ${_inr.format(item.landedCostPerUnit)}/u',
+                        textAlign: TextAlign.right,
+                        style: AppTypography.bodySmall.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+                      ),
                     ),
+                  ],
                 ],
               ),
               if (po.type == PurchaseRecordType.poCreate) ...[
@@ -529,8 +539,15 @@ class _ReturnsTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Adjusted: ${_inr.format(ret.adjustedAgainstOutstanding)}', style: AppTypography.caption),
-                  Text('Cash Refund: ${_inr.format(ret.cashRefund)}', style: AppTypography.captionBold.copyWith(color: AppColors.success)),
+                  Flexible(child: Text('Adjusted: ${_inr.format(ret.adjustedAgainstOutstanding)}', style: AppTypography.caption)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Cash Refund: ${_inr.format(ret.cashRefund)}',
+                      textAlign: TextAlign.right,
+                      style: AppTypography.captionBold.copyWith(color: AppColors.success),
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -585,7 +602,8 @@ class _GrnLogsTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('${log.items.length} line(s) received', style: AppTypography.caption),
+                  Expanded(child: Text('${log.items.length} line(s) received', style: AppTypography.caption)),
+                  const SizedBox(width: 8),
                   Text(_inr.format(log.grandTotal), style: AppTypography.monoBold),
                 ],
               ),

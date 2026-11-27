@@ -183,17 +183,24 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
   }
 
   Widget _buildFormScaffold(EmployeeSeatQuota? quota) {
-    final isBlockedOnCreate = !_isEditMode && (quota?.isLimitReached ?? false);
-    final isEditingOwner = _editingEmployee?.role == EmployeeRole.owner;
+    final canWrite = ref.watch(canWriteModuleProvider(AppModuleKey.employees));
+    final allEmployees =
+        ref.watch(employeesListProvider).valueOrNull ?? const <EmployeeModel>[];
+    final isBlockedOnCreate =
+        !canWrite || (!_isEditMode && (quota?.isLimitReached ?? false));
+    final isRoleLocked = _editingEmployee != null &&
+        isProtectedAdminAccount(_editingEmployee!, allEmployees);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(_isEditMode ? 'Edit Staff Member' : 'Add Staff Member'),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
+      body: SafeArea(
+        top: false,
+        child: Form(
+          key: _formKey,
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             if (isBlockedOnCreate && quota != null) ...[
@@ -251,7 +258,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                   const SizedBox(height: AppSpacing.md),
                   Row(
                     children: [
-                      Text('Email Address *', style: AppTypography.label),
+                      Flexible(child: Text('Email Address *', style: AppTypography.label)),
                       if (_isEditMode) ...[
                         const SizedBox(width: 8),
                         const AppBadge(
@@ -314,12 +321,13 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                   Text('Access Role *', style: AppTypography.label),
                   const SizedBox(height: AppSpacing.xs),
                   DropdownButtonFormField<EmployeeRole>(
-                    initialValue: isEditingOwner ? EmployeeRole.owner : _selectedRole,
+                    initialValue: isRoleLocked ? _editingEmployee!.role : _selectedRole,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.admin_panel_settings_outlined, size: 18),
                     ),
-                    items: (isEditingOwner
-                            ? [EmployeeRole.owner]
+                    items: (isRoleLocked
+                            ? [_editingEmployee!.role]
                             : EmployeeRole.selectableRoles)
                         .map(
                           (role) => DropdownMenuItem(
@@ -328,7 +336,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: isEditingOwner
+                    onChanged: isRoleLocked
                         ? null
                         : (val) {
                             if (val != null) setState(() => _selectedRole = val);
@@ -404,7 +412,8 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
               isLoading: _isSaving,
               onPressed: isBlockedOnCreate ? null : _submit,
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );

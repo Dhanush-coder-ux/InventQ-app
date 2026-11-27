@@ -227,57 +227,39 @@ class PosPaymentTab extends ConsumerWidget {
                 const SizedBox(height: 8),
                 ...List.generate(posState.payments.length, (idx) {
                   final pay = posState.payments[idx];
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(pay.mode.displayName, style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold)),
-                        const Spacer(),
-                        SizedBox(
-                          width: 100,
-                          child: TextFormField(
-                            initialValue: pay.amount.toStringAsFixed(2),
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            textAlign: TextAlign.right,
-                            style: AppTypography.monoBold.copyWith(fontSize: 13),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              prefixText: '₹',
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: (val) {
-                              final amt = double.tryParse(val.trim()) ?? 0.0;
-                              posNotifier.updatePaymentAmount(idx, amt);
-                            },
-                          ),
-                        ),
-                        if (posState.payments.length > 1) ...[
-                          const SizedBox(width: 6),
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 16, color: AppColors.textMuted),
-                            onPressed: () => posNotifier.removePaymentSplit(idx),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
-                      ],
-                    ),
+                  final availableModes = [
+                    PaymentMode.cash,
+                    PaymentMode.upi,
+                    PaymentMode.card,
+                    if (!customer.isWalkIn) PaymentMode.credit,
+                  ];
+                  final effectiveModes = availableModes.contains(pay.mode)
+                      ? availableModes
+                      : [...availableModes, pay.mode];
+                  return _SplitPaymentRow(
+                    key: ValueKey('split-row-$idx'),
+                    mode: pay.mode,
+                    amount: pay.amount,
+                    availableModes: effectiveModes,
+                    canRemove: posState.payments.length > 1,
+                    onModeChanged: (newMode) => posNotifier.updatePaymentMode(idx, newMode),
+                    onAmountChanged: (amt) => posNotifier.updatePaymentAmount(idx, amt),
+                    onRemove: () => posNotifier.removePaymentSplit(idx),
                   );
                 }),
 
-                // Add split tender button
-                if (posState.balanceDue > 0)
+                // Add split tender button (selects first unused mode automatically)
+                if (posState.nextAvailableSplitMode != null &&
+                    (posState.payments.length < 4 &&
+                        (posState.balanceDue > 0 || posState.payments.length == 1)))
                   TextButton.icon(
                     icon: const Icon(Icons.add, size: 16),
-                    label: Text('Split Payment (Remaining: ₹${posState.balanceDue.toStringAsFixed(2)})'),
-                    onPressed: () => posNotifier.addSplitPayment(PaymentMode.upi),
+                    label: Text(
+                      posState.balanceDue > 0
+                          ? 'Add Split Payment (Remaining: ₹${posState.balanceDue.toStringAsFixed(2)})'
+                          : 'Add Split Payment (${posState.nextAvailableSplitMode!.displayName})',
+                    ),
+                    onPressed: () => posNotifier.addSplitPayment(),
                   ),
 
                 const Divider(height: 20),
@@ -303,6 +285,30 @@ class PosPaymentTab extends ConsumerWidget {
                     ),
                   ],
                 ),
+
+                if (!posState.isPaidInFull && posState.items.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Split total (₹${posState.totalTendered.toStringAsFixed(2)}) must equal Grand Total (₹${totals.payable.toStringAsFixed(2)}).',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+
+                if (!posState.isCreditTenderValid) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    customer.isWalkIn
+                        ? 'On Credit is unavailable for Walk-in Customers.'
+                        : 'Credit tender exceeds available credit limit (₹${customer.availableCredit.toStringAsFixed(2)}).',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
 
                 if (posState.errorMessage != null) ...[
                   const SizedBox(height: 10),
@@ -410,6 +416,126 @@ class PosPaymentTab extends ConsumerWidget {
               color: isDiscount ? AppColors.success : AppColors.textPrimary,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SplitPaymentRow extends StatefulWidget {
+  final PaymentMode mode;
+  final double amount;
+  final List<PaymentMode> availableModes;
+  final bool canRemove;
+  final ValueChanged<PaymentMode> onModeChanged;
+  final ValueChanged<double> onAmountChanged;
+  final VoidCallback onRemove;
+
+  const _SplitPaymentRow({
+    super.key,
+    required this.mode,
+    required this.amount,
+    required this.availableModes,
+    required this.canRemove,
+    required this.onModeChanged,
+    required this.onAmountChanged,
+    required this.onRemove,
+  });
+
+  @override
+  State<_SplitPaymentRow> createState() => _SplitPaymentRowState();
+}
+
+class _SplitPaymentRowState extends State<_SplitPaymentRow> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.amount.toStringAsFixed(2));
+    _focusNode = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SplitPaymentRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus) {
+      final parsed = double.tryParse(_controller.text.trim()) ?? -1.0;
+      if ((parsed - widget.amount).abs() > 0.005) {
+        _controller.text = widget.amount.toStringAsFixed(2);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          DropdownButtonHideUnderline(
+            child: DropdownButton<PaymentMode>(
+              value: widget.mode,
+              isDense: true,
+              style: AppTypography.bodySmall.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+              items: widget.availableModes.map((m) {
+                return DropdownMenuItem(
+                  value: m,
+                  child: Text(m.displayName),
+                );
+              }).toList(),
+              onChanged: (m) {
+                if (m != null) widget.onModeChanged(m);
+              },
+            ),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: 105,
+            child: TextFormField(
+              controller: _controller,
+              focusNode: _focusNode,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textAlign: TextAlign.right,
+              style: AppTypography.monoBold.copyWith(fontSize: 13),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                prefixText: '₹',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (val) {
+                final amt = double.tryParse(val.trim()) ?? 0.0;
+                widget.onAmountChanged(amt);
+              },
+            ),
+          ),
+          if (widget.canRemove) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              icon: const Icon(Icons.close, size: 16, color: AppColors.textMuted),
+              onPressed: widget.onRemove,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+            ),
+          ],
         ],
       ),
     );

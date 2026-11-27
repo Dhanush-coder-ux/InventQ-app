@@ -55,11 +55,13 @@ class PricingCalculatorCard extends StatelessWidget {
                 color: AppColors.primary,
               ),
               const SizedBox(width: AppSpacing.xs),
-              Text(
-                'Live Pricing & Margin Breakdown',
-                style: AppTypography.titleSmall.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryDark,
+              Expanded(
+                child: Text(
+                  'Live Pricing & Margin Breakdown',
+                  style: AppTypography.titleSmall.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryDark,
+                  ),
                 ),
               ),
             ],
@@ -103,82 +105,98 @@ class PricingCalculatorCard extends StatelessWidget {
           ],
 
           // Breakdown Grid
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Column 1: Prices & Taxes
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildRow('Selling Price (Incl.):', '₹${pricing.sellingPrice.toStringAsFixed(2)}'),
-                    if (pricing.discountAmount > 0)
-                      _buildRow('Discount Off:', '-₹${pricing.discountAmount.toStringAsFixed(2)}',
-                          color: AppColors.primary),
-                    _buildRow('Taxable Base Price:', '₹${pricing.tax.taxableValue.toStringAsFixed(2)}',
-                        isBold: true),
-                    _buildRow(
-                      'GST (${pricing.tax.gstRate.toInt()}%):',
-                      '₹${pricing.tax.gstAmount.toStringAsFixed(2)}',
-                      subtext:
-                          'CGST: ₹${pricing.tax.cgst.toStringAsFixed(2)} | SGST: ₹${pricing.tax.sgst.toStringAsFixed(2)}',
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              // Column 2: Cost & Margin
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildRow(
-                      'Base Cost Price:',
-                      pricing.baseCostPrice != null
-                          ? '₹${pricing.baseCostPrice!.toStringAsFixed(2)}'
-                          : 'Not set',
-                    ),
-                    _buildRow(
-                      'Unit Profit:',
-                      pricing.profit != null
-                          ? '₹${pricing.profit!.toStringAsFixed(2)}'
-                          : '--',
-                      color: (pricing.profit ?? 0) >= 0
-                          ? AppColors.primary
-                          : AppColors.error,
-                      isBold: true,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Row(
-                      children: [
-                        Text('Margin: ', style: AppTypography.caption),
-                        if (pricing.marginPercent != null)
-                          AppBadge(
-                            label: '${pricing.marginPercent!.toStringAsFixed(1)}%',
-                            variant: pricing.marginPercent! >= 20
-                                ? BadgeVariant.success
-                                : pricing.marginPercent! >= 10
-                                    ? BadgeVariant.warning
-                                    : BadgeVariant.error,
-                          )
-                        else
-                          Text('--', style: AppTypography.caption),
-                      ],
-                    ),
-                    if (pricing.customerSaving > 0) ...[
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        'Save ₹${pricing.customerSaving.toStringAsFixed(2)} (${pricing.offMrpPercent}%) off MRP',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final col1 = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildRow('Selling Price (Incl.):', '₹${pricing.sellingPrice.toStringAsFixed(2)}'),
+                  if (pricing.discountAmount > 0)
+                    _buildRow('Discount Off:', '-₹${pricing.discountAmount.toStringAsFixed(2)}',
+                        color: AppColors.primary),
+                  _buildRow('Taxable Base Price:', '₹${pricing.tax.taxableValue.toStringAsFixed(2)}',
+                      isBold: true),
+                  _buildRow(
+                    'GST (${pricing.tax.gstRate.toInt()}%):',
+                    '₹${pricing.tax.gstAmount.toStringAsFixed(2)}',
+                    subtext:
+                        'CGST: ₹${pricing.tax.cgst.toStringAsFixed(2)} | SGST: ₹${pricing.tax.sgst.toStringAsFixed(2)}',
+                  ),
+                ],
+              );
+
+              final col2 = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildRow(
+                    'Base Cost Price:',
+                    pricing.baseCostPrice != null
+                        ? '₹${pricing.baseCostPrice!.toStringAsFixed(2)}'
+                        : 'Not set',
+                  ),
+                  _buildRow(
+                    'Unit Profit:',
+                    pricing.profit != null
+                        ? '₹${pricing.profit!.toStringAsFixed(2)}'
+                        : '--',
+                    color: (pricing.profit ?? 0) >= 0
+                        ? AppColors.primary
+                        : AppColors.error,
+                    isBold: true,
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      Text('Margin:', style: AppTypography.caption),
+                      if (pricing.marginPercent != null)
+                        AppBadge(
+                          label: '${pricing.marginPercent!.toStringAsFixed(1)}%',
+                          variant: pricing.marginPercent! >= 20
+                              ? BadgeVariant.success
+                              : pricing.marginPercent! >= 10
+                                  ? BadgeVariant.warning
+                                  : BadgeVariant.error,
+                        )
+                      else
+                        Text('--', style: AppTypography.caption),
                     ],
+                  ),
+                  if (pricing.customerSaving > 0) ...[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      'Save ₹${pricing.customerSaving.toStringAsFixed(2)} (${pricing.offMrpPercent}%) off MRP',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ],
-                ),
-              ),
-            ],
+                ],
+              );
+
+              if (constraints.maxWidth < 310) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    col1,
+                    const Divider(height: AppSpacing.md),
+                    col2,
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: col1),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: col2),
+                ],
+              );
+            },
           ),
         ],
       ),

@@ -6,12 +6,22 @@ import '../../../employees/data/providers/employee_providers.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../models/settings_model.dart';
 import '../repositories/api_settings_repository.dart';
+import '../repositories/printer_settings_store.dart';
 import '../repositories/settings_repository.dart';
+
+final printerSettingsStoreProvider = Provider<PrinterSettingsStore>((ref) {
+  return PrinterSettingsStore();
+});
 
 final mockSettingsRepositoryProvider = Provider<MockSettingsRepository>((ref) {
   final employeeRepo = ref.watch(employeeRepositoryProvider);
   final productRepo = ref.watch(productRepositoryProvider);
-  return MockSettingsRepository(employeeRepo, productRepo);
+  return MockSettingsRepository(
+    employeeRepo,
+    productRepo,
+    shopIdGetter: () => ref.read(activeShopIdProvider),
+    printerStore: ref.watch(printerSettingsStoreProvider),
+  );
 });
 
 final settingsRepositoryProvider = Provider<ISettingsRepository>((ref) {
@@ -26,6 +36,7 @@ final settingsRepositoryProvider = Provider<ISettingsRepository>((ref) {
     shopIdGetter: () => ref.read(activeShopIdProvider),
     userIdGetter: () =>
         ref.read(authControllerProvider.select((s) => s.user?.id)),
+    printerStore: ref.watch(printerSettingsStoreProvider),
   );
 });
 
@@ -61,10 +72,50 @@ final customCategoriesProvider = FutureProvider<List<String>>((ref) async {
   return ref.watch(settingsRepositoryProvider).getCustomCategories();
 });
 
+final categoryItemsProvider = FutureProvider<List<CatalogCategoryItem>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  ref.watch(activeShopIdProvider);
+  return ref.watch(settingsRepositoryProvider).getCategoryItems();
+});
+
 final customUnitsProvider = FutureProvider<List<String>>((ref) async {
   ref.watch(settingsDataVersionProvider);
   ref.watch(activeShopIdProvider);
   return ref.watch(settingsRepositoryProvider).getCustomUnits();
+});
+
+final unitItemsProvider = FutureProvider<List<CatalogUnitItem>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  ref.watch(activeShopIdProvider);
+  return ref.watch(settingsRepositoryProvider).getUnitItems();
+});
+
+final shopProfileProvider = FutureProvider<ShopProfileDetails>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  ref.watch(activeShopIdProvider);
+  return ref.watch(settingsRepositoryProvider).getShopProfile();
+});
+
+final shopFollowersProvider = FutureProvider<List<ShopFollower>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  ref.watch(activeShopIdProvider);
+  return ref.watch(settingsRepositoryProvider).getShopFollowers();
+});
+
+final invoiceTemplateProvider = FutureProvider<InvoiceTemplateSettingsData>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  ref.watch(activeShopIdProvider);
+  return ref.watch(settingsRepositoryProvider).getInvoiceTemplateSettings();
+});
+
+final shortcutsEnabledProvider = FutureProvider<bool>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  return ref.watch(settingsRepositoryProvider).getKeyboardShortcutsEnabled();
+});
+
+final keyboardShortcutsProvider = FutureProvider<List<KeyboardShortcutItem>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
+  return ref.watch(settingsRepositoryProvider).getKeyboardShortcuts();
 });
 
 final subscriptionStateProvider = FutureProvider<SubscriptionState>((ref) async {
@@ -74,13 +125,22 @@ final subscriptionStateProvider = FutureProvider<SubscriptionState>((ref) async 
 });
 
 final auditModuleFilterProvider = StateProvider<AuditModule?>((ref) => null);
+final auditActionFilterProvider = StateProvider<AuditActionFilter>((ref) => AuditActionFilter.all);
 final auditSearchQueryProvider = StateProvider<String>((ref) => '');
+final auditSortDescendingProvider = StateProvider<bool>((ref) => true);
 
 final auditLogsProvider = FutureProvider<List<AuditLogEntry>>((ref) async {
   ref.watch(settingsDataVersionProvider);
   ref.watch(activeShopIdProvider);
   final repo = ref.watch(settingsRepositoryProvider);
   final module = ref.watch(auditModuleFilterProvider);
+  final actionFilter = ref.watch(auditActionFilterProvider);
   final query = ref.watch(auditSearchQueryProvider);
-  return repo.getAuditLogs(module: module, query: query);
+  final sortDesc = ref.watch(auditSortDescendingProvider);
+  return repo.getAuditLogs(
+    module: module,
+    actionFilter: actionFilter,
+    query: query,
+    sortDescending: sortDesc,
+  );
 });

@@ -324,18 +324,24 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Credit & Account Summary', style: AppTypography.h4),
-                  AppBadge(
-                    label: customer.creditInfo.enabled ? 'Credit Enabled' : 'Cash Only',
-                    type: customer.creditInfo.enabled
-                        ? AppBadgeType.success
-                        : AppBadgeType.neutral,
-                    showDot: false,
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Text('Credit & Account Summary', style: AppTypography.h4),
+                    AppBadge(
+                      label: customer.creditInfo.enabled ? 'Credit Enabled' : 'Cash Only',
+                      type: customer.creditInfo.enabled
+                          ? AppBadgeType.success
+                          : AppBadgeType.neutral,
+                      showDot: false,
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               Row(
@@ -442,22 +448,36 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(def.labelName, style: AppTypography.bodySmall),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  display,
-                                  style: AppTypography.bodyMedium.copyWith(
-                                    color: val.isNotEmpty
-                                        ? AppColors.textPrimary
-                                        : AppColors.textMuted,
-                                    fontWeight: FontWeight.w600,
+                            Expanded(
+                              child: Text(
+                                def.labelName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.bodySmall,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      display,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.bodyMedium.copyWith(
+                                        color: val.isNotEmpty
+                                            ? AppColors.textPrimary
+                                            : AppColors.textMuted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Icon(Icons.edit_outlined, size: 14, color: AppColors.textMuted),
-                              ],
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.edit_outlined, size: 14, color: AppColors.textMuted),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -513,27 +533,35 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
             return AppCard(
               onTap: () => context.push('/sales/${sale.id}'),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        sale.uiId,
-                        style: AppTypography.monoBold.copyWith(color: AppColors.primary),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        DateFormat('dd MMM yyyy · hh:mm a').format(sale.date),
-                        style: AppTypography.caption,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${sale.items.length} items · ${sale.paymentInfos.keys.join(', ')}',
-                        style: AppTypography.caption,
-                      ),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sale.uiId,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.monoBold.copyWith(color: AppColors.primary),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          DateFormat('dd MMM yyyy · hh:mm a').format(sale.date),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${sale.items.length} items · ${sale.paymentInfos.keys.join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption,
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
@@ -627,14 +655,18 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    entry.invoiceNo ?? entry.entityId ?? '—',
-                                    style: AppTypography.monoBold.copyWith(
-                                      color: AppColors.primary,
+                                  Expanded(
+                                    child: Text(
+                                      entry.invoiceNo ?? entry.entityId ?? '—',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.monoBold.copyWith(
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   AppBadge(
                                     label: entry.paymentMethod.replaceAll('_', ' '),
                                     type: isCreditOrRefund
@@ -646,13 +678,17 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                               ),
                               const SizedBox(height: 6),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    DateFormat('dd MMM yyyy · hh:mm a')
-                                        .format(entry.createdAt),
-                                    style: AppTypography.caption,
+                                  Expanded(
+                                    child: Text(
+                                      DateFormat('dd MMM yyyy · hh:mm a')
+                                          .format(entry.createdAt),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.caption,
+                                    ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Text(
                                     'Amount: ₹${displayAmount.toStringAsFixed(2)}',
                                     style: AppTypography.monoBold.copyWith(
@@ -701,7 +737,12 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTypography.caption),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.caption,
+          ),
           const SizedBox(height: 2),
           Text(
             value,

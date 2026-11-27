@@ -205,6 +205,7 @@ class OrderDtoMapper {
           m['serialno_info'] ??
           m['serial_numbers'];
       final serials = <String>[];
+      final serialIds = <String, String>{};
       if (rawSerials is List) {
         for (final s in rawSerials) {
           if (s is String && s.trim().isNotEmpty) {
@@ -212,7 +213,13 @@ class OrderDtoMapper {
           } else if (s is Map) {
             final sm = _asMap(s);
             final name = _str(sm['name'] ?? sm['serial_number'] ?? sm['serialno']);
-            if (name != null) serials.add(name);
+            if (name != null) {
+              serials.add(name);
+              final sid = _str(sm['id'] ?? sm['_id'] ?? sm['serialno_id']);
+              if (sid != null && sid.isNotEmpty && !sid.startsWith('ser-')) {
+                serialIds[name] = sid;
+              }
+            }
           }
         }
       }
@@ -255,6 +262,7 @@ class OrderDtoMapper {
         ),
         expiryDate: expRaw != null ? _parseDate(expRaw) : null,
         serialNumbers: serials,
+        serialIds: serialIds,
         unit: _str(m['entered_unit'] ?? m['unit'] ?? matchedCalc?['unit']) ??
             'pcs',
         hsnCode: _str(
@@ -330,8 +338,9 @@ class OrderDtoMapper {
       customer = fallbackCustomer;
     }
 
+    final returns = <SaleReturnRecordModel>[];
     final rawReturns = (json['returns'] as List?) ?? const [];
-    final returns = rawReturns.whereType<Map>().map((raw) {
+    for (final raw in rawReturns.whereType<Map>()) {
       final r = _asMap(raw);
       final rPay = extractPaymentMap(r['payment_infos']);
       final rItems = (r['items'] as List?) ?? const [];
@@ -342,19 +351,93 @@ class OrderDtoMapper {
           .toList();
       final totalRet = _toDouble(r['total_return_cost'] ?? r['total_cost']) ??
           rPay.values.fold<double>(0.0, (s, v) => s + v);
-      return SaleReturnRecordModel(
-        id: _str(r['id']) ?? '',
-        returnUiId: _str(r['ui_id']) ?? '',
-        date: _parseDate(r['created_at'] ?? r['date']),
-        mode: (_str(r['type'])?.toUpperCase() == 'EXCHANGE')
-            ? 'exchange'
-            : 'refund',
-        amount: totalRet,
-        paymentMode: rPay.isNotEmpty ? rPay.keys.first : 'CASH',
-        reason: _str(r['reason']) ?? '',
-        returnedItemNames: itemNames,
+      final isExch = _str(r['type'])?.toUpperCase() == 'EXCHANGE';
+      double creditPaid = 0.0;
+      double nonCreditPaid = 0.0;
+      for (final e in rPay.entries) {
+        if (e.key.toUpperCase().contains('CREDIT')) {
+          creditPaid += e.value;
+        } else {
+          nonCreditPaid += e.value;
+        }
+      }
+      returns.add(
+        SaleReturnRecordModel(
+          id: _str(r['id']) ?? '',
+          returnUiId: _str(r['ui_id']) ?? '',
+          date: _parseDate(r['created_at'] ?? r['date']),
+          mode: isExch ? 'exchange' : 'refund',
+          amount: totalRet,
+          replacementAmount: _toDouble(r['total_replacement_amount']) ?? 0.0,
+          creditAddedAmount: isExch ? creditPaid : 0.0,
+          nonCreditPaidAmount: isExch ? nonCreditPaid : 0.0,
+          paymentMode: rPay.isNotEmpty ? rPay.keys.first : 'CASH',
+          reason: _str(r['reason']) ?? '',
+          returnedItemNames: itemNames,
+        ),
       );
-    }).toList();
+    }
+
+    final rawExchanges = (json['exchanges'] as List?) ?? const [];
+    for (final raw in rawExchanges.whereType<Map>()) {
+      final ex = _asMap(raw);
+      final exPay = extractPaymentMap(ex['payment_infos']);
+
+      double repVal = _toDouble(ex['total_replacement_amount']) ?? 0.0;
+      final repItems =
+          (ex['replaced_items'] ?? ex['replacement_items']) as List? ?? const [];
+      if (repVal == 0.0 && repItems.isNotEmpty) {
+        for (final rm in repItems.whereType<Map>()) {
+          final m = _asMap(rm);
+          final q = _toDouble(m['entered_qty'] ?? m['quantity']) ?? 1.0;
+          repVal += _toDouble(m['total_amount']) ??
+              ((_toDouble(m['sell_price']) ?? 0.0) * q);
+        }
+      }
+
+      double retVal = _toDouble(ex['total_exchanged_amount']) ?? 0.0;
+      final hasExplicitRetVal = retVal > 0.0;
+      final retItems =
+          (ex['items'] ?? ex['exchange_items'] ?? ex['returned_items']) as List? ??
+              const [];
+      final itemNames = <String>[];
+      for (final rm in retItems.whereType<Map>()) {
+        final m = _asMap(rm);
+        final nm = _str(m['name'] ?? m['product_name']);
+        if (nm != null) itemNames.add(nm);
+        if (!hasExplicitRetVal) {
+          final q = _toDouble(m['quantity']) ?? 1.0;
+          retVal += _toDouble(m['exchange_amount'] ?? m['total_amount']) ??
+              ((_toDouble(m['sell_price']) ?? 0.0) * q);
+        }
+      }
+
+      double creditPaid = 0.0;
+      double nonCreditPaid = 0.0;
+      for (final e in exPay.entries) {
+        if (e.key.toUpperCase().contains('CREDIT')) {
+          creditPaid += e.value;
+        } else {
+          nonCreditPaid += e.value;
+        }
+      }
+
+      returns.add(
+        SaleReturnRecordModel(
+          id: _str(ex['id']) ?? '',
+          returnUiId: _str(ex['ui_id']) ?? '',
+          date: _parseDate(ex['created_at'] ?? ex['date']),
+          mode: 'exchange',
+          amount: retVal,
+          replacementAmount: repVal,
+          creditAddedAmount: creditPaid,
+          nonCreditPaidAmount: nonCreditPaid,
+          paymentMode: exPay.isNotEmpty ? exPay.keys.first : 'CASH',
+          reason: _str(ex['reason']) ?? '',
+          returnedItemNames: itemNames,
+        ),
+      );
+    }
 
     return SaleRecordModel(
       id: _str(json['id'] ?? json['order_id']) ?? '',
@@ -384,10 +467,26 @@ class OrderDtoMapper {
     required String shopId,
     required CartItemModel item,
   }) {
-    final serials = item.serialNumbers
-        .where((s) => s.trim().isNotEmpty)
-        .map((s) => {'id': s.trim(), 'name': s.trim()})
-        .toList();
+    final cleanSerials =
+        item.serialNumbers.where((s) => s.trim().isNotEmpty).toList();
+    if (item.isSerialTracked && cleanSerials.length != item.qty.round()) {
+      throw ArgumentError(
+        'Selected serial count (${cleanSerials.length}) must match requested quantity (${item.qty.round()}) for ${item.name}.',
+      );
+    }
+    final serials = cleanSerials.map((s) {
+      final sn = s.trim();
+      final realId = item.serialIds[sn]?.trim() ?? '';
+      if (item.isSerialTracked && (realId.isEmpty || realId.startsWith('ser-'))) {
+        throw ArgumentError(
+          'Missing valid backend serial ID for serial "$sn" on ${item.name}.',
+        );
+      }
+      return <String, dynamic>{
+        if (realId.isNotEmpty && !realId.startsWith('ser-')) 'id': realId,
+        'name': sn,
+      };
+    }).toList();
     return <String, dynamic>{
       'session_id': sessionId,
       'shop_id': shopId,
@@ -399,6 +498,20 @@ class OrderDtoMapper {
       if (serials.isNotEmpty) 'serialno_infos': serials,
       'qty': item.qty,
       if (item.unit.trim().isNotEmpty) 'unit': item.unit.trim(),
+    };
+  }
+
+  static Map<String, dynamic> toCartRemovePayload({
+    required String sessionId,
+    required CartItemModel item,
+  }) {
+    return <String, dynamic>{
+      'session_id': sessionId,
+      'product_id': item.inventoryId,
+      if (item.variantId != null && item.variantId!.isNotEmpty)
+        'variant_id': item.variantId,
+      if (item.batchId != null && item.batchId!.isNotEmpty)
+        'batch_id': item.batchId,
     };
   }
 

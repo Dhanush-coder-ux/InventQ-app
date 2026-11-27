@@ -101,6 +101,9 @@ class EmployeeDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(employeeDetailProvider(employeeId));
+    final allEmployees =
+        ref.watch(employeesListProvider).valueOrNull ?? const <EmployeeModel>[];
+    final canWrite = ref.watch(canWriteModuleProvider(AppModuleKey.employees));
     final matrix = ref.watch(rolePermissionMatrixProvider);
     final currentShop = ref.watch(authControllerProvider).currentShop;
 
@@ -165,7 +168,7 @@ class EmployeeDetailScreen extends ConsumerWidget {
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
                       children: [
-                        if (!emp.accepted) ...[
+                        if (canWrite && !emp.accepted) ...[
                           AppButton(
                             text: 'Resend Invite',
                             height: 38,
@@ -199,14 +202,16 @@ class EmployeeDetailScreen extends ConsumerWidget {
                             },
                           ),
                         ],
-                        AppButton(
-                          text: 'Edit Profile',
-                          height: 38,
-                          variant: AppButtonVariant.secondary,
-                          icon: const Icon(Icons.edit_outlined, size: 15, color: AppColors.primaryDark),
-                          onPressed: () => context.push('/employees/${emp.id}/edit'),
-                        ),
-                        if (emp.role != EmployeeRole.owner)
+                        if (canWrite)
+                          AppButton(
+                            text: 'Edit Profile',
+                            height: 38,
+                            variant: AppButtonVariant.secondary,
+                            icon: const Icon(Icons.edit_outlined, size: 15, color: AppColors.primaryDark),
+                            onPressed: () => context.push('/employees/${emp.id}/edit'),
+                          ),
+                        if (canWrite &&
+                            !isProtectedAdminAccount(emp, allEmployees))
                           AppButton(
                             text: 'Remove',
                             height: 38,

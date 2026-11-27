@@ -94,33 +94,40 @@ class _ProductFilterSheetState extends State<ProductFilterSheet> {
         color: AppColors.background,
         borderRadius: AppRadii.roundedSheet,
       ),
-      child: Column(
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.filter_list, color: AppColors.primary),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Filter & Sort Products',
-                      style: AppTypography.titleMedium.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.filter_list, color: AppColors.primary),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            'Filter & Sort Products',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.titleMedium.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                TextButton(
-                  onPressed: _reset,
-                  child: const Text('Reset All'),
-                ),
-              ],
+                  ),
+                  TextButton(
+                    onPressed: _reset,
+                    child: const Text('Reset All'),
+                  ),
+                ],
+              ),
             ),
-          ),
           const Divider(height: 1),
 
           // Scrollable filter controls
@@ -243,6 +250,7 @@ class _ProductFilterSheetState extends State<ProductFilterSheet> {
                 _buildSectionHeader('Sort By'),
                 DropdownButtonFormField<ProductSortBy>(
                   initialValue: _sortBy,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusSm)),
@@ -275,6 +283,7 @@ class _ProductFilterSheetState extends State<ProductFilterSheet> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

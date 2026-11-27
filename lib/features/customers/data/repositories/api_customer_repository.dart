@@ -251,8 +251,13 @@ class ApiCustomerRepository implements ICustomerRepository {
     if (request.orderId.isNotEmpty &&
         !request.orderId.startsWith('general-')) {
       try {
-        final cust = await getCustomerById(request.customerId);
-        final fullySettled = cust != null && cust.outstanding <= 0.005;
+        bool fullySettled;
+        if (request.orderOutstanding != null) {
+          fullySettled = request.amount >= (request.orderOutstanding! - 0.005);
+        } else {
+          final cust = await getCustomerById(request.customerId);
+          fullySettled = cust != null && cust.outstanding <= 0.005;
+        }
         await _apiClient.put(
           '${ApiEndpoints.orders}/status',
           data: {

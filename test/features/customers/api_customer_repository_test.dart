@@ -174,18 +174,123 @@ void main() {
           name: 'Meera',
           phone: '9000011111',
           email: '',
+          company: 'Meera Traders',
+          customerType: 'Wholesale',
+          gstNumber: '29AABCM1234D1Z5',
           creditInfo: const CreditInfo(enabled: true, limit: 15000, terms: '7_DAYS'),
           customFields: const [CustomFieldValue(fieldId: 'cf_1', value: 'Gold')],
         ),
       );
       expect(created.id, 'c_new');
       expect((createdBody!['contact_infos'] as Map).containsKey('email'), isFalse);
+      expect(createdBody!['datas'], {
+        'customer_type': 'Wholesale',
+        'company': 'Meera Traders',
+        'gst_number': '29AABCM1234D1Z5',
+      });
       expect(createdBody!['custom_fields'], {'loyalty_tier': 'Gold'});
       expect(valuesBody!['customer_id'], 'c_new');
 
       await repo.updateCustomer(created.copyWith(name: 'Meera Updated'));
       expect(updatedBody!['id'], 'c_new');
       expect((updatedBody!['credit_infos'] as Map)['type'], 'DIRECT');
+    });
+
+    test('recordPayment settles individual invoice PAID when customer has other outstanding invoices', () async {
+      Map<String, dynamic>? statusPayload;
+
+      final repo = _buildRepo((options) async {
+        if (options.path == '/customers/outstanding/clear') {
+          return _json({'success': true});
+        }
+        if (options.path == '/customers/by/id/shop_1/c1') {
+          return _json({
+            // Customer still owes ₹2000 on another invoice!
+            'data': {'id': 'c1', 'name': 'Rahul', 'outstanding': 2000.0},
+          });
+        }
+        if (options.path == '/customers/custom-fields/values/shop_1/c1') {
+          return _json({'data': []});
+        }
+        if (options.path == '/orders/status') {
+          statusPayload = Map<String, dynamic>.from(options.data as Map);
+          return _json({'success': true});
+        }
+        return _json({}, status: 404);
+      });
+
+      await repo.recordPayment(
+        const PaymentCollectionRequest(
+          customerId: 'c1',
+          orderId: 'ord_1',
+          invoiceNo: 'INV-100',
+          amount: 500.0,
+          paymentMethod: 'UPI',
+          orderOutstanding: 500.0,
+        ),
+      );
+
+      final addInfos = statusPayload!['additional_infos'] as Map;
+      expect(addInfos['payment_cleared'], isTrue);
+      expect(addInfos['cleared_status'], 'PAID');
+
+      // Partial settlement of that order sends PARTIAL
+      await repo.recordPayment(
+        const PaymentCollectionRequest(
+          customerId: 'c1',
+          orderId: 'ord_2',
+          invoiceNo: 'INV-200',
+          amount: 500.0,
+          paymentMethod: 'CASH',
+          orderOutstanding: 1500.0,
+        ),
+      );
+      final partialInfos = statusPayload!['additional_infos'] as Map;
+      expect(partialInfos['payment_cleared'], isFalse);
+      expect(partialInfos['cleared_status'], 'PARTIAL');
+    });
+
+    test('getCustomerOrders parses exchanges into SaleReturnRecordModel for outstanding computation', () async {
+      final repo = _buildRepo((options) async {
+        if (options.path == '/orders/by/customer/shop_1/c1') {
+          return _json({
+            'data': {
+              'datas': [
+                {
+                  'id': 'o_ex',
+                  'ui_id': 'INV-EX-1',
+                  'created_at': '2026-11-24T09:00:00Z',
+                  'status': 'Completed',
+                  'calculation_infos': {'total': 1000},
+                  'payment_infos': [
+                    {'method': 'ON_CREDIT', 'amount': 1000},
+                  ],
+                  'exchanges': [
+                    {
+                      'id': 'ex1',
+                      'ui_id': 'EX-101',
+                      'total_exchanged_amount': 300,
+                      'total_replacement_amount': 500,
+                      'payment_infos': [
+                        {'method': 'ON_CREDIT', 'amount': 200},
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+        }
+        return _json({}, status: 404);
+      });
+
+      final orders = await repo.getCustomerOrders('c1');
+      expect(orders.single.returns.length, 1);
+      final ex = orders.single.returns.single;
+      expect(ex.mode, 'exchange');
+      expect(ex.amount, 300.0);
+      expect(ex.replacementAmount, 500.0);
+      expect(ex.creditAddedAmount, 200.0);
     });
 
     test('recordPayment calls /customers/outstanding/clear, syncs order status, and reloads customer', () async {

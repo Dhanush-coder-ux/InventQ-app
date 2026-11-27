@@ -5,11 +5,16 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../billing/data/models/payment_split_model.dart';
+import '../../../billing/presentation/widgets/product_selection_wizard.dart';
+import '../../../inventory/data/models/stock_item_model.dart';
+import '../../../products/data/models/product_filter.dart';
+import '../../../products/data/models/product_model.dart';
+import '../../../products/data/repositories/product_repository.dart';
 import '../../data/models/return_request_model.dart';
 import '../../data/models/sale_record_model.dart';
 import '../../data/providers/return_controller.dart';
 import '../../data/providers/sales_list_controller.dart';
-import '../../../billing/data/models/payment_split_model.dart';
 
 class ReturnOrderScreen extends ConsumerWidget {
   final String saleId;
@@ -33,13 +38,90 @@ class ReturnOrderScreen extends ConsumerWidget {
   }
 }
 
-class _ReturnWizardBody extends ConsumerWidget {
+class _ReturnWizardBody extends ConsumerStatefulWidget {
   final SaleRecordModel sale;
 
   const _ReturnWizardBody({required this.sale});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ReturnWizardBody> createState() => _ReturnWizardBodyState();
+}
+
+class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
+  final _replacementSearchCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  List<ProductModel> _replacementResults = [];
+  bool _searchingReplacements = false;
+
+  @override
+  void dispose() {
+    _replacementSearchCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _searchReplacementProducts(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _replacementResults = [];
+        _searchingReplacements = false;
+      });
+      return;
+    }
+    setState(() => _searchingReplacements = true);
+    try {
+      final list = await ref
+          .read(productRepositoryProvider)
+          .getProducts(filter: ProductFilter(query: trimmed));
+      if (!mounted) return;
+      setState(() {
+        _replacementResults = list;
+        _searchingReplacements = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _searchingReplacements = false);
+    }
+  }
+
+  void _openReplacementWizard(
+    ProductModel prod,
+    ReturnWizardState state,
+    ReturnWizardController notifier,
+  ) {
+    if (prod.isOutOfStock) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${prod.name} is out of stock (0 available).'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+    final usedSerials = state.replacementItems
+        .expand((i) => i.serialNumbers)
+        .toSet();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ProductSelectionWizard(
+        product: StockItemModel.fromProductModel(prod),
+        excludedSerialNumbers: usedSerials,
+        onAddToCart: (selected) {
+          notifier.addReplacementItem(selected);
+          setState(() {
+            _replacementResults = [];
+            _replacementSearchCtrl.clear();
+          });
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sale = widget.sale;
     final wizardState = ref.watch(returnWizardProvider(sale));
     final wizardNotifier = ref.read(returnWizardProvider(sale).notifier);
     final currentStep = wizardState.currentStep;
@@ -69,6 +151,25 @@ class _ReturnWizardBody extends ConsumerWidget {
               ],
             ),
           ),
+
+          if (wizardState.errorMessage != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+              ),
+              child: Text(
+                wizardState.errorMessage!,
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
 
           // Main Step Content
           Expanded(
@@ -105,9 +206,13 @@ class _ReturnWizardBody extends ConsumerWidget {
                       isLoading: wizardState.isSubmitting,
                       onPressed: () async {
                         if (currentStep < 4) {
-                          if (currentStep == 1 && wizardState.selectedItems.isEmpty) {
+                          final err = wizardNotifier.validateBeforeStep(currentStep + 1);
+                          if (err != null) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Please select at least one item to return')),
+                              SnackBar(
+                                content: Text(err),
+                                backgroundColor: AppColors.error,
+                              ),
                             );
                             return;
                           }
@@ -141,6 +246,7 @@ class _ReturnWizardBody extends ConsumerWidget {
     ReturnWizardState state,
     ReturnWizardController notifier,
   ) {
+    final sale = widget.sale;
     switch (state.currentStep) {
       case 1:
         // Step 1: Select Items & Quantities
@@ -193,6 +299,37 @@ class _ReturnWizardBody extends ConsumerWidget {
                             ),
                           ],
                         ),
+                        if (item.serialNumbers.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Select Returned Serials (${sel.selectedSerials.length}/${sel.returnQty.round()}):',
+                            style: AppTypography.caption.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: sel.selectedSerials.length == sel.returnQty.round()
+                                  ? AppColors.success
+                                  : AppColors.warning,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: item.serialNumbers.map((sn) {
+                              final picked = sel.selectedSerials.contains(sn);
+                              return FilterChip(
+                                label: Text(
+                                  sn,
+                                  style: AppTypography.caption.copyWith(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                selected: picked,
+                                onSelected: (_) => notifier.toggleSerial(item.id, sn),
+                              );
+                            }).toList(),
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -221,6 +358,7 @@ class _ReturnWizardBody extends ConsumerWidget {
                     const SizedBox(height: 8),
                     DropdownButtonFormField<ReturnReason>(
                       initialValue: sel.reason,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Select Reason',
                         isDense: true,
@@ -307,6 +445,132 @@ class _ReturnWizardBody extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (state.mode == ReturnMode.exchange) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'SELECT REPLACEMENT PRODUCTS (${state.replacementItems.length})',
+                  style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _replacementSearchCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Search store product for exchange replacement...',
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                  ),
+                  onChanged: _searchReplacementProducts,
+                ),
+                if (_searchingReplacements)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+                if (_replacementResults.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    constraints: const BoxConstraints(maxHeight: 210),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _replacementResults.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (ctx, idx) {
+                        final p = _replacementResults[idx];
+                        final outOfStock = p.isOutOfStock;
+                        return ListTile(
+                          dense: true,
+                          enabled: !outOfStock,
+                          title: Text(
+                            p.name,
+                            style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            outOfStock
+                                ? 'Out of Stock'
+                                : 'Stock: ${p.trackStock ? p.effectiveStock.toStringAsFixed(0) : "∞"} ${p.unitName}',
+                            style: AppTypography.caption.copyWith(
+                              color: outOfStock ? AppColors.error : AppColors.textSecondary,
+                            ),
+                          ),
+                          trailing: Text(
+                            outOfStock ? 'OUT' : '₹${p.sellingPrice.toStringAsFixed(2)}',
+                            style: AppTypography.monoBold.copyWith(
+                              color: outOfStock ? AppColors.error : AppColors.textPrimary,
+                            ),
+                          ),
+                          onTap: outOfStock
+                              ? null
+                              : () => _openReplacementWizard(p, state, notifier),
+                        );
+                      },
+                    ),
+                  ),
+                if (state.replacementItems.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      'Add at least one replacement item with variant/batch/serial selection before proceeding.',
+                      style: AppTypography.caption.copyWith(color: AppColors.warning),
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 10),
+                  ...state.replacementItems.map((rep) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  rep.name,
+                                  style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                Text(
+                                  [
+                                    'Qty: ${rep.qty.toStringAsFixed(0)} ${rep.unit}',
+                                    if (rep.variantName != null) rep.variantName!,
+                                    if (rep.batchNumber != null) 'Batch: ${rep.batchNumber}',
+                                    if (rep.serialNumbers.isNotEmpty) 'SN: ${rep.serialNumbers.join(", ")}',
+                                  ].join(' · '),
+                                  style: AppTypography.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '₹${(rep.price * rep.qty).toStringAsFixed(2)}',
+                            style: AppTypography.monoBold,
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                            onPressed: () => notifier.removeReplacementItem(rep.id),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ],
             ],
           ),
         );
@@ -326,7 +590,7 @@ class _ReturnWizardBody extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Return Credit Value:', style: AppTypography.bodySmall),
+                      Expanded(child: Text('Return Credit Value:', style: AppTypography.bodySmall)),
                       Text('₹${state.totalReturnValue.toStringAsFixed(2)}', style: AppTypography.monoBold),
                     ],
                   ),
@@ -335,7 +599,7 @@ class _ReturnWizardBody extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Exchange Items Value:', style: AppTypography.bodySmall),
+                        Expanded(child: Text('Exchange Items Value:', style: AppTypography.bodySmall)),
                         Text('₹${state.totalExchangeValue.toStringAsFixed(2)}', style: AppTypography.monoBold),
                       ],
                     ),
@@ -343,10 +607,13 @@ class _ReturnWizardBody extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          state.netDifference >= 0 ? 'Customer Pays Extra:' : 'Shop Refunds Customer:',
-                          style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                        Expanded(
+                          child: Text(
+                            state.netDifference >= 0 ? 'Customer Pays Extra:' : 'Shop Refunds Customer:',
+                            style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '₹${state.netDifference.abs().toStringAsFixed(2)}',
                           style: AppTypography.monoBold.copyWith(
@@ -365,14 +632,30 @@ class _ReturnWizardBody extends ConsumerWidget {
             // Settlement Payment Mode
             Text('REFUND / SETTLEMENT METHOD', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 _settleChip(notifier, PaymentMode.cash, 'Cash', state.settlementPayments.first.mode == PaymentMode.cash),
-                const SizedBox(width: 8),
                 _settleChip(notifier, PaymentMode.upi, 'UPI', state.settlementPayments.first.mode == PaymentMode.upi),
-                const SizedBox(width: 8),
-                _settleChip(notifier, PaymentMode.credit, 'Store Credit', state.settlementPayments.first.mode == PaymentMode.credit),
+                if (sale.customer != null && !sale.customer!.isWalkIn)
+                  _settleChip(notifier, PaymentMode.credit, 'Store Credit', state.settlementPayments.first.mode == PaymentMode.credit),
               ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _notesCtrl,
+              decoration: InputDecoration(
+                labelText: 'Return / Exchange Notes (optional)',
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+              ),
+              onChanged: notifier.setNotes,
             ),
           ],
         );
@@ -380,12 +663,10 @@ class _ReturnWizardBody extends ConsumerWidget {
   }
 
   Widget _settleChip(ReturnWizardController notifier, PaymentMode mode, String label, bool isSelected) {
-    return Expanded(
-      child: ChoiceChip(
-        label: Text(label, style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
-        selected: isSelected,
-        onSelected: (_) => notifier.setSettlementPayment(mode),
-      ),
+    return ChoiceChip(
+      label: Text(label, style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+      selected: isSelected,
+      onSelected: (_) => notifier.setSettlementPayment(mode),
     );
   }
 

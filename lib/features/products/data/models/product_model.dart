@@ -3,9 +3,36 @@ import '../../utils/pricing_calculator.dart';
 
 enum SerialStatus { available, allocated, sold, defective }
 
+class ProductSubUnitModel {
+  final String name;
+  final String? shortName;
+  final double factor;
+
+  const ProductSubUnitModel({
+    required this.name,
+    this.shortName,
+    required this.factor,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        if (shortName != null) 'short_name': shortName,
+        'factor': factor,
+      };
+
+  factory ProductSubUnitModel.fromJson(Map<String, dynamic> json) {
+    return ProductSubUnitModel(
+      name: json['name'] as String? ?? '',
+      shortName: (json['short_name'] ?? json['shortName']) as String?,
+      factor: (json['factor'] as num?)?.toDouble() ?? 1.0,
+    );
+  }
+}
+
 class ProductSerialModel {
   final String id;
   final String? variantId;
+  final String? batchId;
   final String serialNumber;
   final SerialStatus status;
   final DateTime? createdAt;
@@ -13,6 +40,7 @@ class ProductSerialModel {
   const ProductSerialModel({
     required this.id,
     this.variantId,
+    this.batchId,
     required this.serialNumber,
     this.status = SerialStatus.available,
     this.createdAt,
@@ -21,6 +49,7 @@ class ProductSerialModel {
   ProductSerialModel copyWith({
     String? id,
     String? variantId,
+    String? batchId,
     String? serialNumber,
     SerialStatus? status,
     DateTime? createdAt,
@@ -28,6 +57,7 @@ class ProductSerialModel {
     return ProductSerialModel(
       id: id ?? this.id,
       variantId: variantId ?? this.variantId,
+      batchId: batchId ?? this.batchId,
       serialNumber: serialNumber ?? this.serialNumber,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
@@ -37,6 +67,7 @@ class ProductSerialModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'variantId': variantId,
+        'batchId': batchId,
         'serialNumber': serialNumber,
         'status': status.name,
         'createdAt': createdAt?.toIso8601String(),
@@ -44,8 +75,9 @@ class ProductSerialModel {
 
   factory ProductSerialModel.fromJson(Map<String, dynamic> json) {
     return ProductSerialModel(
-      id: json['id'] as String,
+      id: json['id'] as String? ?? '',
       variantId: json['variantId'] as String?,
+      batchId: json['batchId'] as String?,
       serialNumber: json['serialNumber'] as String,
       status: SerialStatus.values.firstWhere(
         (e) => e.name == json['status'],
@@ -340,6 +372,7 @@ class ProductModel {
   final bool serialTracking;
 
   // Nested Collections
+  final List<ProductSubUnitModel> subUnits;
   final List<ProductVariantModel> variants;
   final List<ProductBatchModel> batches;
   final List<ProductSerialModel> serials;
@@ -379,6 +412,7 @@ class ProductModel {
     this.hasVariants = false,
     this.batchTracking = false,
     this.serialTracking = false,
+    this.subUnits = const [],
     this.variants = const [],
     this.batches = const [],
     this.serials = const [],
@@ -466,6 +500,7 @@ class ProductModel {
     bool? hasVariants,
     bool? batchTracking,
     bool? serialTracking,
+    List<ProductSubUnitModel>? subUnits,
     List<ProductVariantModel>? variants,
     List<ProductBatchModel>? batches,
     List<ProductSerialModel>? serials,
@@ -505,6 +540,7 @@ class ProductModel {
       hasVariants: hasVariants ?? this.hasVariants,
       batchTracking: batchTracking ?? this.batchTracking,
       serialTracking: serialTracking ?? this.serialTracking,
+      subUnits: subUnits ?? this.subUnits,
       variants: variants ?? this.variants,
       batches: batches ?? this.batches,
       serials: serials ?? this.serials,
@@ -546,6 +582,7 @@ class ProductModel {
         'hasVariants': hasVariants,
         'batchTracking': batchTracking,
         'serialTracking': serialTracking,
+        'subUnits': subUnits.map((u) => u.toJson()).toList(),
         'variants': variants.map((v) => v.toJson()).toList(),
         'batches': batches.map((b) => b.toJson()).toList(),
         'serials': serials.map((s) => s.toJson()).toList(),
@@ -591,6 +628,10 @@ class ProductModel {
       hasVariants: json['hasVariants'] as bool? ?? false,
       batchTracking: json['batchTracking'] as bool? ?? false,
       serialTracking: json['serialTracking'] as bool? ?? false,
+      subUnits: (json['subUnits'] as List<dynamic>?)
+              ?.map((u) => ProductSubUnitModel.fromJson(u as Map<String, dynamic>))
+              .toList() ??
+          const [],
       variants: (json['variants'] as List<dynamic>?)
               ?.map((v) => ProductVariantModel.fromJson(v as Map<String, dynamic>))
               .toList() ??

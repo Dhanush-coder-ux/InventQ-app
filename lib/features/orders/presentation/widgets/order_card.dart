@@ -33,61 +33,68 @@ class OrderCard extends StatelessWidget {
         children: [
           // Top Badges Row
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const AppBadge(
-                label: 'Online',
-                type: AppBadgeType.sales,
-                showDot: false,
-              ),
-              const SizedBox(width: 6),
-              if (order.hasReturn) ...[
-                AppBadge(
-                  label: order.isPartiallyReturned
-                      ? 'Partially Returned'
-                      : 'Returned',
-                  type: AppBadgeType.salesReturn,
-                ),
-                const SizedBox(width: 6),
-              ],
-              if (order.showDeliveryVerify && onVerifyDelivery != null)
-                InkWell(
-                  onTap: onVerifyDelivery,
-                  borderRadius: BorderRadius.circular(AppRadii.full),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3.5,
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const AppBadge(
+                      label: 'Online',
+                      type: AppBadgeType.sales,
+                      showDot: false,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.warningBg,
-                      borderRadius: BorderRadius.circular(AppRadii.full),
-                      border: Border.all(
-                        color: AppColors.warning.withValues(alpha: 0.5),
+                    if (order.hasReturn)
+                      AppBadge(
+                        label: order.isPartiallyReturned
+                            ? 'Partially Returned'
+                            : 'Returned',
+                        type: AppBadgeType.salesReturn,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.local_shipping_outlined,
-                          size: 12,
-                          color: Color(0xFFB45309),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'VERIFY',
-                          style: AppTypography.caption.copyWith(
-                            color: const Color(0xFFB45309),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 10,
-                            letterSpacing: 0.4,
+                    if (order.showDeliveryVerify && onVerifyDelivery != null)
+                      InkWell(
+                        onTap: onVerifyDelivery,
+                        borderRadius: BorderRadius.circular(AppRadii.full),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.warningBg,
+                            borderRadius: BorderRadius.circular(AppRadii.full),
+                            border: Border.all(
+                              color: AppColors.warning.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.local_shipping_outlined,
+                                size: 12,
+                                color: Color(0xFFB45309),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'VERIFY',
+                                style: AppTypography.caption.copyWith(
+                                  color: const Color(0xFFB45309),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 10,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                  ],
                 ),
-              const Spacer(),
+              ),
+              const SizedBox(width: 8),
               AppBadge(
                 label: order.status.displayLabel,
                 type: orderStatusBadgeType(order.status),

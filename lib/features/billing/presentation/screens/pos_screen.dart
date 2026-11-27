@@ -65,8 +65,9 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
           IconButton(
             icon: const Icon(Icons.refresh, color: AppColors.textSecondary),
             tooltip: 'New Bill (Reset)',
-            onPressed: () {
-              posNotifier.startNextBill();
+            onPressed: () async {
+              await posNotifier.cancelCurrentSessionAndReset();
+              if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Fresh billing session initialized')),
               );
@@ -105,7 +106,13 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
                       children: [
                         const Icon(Icons.shopping_cart_outlined, size: 15),
                         const SizedBox(width: 6),
-                        Text('Cart Items ($itemsCount)'),
+                        Flexible(
+                          child: Text(
+                            'Cart Items ($itemsCount)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -115,7 +122,13 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
                       children: [
                         const Icon(Icons.credit_card, size: 15),
                         const SizedBox(width: 6),
-                        Text('Payment (₹${payable.toStringAsFixed(0)})'),
+                        Flexible(
+                          child: Text(
+                            'Payment (₹${payable.toStringAsFixed(0)})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                   ),

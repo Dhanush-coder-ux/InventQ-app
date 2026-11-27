@@ -13,7 +13,8 @@ enum BiTab {
   lowStock('Low Stock'),
   recentSales('Recent Sales'),
   topCustomers('Customers'),
-  recentPurchases('Purchases');
+  recentPurchases('Purchases'),
+  topSuppliers('Suppliers');
 
   final String label;
   const BiTab(this.label);
@@ -130,6 +131,10 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
         route = '/purchases';
         label = 'Purchases';
         break;
+      case BiTab.topSuppliers:
+        route = '/suppliers';
+        label = 'Suppliers';
+        break;
     }
 
     return InkWell(
@@ -163,6 +168,8 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
         return _buildTopCustomersList();
       case BiTab.recentPurchases:
         return _buildRecentPurchasesList();
+      case BiTab.topSuppliers:
+        return _buildTopSuppliersList();
     }
   }
 
@@ -180,6 +187,9 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
           padding: const EdgeInsets.only(bottom: 8),
           child: AppCard(
             padding: const EdgeInsets.all(12),
+            onTap: product.id.isNotEmpty
+                ? () => context.push('/products/${product.id}')
+                : null,
             child: Row(
               children: [
                 // Rank Circle
@@ -221,22 +231,21 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
-                      Row(
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(
-                              product.category,
-                              style: AppTypography.caption.copyWith(
-                                color: AppColors.textTertiary,
-                                fontSize: 11,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          Text(
+                            product.category,
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.textTertiary,
+                              fontSize: 11,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(width: 4),
                           Text('·', style: AppTypography.caption.copyWith(color: AppColors.textTertiary)),
-                          const SizedBox(width: 4),
                           Text(
                             '${product.unitsSold} sold',
                             style: AppTypography.captionBold.copyWith(
@@ -288,6 +297,7 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
           padding: const EdgeInsets.only(bottom: 8),
           child: AppCard(
             padding: const EdgeInsets.all(12),
+            onTap: () => context.push('/inventory'),
             child: Row(
               children: [
                 Container(
@@ -378,6 +388,7 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
           padding: const EdgeInsets.only(bottom: 8),
           child: AppCard(
             padding: const EdgeInsets.all(12),
+            onTap: () => context.push('/sales'),
             child: Row(
               children: [
                 Expanded(
@@ -417,6 +428,7 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '+${CurrencyFormatter.format(sale.amount)}',
                   style: AppTypography.monoBold.copyWith(
@@ -443,6 +455,9 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
           padding: const EdgeInsets.only(bottom: 8),
           child: AppCard(
             padding: const EdgeInsets.all(12),
+            onTap: cust.id.isNotEmpty
+                ? () => context.push('/customers/${cust.id}')
+                : null,
             child: Row(
               children: [
                 Container(
@@ -454,7 +469,9 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    cust.name.substring(0, 1),
+                    cust.name.trim().isNotEmpty
+                        ? cust.name.trim().substring(0, 1).toUpperCase()
+                        : '?',
                     style: AppTypography.buttonSmall.copyWith(color: AppColors.primary),
                   ),
                 ),
@@ -465,15 +482,20 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
                     children: [
                       Text(
                         cust.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.captionBold.copyWith(fontSize: 13),
                       ),
                       Text(
                         '${cust.phone} · ${cust.ordersCount} orders',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption.copyWith(color: AppColors.textTertiary, fontSize: 11),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -519,6 +541,7 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
           padding: const EdgeInsets.only(bottom: 8),
           child: AppCard(
             padding: const EdgeInsets.all(12),
+            onTap: () => context.push('/purchases'),
             child: Row(
               children: [
                 Expanded(
@@ -556,6 +579,106 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
                     color: AppColors.textPrimary,
                     fontSize: 13,
                   ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildTopSuppliersList() {
+    if (widget.topSuppliers.isEmpty) {
+      return _buildEmptyTab('No supplier performance data for this period');
+    }
+
+    return Column(
+      children: widget.topSuppliers.asMap().entries.map((entry) {
+        final rank = entry.key + 1;
+        final supp = entry.value;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: AppCard(
+            padding: const EdgeInsets.all(12),
+            onTap: supp.id.isNotEmpty
+                ? () => context.push('/suppliers/${supp.id}')
+                : null,
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: rank == 1
+                        ? const Color(0xFFFEF9C3)
+                        : AppColors.surfaceSubtle,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: rank == 1
+                          ? AppColors.accentGold
+                          : AppColors.borderLight,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '#$rank',
+                    style: AppTypography.captionBold.copyWith(
+                      color: rank == 1
+                          ? AppColors.accentGold
+                          : AppColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        supp.name,
+                        style: AppTypography.captionBold.copyWith(
+                          fontSize: 13,
+                          color: AppColors.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${supp.purchasesCount} purchases${supp.contactPerson.isNotEmpty ? ' · ${supp.contactPerson}' : ''}',
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.textTertiary,
+                          fontSize: 11,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      CurrencyFormatter.format(supp.totalVolume),
+                      style: AppTypography.monoBold.copyWith(fontSize: 13),
+                    ),
+                    Text(
+                      supp.pendingDues > 0
+                          ? 'Due: ${CurrencyFormatter.format(supp.pendingDues)}'
+                          : 'Settled',
+                      style: AppTypography.caption.copyWith(
+                        color: supp.pendingDues > 0
+                            ? AppColors.warning
+                            : AppColors.success,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

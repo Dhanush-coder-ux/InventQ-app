@@ -495,6 +495,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                           const SizedBox(height: AppSpacing.md),
                           DropdownButtonFormField<String>(
                             initialValue: _creditTerms,
+                            isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Credit Terms',
                               border: OutlineInputBorder(),
@@ -525,9 +526,10 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Additional Information', style: AppTypography.h4),
+                            Expanded(
+                              child: Text('Additional Information', style: AppTypography.h4),
+                            ),
                             TextButton.icon(
                               onPressed: _addCustomFieldDialog,
                               icon: const Icon(Icons.add, size: 16),

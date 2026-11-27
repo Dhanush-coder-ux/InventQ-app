@@ -40,46 +40,59 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
   @override
   Widget build(BuildContext context) {
     final searchResults = ref.watch(customerSearchResultsProvider);
+    final media = MediaQuery.of(context);
+    final bottomInset = media.viewInsets.bottom;
+    final maxH = (media.size.height - bottomInset) * 0.85;
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.8,
-      padding: const EdgeInsets.all(20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        bottom: bottomInset == 0,
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: maxH > 260 ? maxH : media.size.height * 0.85,
           ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _isCreating ? 'Create New Customer' : 'Select Customer',
-                style: AppTypography.h3,
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
-                onPressed: () => Navigator.pop(context),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
+              const SizedBox(height: AppSpacing.md),
+
+              // Header
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isCreating ? 'Create New Customer' : 'Select Customer',
+                      style: AppTypography.h3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
+                    onPressed: () => Navigator.pop(context),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
               ),
-            ],
-          ),
           const SizedBox(height: AppSpacing.sm),
 
           if (!_isCreating) ...[
@@ -153,19 +166,23 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
                   final filtered = customers.where((c) => !c.isWalkIn).toList();
                   if (filtered.isEmpty) {
                     return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.person_off_outlined, size: 40, color: AppColors.textMuted),
-                          const SizedBox(height: 8),
-                          Text('No customers found', style: AppTypography.bodyMedium),
-                          const SizedBox(height: 12),
-                          AppButton(
-                            text: 'Create Customer',
-                            variant: AppButtonVariant.outline,
-                            onPressed: () => setState(() => _isCreating = true),
-                          ),
-                        ],
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.person_off_outlined, size: 40, color: AppColors.textMuted),
+                            const SizedBox(height: 8),
+                            Text('No customers found', style: AppTypography.bodyMedium),
+                            const SizedBox(height: 12),
+                            AppButton(
+                              text: 'Create Customer',
+                              variant: AppButtonVariant.outline,
+                              onPressed: () => setState(() => _isCreating = true),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   }
@@ -175,12 +192,16 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, idx) {
                       final c = filtered[idx];
+                      final trimmedName = c.name.trim();
+                      final initials = trimmedName.isEmpty
+                          ? '?'
+                          : trimmedName.substring(0, trimmedName.length >= 2 ? 2 : 1).toUpperCase();
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
                         leading: CircleAvatar(
                           backgroundColor: AppColors.primary.withValues(alpha: 0.1),
                           child: Text(
-                            c.name.substring(0, c.name.length >= 2 ? 2 : 1).toUpperCase(),
+                            initials,
                             style: AppTypography.bodySmall.copyWith(
                               fontWeight: FontWeight.bold,
                               color: AppColors.primary,
@@ -301,7 +322,9 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
               ),
             ),
           ],
-        ],
+          ],
+          ),
+        ),
       ),
     );
   }

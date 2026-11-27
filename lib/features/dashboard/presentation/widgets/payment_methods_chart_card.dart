@@ -76,14 +76,12 @@ class _PaymentMethodsChartCardState extends State<PaymentMethodsChartCard> {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Donut Chart & Legend in Row
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Donut Chart
-              SizedBox(
-                width: 130,
-                height: 130,
+          // Donut Chart & Legend (stacked on compact screens < 320 inner width)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final donut = SizedBox(
+                width: 124,
+                height: 124,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -105,12 +103,12 @@ class _PaymentMethodsChartCardState extends State<PaymentMethodsChartCard> {
                         ),
                         borderData: FlBorderData(show: false),
                         sectionsSpace: 3,
-                        centerSpaceRadius: 36,
+                        centerSpaceRadius: 34,
                         sections: widget.paymentMethods.asMap().entries.map((entry) {
                           final i = entry.key;
                           final item = entry.value;
                           final isTouched = i == touchedIndex;
-                          final radius = isTouched ? 24.0 : 18.0;
+                          final radius = isTouched ? 22.0 : 17.0;
                           final color = _getMethodColor(item.method);
 
                           return PieChartSectionData(
@@ -143,59 +141,77 @@ class _PaymentMethodsChartCardState extends State<PaymentMethodsChartCard> {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
+              );
 
-              // Legend Column
-              Expanded(
-                child: Column(
-                  children: widget.paymentMethods.map((item) {
-                    final color = _getMethodColor(item.method);
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
+              final legend = Column(
+                children: widget.paymentMethods.map((item) {
+                  final color = _getMethodColor(item.method);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item.method,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.captionBold.copyWith(
+                              color: AppColors.textPrimary,
+                              fontSize: 12,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item.method,
-                              style: AppTypography.captionBold.copyWith(
-                                color: AppColors.textPrimary,
-                                fontSize: 12,
+                        ),
+                        const SizedBox(width: 6),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              CurrencyFormatter.formatShort(item.amount),
+                              style: AppTypography.monoBold.copyWith(fontSize: 12),
+                            ),
+                            Text(
+                              '${item.percentage.toStringAsFixed(0)}% (${item.count} orders)',
+                              style: AppTypography.caption.copyWith(
+                                fontSize: 10,
+                                color: AppColors.textTertiary,
                               ),
                             ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                CurrencyFormatter.formatShort(item.amount),
-                                style: AppTypography.monoBold.copyWith(fontSize: 12),
-                              ),
-                              Text(
-                                '${item.percentage.toStringAsFixed(0)}% (${item.count} orders)',
-                                style: AppTypography.caption.copyWith(
-                                  fontSize: 10,
-                                  color: AppColors.textTertiary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              );
+
+              if (constraints.maxWidth < 310) {
+                return Column(
+                  children: [
+                    Center(child: donut),
+                    const SizedBox(height: AppSpacing.md),
+                    legend,
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  donut,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: legend),
+                ],
+              );
+            },
           ),
         ],
       ),

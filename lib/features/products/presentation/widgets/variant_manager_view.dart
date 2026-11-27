@@ -205,13 +205,14 @@ class _VariantManagerViewState extends State<VariantManagerView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Presets
-        Row(
+        Wrap(
+          spacing: AppSpacing.xxs,
+          runSpacing: AppSpacing.xxs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('Quick Presets: ', style: AppTypography.caption),
             _buildPresetChip('Apparel'),
-            const SizedBox(width: AppSpacing.xxs),
             _buildPresetChip('Footwear'),
-            const SizedBox(width: AppSpacing.xxs),
             _buildPresetChip('Electronics'),
           ],
         ),
@@ -259,6 +260,7 @@ class _VariantManagerViewState extends State<VariantManagerView> {
               if (_attributes.isNotEmpty) ...[
                 DropdownButtonFormField<String>(
                   initialValue: _selectedAttrForVal,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'For Attribute'),
                   items: _attributes.keys
                       .map((k) => DropdownMenuItem(value: k, child: Text(k)))

@@ -387,7 +387,7 @@ class _PurchaseOrderFormScreenState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Subtotal', style: AppTypography.bodySmall),
+                    Expanded(child: Text('Subtotal', style: AppTypography.bodySmall)),
                     Text(_inr.format(summary.subtotal), style: AppTypography.monoBold),
                   ],
                 ),
@@ -395,7 +395,7 @@ class _PurchaseOrderFormScreenState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('GST', style: AppTypography.bodySmall),
+                    Expanded(child: Text('GST', style: AppTypography.bodySmall)),
                     Text(_inr.format(summary.totalGst), style: AppTypography.monoBold),
                   ],
                 ),

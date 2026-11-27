@@ -114,19 +114,25 @@ class StockMovementDetailScreen extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          _statBox('Opening Stock', record.stocksBefore.toInt().toString(), const Color(0xFF64748B)),
+                          Expanded(
+                            child: _statBox('Opening Stock', record.stocksBefore.toInt().toString(), const Color(0xFF64748B)),
+                          ),
                           Icon(
                             isPositive ? Icons.add_rounded : Icons.remove_rounded,
                             size: 16,
                             color: isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
                           ),
-                          _statBox(
-                            'Impact',
-                            record.formattedQuantity,
-                            isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                          Expanded(
+                            child: _statBox(
+                              'Impact',
+                              record.formattedQuantity,
+                              isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                            ),
                           ),
                           const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.textLight),
-                          _statBox('Closing Stock', record.stocksAfter.toInt().toString(), AppColors.primary),
+                          Expanded(
+                            child: _statBox('Closing Stock', record.stocksAfter.toInt().toString(), AppColors.primary),
+                          ),
                         ],
                       ),
                     ),
@@ -257,7 +263,12 @@ class StockMovementDetailScreen extends ConsumerWidget {
                             children: [
                               const Text('DESTINATION', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textLight)),
                               const SizedBox(height: 2),
-                              Text(record.destinationLocation, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              Text(
+                                record.destinationLocation,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              ),
                             ],
                           ),
                         ),

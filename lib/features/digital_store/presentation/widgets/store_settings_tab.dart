@@ -296,7 +296,7 @@ class StoreSettingsTab extends ConsumerWidget {
       child: StatefulBuilder(
         builder: (ctx, setSheetState) {
           final canDelete = confirmCtrl.text.trim() == 'DELETE';
-          return Padding(
+          return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,

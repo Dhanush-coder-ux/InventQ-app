@@ -174,6 +174,7 @@ void main() {
               returnQty: 1,
               reason: ReturnReason.damaged,
               selectedSerials: ['SN-01'],
+              selectedSerialIds: {'SN-01': 'backend-uuid-01'},
             ),
           ],
           settlementPayments: [
@@ -186,8 +187,51 @@ void main() {
       final retItem = (returnBody!['items'] as List).first as Map;
       expect(retItem['order_item_id'], 'oi_1');
       expect(retItem['serialno_infos'], [
-        {'id': 'SN-01', 'name': 'SN-01'},
+        {'id': 'backend-uuid-01', 'name': 'SN-01'},
       ]);
+
+      await expectLater(
+        () => repo.processReturn(
+          const ReturnRequestModel(
+            orderId: 'ord_1',
+            mode: ReturnMode.refund,
+            items: [
+              ReturnItemSelection(
+                itemId: 'oi_1',
+                productId: 'p1',
+                returnQty: 1,
+                reason: ReturnReason.damaged,
+                selectedSerials: ['SN-01'],
+                // missing selectedSerialIds
+              ),
+            ],
+            settlementPayments: [
+              PaymentSplitModel(mode: PaymentMode.cash, amount: 500),
+            ],
+          ),
+        ),
+        throwsArgumentError,
+      );
+
+      await expectLater(
+        () => repo.processReturn(
+          const ReturnRequestModel(
+            orderId: 'ord_1',
+            mode: ReturnMode.exchange,
+            items: [
+              ReturnItemSelection(
+                itemId: 'oi_1',
+                productId: 'p1',
+                returnQty: 1,
+                reason: ReturnReason.wrongItem,
+              ),
+            ],
+            replacementItems: [],
+            settlementPayments: [],
+          ),
+        ),
+        throwsArgumentError,
+      );
 
       await repo.processReturn(
         const ReturnRequestModel(

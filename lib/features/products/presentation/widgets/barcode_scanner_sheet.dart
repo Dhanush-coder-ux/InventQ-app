@@ -69,44 +69,56 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.of(context).size.height;
+    final media = MediaQuery.of(context);
+    final bottomInset = media.viewInsets.bottom;
+    final availableHeight = media.size.height - bottomInset;
 
-    return Container(
-      height: height * 0.75,
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        borderRadius: AppRadii.roundedSheet,
-      ),
-      child: Column(
-        children: [
-          // Header Bar
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        bottom: bottomInset == 0,
+        child: Container(
+          height: (availableHeight * 0.78).clamp(260.0, media.size.height * 0.85),
+          decoration: const BoxDecoration(
+            color: AppColors.background,
+            borderRadius: AppRadii.roundedSheet,
+          ),
+          child: Column(
+            children: [
+              // Header Bar
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
                   children: [
-                    const Icon(Icons.qr_code_scanner, color: AppColors.primary),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Scan Barcode / QR',
-                      style: AppTypography.titleMedium.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.qr_code_scanner, color: AppColors.primary),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              'Scan Barcode / QR',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.titleMedium.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-          ),
+              ),
           const Divider(height: 1),
 
           // Camera Viewfinder
@@ -234,11 +246,12 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
                     ),
                   ],
                 ),
-                SizedBox(height: MediaQuery.of(context).viewInsets.bottom),
               ],
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

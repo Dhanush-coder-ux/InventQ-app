@@ -253,11 +253,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
     return ordersAsync.when(
       loading: () => const SliverFillRemaining(
+        hasScrollBody: false,
         child: Center(
           child: AppLoadingIndicator(message: 'Loading online orders...'),
         ),
       ),
       error: (err, _) => SliverFillRemaining(
+        hasScrollBody: false,
         child: AppEmptyState(
           icon: Icons.error_outline_rounded,
           title: 'Failed to Load Orders',
@@ -330,11 +332,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
     return returnsAsync.when(
       loading: () => const SliverFillRemaining(
+        hasScrollBody: false,
         child: Center(
           child: AppLoadingIndicator(message: 'Loading return requests...'),
         ),
       ),
       error: (err, _) => SliverFillRemaining(
+        hasScrollBody: false,
         child: AppEmptyState(
           icon: Icons.error_outline_rounded,
           title: 'Failed to Load Return Requests',

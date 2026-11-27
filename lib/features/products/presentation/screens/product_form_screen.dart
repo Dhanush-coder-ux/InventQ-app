@@ -174,8 +174,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   }
 
   void _generateSku() {
-    final prefix = _brandController.text.trim().isNotEmpty
-        ? _brandController.text.trim().substring(0, 3).toUpperCase()
+    final trimmed = _brandController.text.trim();
+    final prefix = trimmed.isNotEmpty
+        ? trimmed.substring(0, trimmed.length.clamp(0, 3)).toUpperCase()
         : 'PRD';
     final rand = DateTime.now().millisecondsSinceEpoch.toString().substring(8);
     setState(() {
@@ -343,38 +344,41 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       appBar: AppBar(
         title: Text(isEdit ? 'Edit Product' : 'Add New Product'),
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 8,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                text: 'Cancel',
-                variant: ButtonVariant.outline,
-                onPressed: () => context.pop(),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 8,
+                offset: const Offset(0, -2),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              flex: 2,
-              child: AppButton(
-                text: isEdit ? 'Update Product' : 'Save Product',
-                variant: ButtonVariant.primary,
-                isLoading: actionState.isLoading,
-                onPressed: _submit,
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outline,
+                  onPressed: () => context.pop(),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                flex: 2,
+                child: AppButton(
+                  text: isEdit ? 'Update Product' : 'Save Product',
+                  variant: ButtonVariant.primary,
+                  isLoading: actionState.isLoading,
+                  onPressed: _submit,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       body: Form(
@@ -433,6 +437,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedCategory,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Category *'),
                   items: categories
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -442,6 +447,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedUnit,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Selling Unit *'),
                   items: units
                       .map((u) => DropdownMenuItem(value: u, child: Text(u)))
@@ -792,11 +798,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             children: [
               Icon(icon, size: 20, color: AppColors.primary),
               const SizedBox(width: AppSpacing.xs),
-              Text(
-                title,
-                style: AppTypography.titleMedium.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primaryDark,
+              Expanded(
+                child: Text(
+                  title,
+                  style: AppTypography.titleMedium.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryDark,
+                  ),
                 ),
               ),
             ],

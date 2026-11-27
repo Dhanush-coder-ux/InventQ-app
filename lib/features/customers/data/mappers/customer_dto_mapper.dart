@@ -240,6 +240,11 @@ class CustomerDtoMapper {
     final effectiveNotes = normalizeOptionalString(
       customer.creditInfo.notes ?? customer.notes,
     );
+    final company = normalizeOptionalString(customer.company);
+    final gstNumber = normalizeOptionalString(customer.gstNumber)?.toUpperCase();
+    final customerType = customer.customerType.trim().isNotEmpty
+        ? customer.customerType.trim()
+        : 'Normal';
 
     return <String, dynamic>{
       if (isUpdate) 'id': customer.id,
@@ -253,6 +258,11 @@ class CustomerDtoMapper {
             ? 'India'
             : customer.address.country.trim(),
         'state': customer.address.state.trim(),
+      },
+      'datas': <String, dynamic>{
+        'customer_type': customerType,
+        'company': ?company,
+        'gst_number': ?gstNumber,
       },
       'can_have_credit': canHaveCredit,
       if (canHaveCredit)
@@ -458,11 +468,111 @@ class CustomerDtoMapper {
         .map((m) => SaleItemModel.fromJson(_asMap(m)))
         .toList();
 
+    final returns = <SaleReturnRecordModel>[];
     final rawReturns = (json['returns'] ?? const []) as List?;
-    final returns = (rawReturns ?? const [])
-        .whereType<Map>()
-        .map((m) => SaleReturnRecordModel.fromJson(_asMap(m)))
-        .toList();
+    for (final raw in (rawReturns ?? const []).whereType<Map>()) {
+      final r = _asMap(raw);
+      final rPayList = extractPaymentInfos(r['payment_infos']);
+      final rItems = (r['items'] as List?) ?? const [];
+      final itemNames = rItems
+          .whereType<Map>()
+          .map((im) => _str(_asMap(im)['name'] ?? _asMap(im)['product_name']))
+          .whereType<String>()
+          .toList();
+      final totalRet = _toDouble(r['total_return_cost'] ?? r['total_cost']) ??
+          rPayList.fold<double>(0.0, (s, p) => s + p.amount);
+      final isExch = (_str(r['type'] ?? r['mode'])?.toUpperCase() == 'EXCHANGE');
+      double creditPaid = 0.0;
+      double nonCreditPaid = 0.0;
+      for (final p in rPayList) {
+        if (p.method.toUpperCase().contains('CREDIT')) {
+          creditPaid += p.amount;
+        } else {
+          nonCreditPaid += p.amount;
+        }
+      }
+      returns.add(
+        SaleReturnRecordModel(
+          id: _str(r['id']) ?? '',
+          returnUiId: _str(r['ui_id'] ?? r['return_ui_id']) ?? '',
+          date: _parseDate(r['created_at'] ?? r['date']) ?? DateTime.now(),
+          mode: isExch ? 'exchange' : 'refund',
+          amount: _toDouble(r['amount']) ?? totalRet,
+          replacementAmount:
+              _toDouble(r['replacement_amount'] ?? r['total_replacement_amount']) ??
+                  0.0,
+          creditAddedAmount: _toDouble(r['credit_added_amount']) ??
+              (isExch ? creditPaid : 0.0),
+          nonCreditPaidAmount: _toDouble(r['non_credit_paid_amount']) ??
+              (isExch ? nonCreditPaid : 0.0),
+          paymentMode: _str(r['payment_mode']) ??
+              (rPayList.isNotEmpty ? rPayList.first.method : 'CASH'),
+          reason: _str(r['reason']) ?? '',
+          returnedItemNames: itemNames,
+        ),
+      );
+    }
+
+    final rawExchanges = (json['exchanges'] ?? const []) as List?;
+    for (final raw in (rawExchanges ?? const []).whereType<Map>()) {
+      final ex = _asMap(raw);
+      final exPayList = extractPaymentInfos(ex['payment_infos']);
+
+      double repVal = _toDouble(ex['total_replacement_amount']) ?? 0.0;
+      final repItems =
+          (ex['replaced_items'] ?? ex['replacement_items']) as List? ?? const [];
+      if (repVal == 0.0 && repItems.isNotEmpty) {
+        for (final rm in repItems.whereType<Map>()) {
+          final m = _asMap(rm);
+          final q = _toDouble(m['entered_qty'] ?? m['quantity']) ?? 1.0;
+          repVal += _toDouble(m['total_amount']) ??
+              ((_toDouble(m['sell_price']) ?? 0.0) * q);
+        }
+      }
+
+      double retVal = _toDouble(ex['total_exchanged_amount']) ?? 0.0;
+      final hasExplicitRetVal = retVal > 0.0;
+      final retItems =
+          (ex['items'] ?? ex['exchange_items'] ?? ex['returned_items']) as List? ??
+              const [];
+      final itemNames = <String>[];
+      for (final rm in retItems.whereType<Map>()) {
+        final m = _asMap(rm);
+        final nm = _str(m['name'] ?? m['product_name']);
+        if (nm != null) itemNames.add(nm);
+        if (!hasExplicitRetVal) {
+          final q = _toDouble(m['quantity']) ?? 1.0;
+          retVal += _toDouble(m['exchange_amount'] ?? m['total_amount']) ??
+              ((_toDouble(m['sell_price']) ?? 0.0) * q);
+        }
+      }
+
+      double creditPaid = 0.0;
+      double nonCreditPaid = 0.0;
+      for (final p in exPayList) {
+        if (p.method.toUpperCase().contains('CREDIT')) {
+          creditPaid += p.amount;
+        } else {
+          nonCreditPaid += p.amount;
+        }
+      }
+
+      returns.add(
+        SaleReturnRecordModel(
+          id: _str(ex['id']) ?? '',
+          returnUiId: _str(ex['ui_id']) ?? '',
+          date: _parseDate(ex['created_at'] ?? ex['date']) ?? DateTime.now(),
+          mode: 'exchange',
+          amount: retVal,
+          replacementAmount: repVal,
+          creditAddedAmount: creditPaid,
+          nonCreditPaidAmount: nonCreditPaid,
+          paymentMode: exPayList.isNotEmpty ? exPayList.first.method : 'CASH',
+          reason: _str(ex['reason']) ?? '',
+          returnedItemNames: itemNames,
+        ),
+      );
+    }
 
     final totalPayable = _toDouble(
           json['total_sellprice'] ??

@@ -51,34 +51,40 @@ class _BatchManagerViewState extends State<BatchManagerView> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            return Container(
-              padding: EdgeInsets.only(
-                left: AppSpacing.md,
-                right: AppSpacing.md,
-                top: AppSpacing.md,
-                bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.md,
-              ),
-              decoration: const BoxDecoration(
-                color: AppColors.background,
-                borderRadius: AppRadii.roundedSheet,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Add New Inventory Batch',
-                        style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+            return Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: SafeArea(
+                top: false,
+                bottom: bottomInset == 0,
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.85,
                   ),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: const BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: AppRadii.roundedSheet,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Add New Inventory Batch',
+                                style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close),
+                              onPressed: () => Navigator.of(ctx).pop(),
+                            ),
+                          ],
+                        ),
                   const Divider(),
                   if (validationError != null) ...[
                     Container(
@@ -199,6 +205,9 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                     },
                   ),
                 ],
+                    ),
+                  ),
+                ),
               ),
             );
           },
@@ -280,9 +289,13 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                b.batchNumber,
-                                style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                              Expanded(
+                                child: Text(
+                                  b.batchNumber,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                                ),
                               ),
                               const SizedBox(width: AppSpacing.xs),
                               if (b.isExpired)

@@ -21,6 +21,7 @@ class SaleItemModel {
   final String? batchName;
   final DateTime? expiryDate;
   final List<String> serialNumbers;
+  final Map<String, String> serialIds;
   final String unit;
   final String hsnCode;
   final String? status; // 'REFUNDED', 'EXCHANGED', null
@@ -45,6 +46,7 @@ class SaleItemModel {
     this.batchName,
     this.expiryDate,
     this.serialNumbers = const [],
+    this.serialIds = const {},
     this.unit = 'pcs',
     this.hsnCode = '',
     this.status,
@@ -76,6 +78,7 @@ class SaleItemModel {
     'batch_name': batchName,
     'expiry_date': expiryDate?.toIso8601String(),
     'serial_numbers': serialNumbers,
+    if (serialIds.isNotEmpty) 'serial_ids': serialIds,
     'unit': unit,
     'hsn_code': hsnCode,
     'status': status,
@@ -101,6 +104,10 @@ class SaleItemModel {
     batchName: (json['batch_name'] ?? json['batch_number']) as String?,
     expiryDate: json['expiry_date'] != null ? DateTime.tryParse(json['expiry_date']) : null,
     serialNumbers: (json['serial_numbers'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+    serialIds: (json['serial_ids'] as Map?)?.map(
+          (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
+        ) ??
+        const {},
     unit: json['unit'] as String? ?? 'pcs',
     hsnCode: (json['hsn_code'] ?? json['hsn']) as String? ?? '',
     status: json['status'] as String?,
@@ -113,6 +120,9 @@ class SaleReturnRecordModel {
   final DateTime date;
   final String mode; // 'refund' or 'exchange'
   final double amount;
+  final double replacementAmount;
+  final double creditAddedAmount;
+  final double nonCreditPaidAmount;
   final String paymentMode;
   final String reason;
   final List<String> returnedItemNames;
@@ -123,6 +133,9 @@ class SaleReturnRecordModel {
     required this.date,
     required this.mode,
     required this.amount,
+    this.replacementAmount = 0.0,
+    this.creditAddedAmount = 0.0,
+    this.nonCreditPaidAmount = 0.0,
     required this.paymentMode,
     required this.reason,
     required this.returnedItemNames,
@@ -134,6 +147,9 @@ class SaleReturnRecordModel {
     'date': date.toIso8601String(),
     'mode': mode,
     'amount': amount,
+    'replacement_amount': replacementAmount,
+    'credit_added_amount': creditAddedAmount,
+    'non_credit_paid_amount': nonCreditPaidAmount,
     'payment_mode': paymentMode,
     'reason': reason,
     'returned_item_names': returnedItemNames,
@@ -145,6 +161,10 @@ class SaleReturnRecordModel {
     date: json['date'] != null ? DateTime.parse(json['date']) : DateTime.now(),
     mode: json['mode'] as String? ?? 'refund',
     amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+    replacementAmount:
+        ((json['replacement_amount'] ?? json['total_replacement_amount']) as num?)?.toDouble() ?? 0.0,
+    creditAddedAmount: (json['credit_added_amount'] as num?)?.toDouble() ?? 0.0,
+    nonCreditPaidAmount: (json['non_credit_paid_amount'] as num?)?.toDouble() ?? 0.0,
     paymentMode: json['payment_mode'] as String? ?? 'Cash',
     reason: json['reason'] as String? ?? '',
     returnedItemNames: (json['returned_item_names'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],

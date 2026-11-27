@@ -1,17 +1,45 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../auth/data/models/shop_model.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../sales/data/models/sale_record_model.dart';
+import '../../../settings/data/models/settings_model.dart';
+import '../../../settings/data/providers/settings_providers.dart';
+import '../../data/services/receipt_print_service.dart';
 
-class ThermalReceiptView extends StatelessWidget {
+class ThermalReceiptView extends ConsumerWidget {
   final SaleRecordModel sale;
+  final ShopModel? shop;
+  final GstConfigSettings? gstConfig;
+  final ReceiptTemplateConfig? template;
 
-  const ThermalReceiptView({super.key, required this.sale});
+  const ThermalReceiptView({
+    super.key,
+    required this.sale,
+    this.shop,
+    this.gstConfig,
+    this.template,
+  });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeShop =
+        shop ?? ref.watch(authControllerProvider.select((s) => s.currentShop));
+    final activeGst = gstConfig ?? ref.watch(gstConfigProvider).valueOrNull;
+    final tpl =
+        template ??
+        ref.watch(receiptTemplateProvider).valueOrNull ??
+        const ReceiptTemplateConfig();
+    final shopInfo = ShopPrintMetadata.resolve(
+      shop: activeShop,
+      gstConfig: activeGst,
+    );
+
     return Container(
-      width: 320,
+      constraints: const BoxConstraints(maxWidth: 320),
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -28,20 +56,37 @@ class ThermalReceiptView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          if (tpl.showLogo) ...[
+            const Icon(Icons.storefront_rounded, size: 22, color: AppColors.primary),
+            const SizedBox(height: 4),
+          ],
           // Store Header
           Text(
-            'inventQ RETAIL',
+            shopInfo.name.toUpperCase(),
+            textAlign: TextAlign.center,
             style: AppTypography.monoBold.copyWith(fontSize: 18, letterSpacing: 1.5),
           ),
-          const SizedBox(height: 2),
-          Text(
-            'Store #104 · Koramangala, Bengaluru',
-            style: AppTypography.caption.copyWith(fontSize: 9),
-          ),
-          Text(
-            'GSTIN: 29ABCDE1234F1Z5',
-            style: AppTypography.caption.copyWith(fontSize: 9),
-          ),
+          if (shopInfo.address.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              shopInfo.address,
+              textAlign: TextAlign.center,
+              style: AppTypography.caption.copyWith(fontSize: 9),
+            ),
+          ],
+          if (tpl.showGstin && shopInfo.gstin != null)
+            Text(
+              'GSTIN: ${shopInfo.gstin}',
+              style: AppTypography.caption.copyWith(fontSize: 9),
+            ),
+          if (tpl.headerNote.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              tpl.headerNote.trim(),
+              textAlign: TextAlign.center,
+              style: AppTypography.caption.copyWith(fontSize: 9),
+            ),
+          ],
           const SizedBox(height: 12),
           _dashedDivider(),
           const SizedBox(height: 8),
@@ -50,27 +95,42 @@ class ThermalReceiptView extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Bill: ${sale.uiId}', style: AppTypography.monoBold.copyWith(fontSize: 11)),
+              Expanded(
+                child: Text(
+                  'Bill: ${sale.uiId}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.monoBold.copyWith(fontSize: 11),
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(
                 '${sale.date.day}/${sale.date.month}/${sale.date.year} ${sale.date.hour}:${sale.date.minute.toString().padLeft(2, '0')}',
                 style: AppTypography.caption.copyWith(fontSize: 10),
               ),
             ],
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Customer: ${sale.customer?.name ?? "Walk-in"}',
-                style: AppTypography.caption.copyWith(fontSize: 10),
-              ),
-              if (sale.customer != null && sale.customer!.phone.isNotEmpty)
-                Text(
-                  sale.customer!.phone,
-                  style: AppTypography.caption.copyWith(fontSize: 10),
+          if (tpl.showCustomerDetails)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Customer: ${sale.customer?.name ?? "Walk-in"}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption.copyWith(fontSize: 10),
+                  ),
                 ),
-            ],
-          ),
+                if (sale.customer != null && sale.customer!.phone.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    sale.customer!.phone,
+                    style: AppTypography.caption.copyWith(fontSize: 10),
+                  ),
+                ],
+              ],
+            ),
           const SizedBox(height: 8),
           _dashedDivider(),
           const SizedBox(height: 8),
@@ -147,10 +207,12 @@ class ThermalReceiptView extends StatelessWidget {
 
           // Financial Summary
           _summaryRow('Subtotal:', '₹${sale.calculationInfos.baseSubtotal.toStringAsFixed(2)}'),
-          if (sale.calculationInfos.totalDiscountGiven > 0)
+          if (tpl.showDiscountLine && sale.calculationInfos.totalDiscountGiven > 0)
             _summaryRow('Discount Savings:', '−₹${sale.calculationInfos.totalDiscountGiven.toStringAsFixed(2)}', isDiscount: true),
-          _summaryRow('Taxable Value:', '₹${sale.calculationInfos.totalTaxable.toStringAsFixed(2)}'),
-          _summaryRow('GST Tax Total:', '₹${sale.calculationInfos.totalGst.toStringAsFixed(2)}'),
+          if (tpl.showGstBreakup) ...[
+            _summaryRow('Taxable Value:', '₹${sale.calculationInfos.totalTaxable.toStringAsFixed(2)}'),
+            _summaryRow('GST Tax Total:', '₹${sale.calculationInfos.totalGst.toStringAsFixed(2)}'),
+          ],
           if (sale.calculationInfos.roundOff != 0)
             _summaryRow('Round Off:', '₹${sale.calculationInfos.roundOff.toStringAsFixed(2)}'),
 
@@ -173,12 +235,17 @@ class ThermalReceiptView extends StatelessWidget {
 
           // Payment Tender Breakdown
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('PAYMENT:', style: AppTypography.caption.copyWith(fontSize: 10, fontWeight: FontWeight.bold)),
-              Text(
-                sale.paymentInfos.entries.map((e) => '${e.key}: ₹${e.value.toStringAsFixed(0)}').join(', '),
-                style: AppTypography.caption.copyWith(fontSize: 10, fontWeight: FontWeight.bold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  sale.paymentInfos.entries.map((e) => '${e.key}: ₹${e.value.toStringAsFixed(0)}').join(', '),
+                  textAlign: TextAlign.right,
+                  style: AppTypography.caption.copyWith(fontSize: 10, fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -199,30 +266,38 @@ class ThermalReceiptView extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: 16),
-          // Barcode Graphic Simulation
-          Container(
-            height: 36,
-            width: 220,
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.black26),
-              color: Colors.white,
+          if (tpl.showStoreQr) ...[
+            const SizedBox(height: 16),
+            // Barcode Graphic Simulation
+            Container(
+              height: 36,
+              width: 220,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.black26),
+                color: Colors.white,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: List.generate(40, (i) {
+                  return Container(
+                    width: (i % 3 == 0) ? 3 : 1.5,
+                    color: Colors.black,
+                  );
+                }),
+              ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: List.generate(40, (i) {
-                return Container(
-                  width: (i % 3 == 0) ? 3 : 1.5,
-                  color: Colors.black,
-                );
-              }),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(sale.uiId, style: AppTypography.monoMedium.copyWith(fontSize: 9, letterSpacing: 2)),
+            const SizedBox(height: 4),
+            Text(sale.uiId, style: AppTypography.monoMedium.copyWith(fontSize: 9, letterSpacing: 2)),
+          ],
 
           const SizedBox(height: 12),
-          Text('Thank you for shopping with us!', style: AppTypography.caption.copyWith(fontSize: 9, fontStyle: FontStyle.italic)),
+          Text(
+            tpl.footerNote.trim().isNotEmpty
+                ? tpl.footerNote.trim()
+                : 'Thank you for shopping with us!',
+            textAlign: TextAlign.center,
+            style: AppTypography.caption.copyWith(fontSize: 9, fontStyle: FontStyle.italic),
+          ),
         ],
       ),
     );
@@ -234,7 +309,15 @@ class ThermalReceiptView extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: AppTypography.caption.copyWith(fontSize: 9)),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption.copyWith(fontSize: 9),
+            ),
+          ),
+          const SizedBox(width: 8),
           Text(
             value,
             style: AppTypography.monoMedium.copyWith(

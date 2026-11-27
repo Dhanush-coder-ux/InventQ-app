@@ -561,10 +561,15 @@ class _SupplierLedgerTab extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        DateFormat('dd MMM yyyy, hh:mm a').format(entry.timestamp),
-                        style: AppTypography.caption,
+                      Expanded(
+                        child: Text(
+                          DateFormat('dd MMM yyyy, hh:mm a').format(entry.timestamp),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption,
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         'Bal: ${_inr.format(entry.runningSupplierBalance)}',
                         style: AppTypography.captionBold,

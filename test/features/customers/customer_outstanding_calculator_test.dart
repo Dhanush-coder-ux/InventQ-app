@@ -166,6 +166,121 @@ void main() {
       expect(rows['l-2']?.displayAmount, 3000.0);
       expect(rows['l-2']?.invoiceOutstanding, 5000.0);
     });
+
+    test('computes order outstanding accurately for exchange replacement values on credit and cash orders', () {
+      // Credit order ₹1000 ON_CREDIT, returned ₹400 item for ₹600 replacement; ₹200 diff paid in CASH
+      final creditOrderWithCashDiffExchange = SaleRecordModel(
+        id: 'ord-ex-1',
+        uiId: 'ORD-EX-1',
+        date: DateTime(2026, 11, 10),
+        status: 'Completed',
+        origin: 'OFFLINE',
+        billingType: 'INVOICE',
+        customer: billing.CustomerModel.walkIn(),
+        items: const [],
+        calculationInfos: const BillTotals(
+          baseSubtotal: 1000,
+          subtotal: 1000,
+          productDiscountTotal: 0,
+          lineDiscountTotal: 0,
+          billDiscountTotal: 0,
+          totalDiscountGiven: 0,
+          totalTaxable: 1000,
+          totalGst: 0,
+          gross: 1000,
+          roundOff: 0,
+          payable: 1000,
+          totalMrp: 1000,
+          totalSavings: 0,
+          totalQty: 1,
+        ),
+        paymentInfos: const {'ON_CREDIT': 1000},
+        returns: [
+          SaleReturnRecordModel(
+            id: 'ex-1',
+            returnUiId: 'EX-1',
+            date: DateTime(2026, 11, 11),
+            mode: 'exchange',
+            amount: 400,
+            replacementAmount: 600,
+            creditAddedAmount: 0,
+            nonCreditPaidAmount: 200,
+            paymentMode: 'CASH',
+            reason: 'Upgrade',
+            returnedItemNames: const ['Old Item'],
+          ),
+        ],
+      );
+
+      // Original ₹1000 credit stays due (extra ₹200 diff settled in cash)
+      expect(
+        CustomerOutstandingCalculator.computeOrderOutstanding(
+          order: creditOrderWithCashDiffExchange,
+          clearingHistory: const [],
+        ),
+        1000.0,
+      );
+
+      // Cash order ₹1000 CASH, returned ₹400 for ₹600 replacement paid in CASH => 0 due
+      final cashOrderWithCashDiffExchange = SaleRecordModel(
+        id: 'ord-ex-2',
+        uiId: 'ORD-EX-2',
+        date: DateTime(2026, 11, 10),
+        status: 'Completed',
+        origin: 'OFFLINE',
+        billingType: 'BILL',
+        customer: billing.CustomerModel.walkIn(),
+        items: const [],
+        calculationInfos: creditOrderWithCashDiffExchange.calculationInfos,
+        paymentInfos: const {'CASH': 1000},
+        returns: creditOrderWithCashDiffExchange.returns,
+      );
+
+      expect(
+        CustomerOutstandingCalculator.computeOrderOutstanding(
+          order: cashOrderWithCashDiffExchange,
+          clearingHistory: const [],
+        ),
+        0.0,
+      );
+
+      // Cash order with ₹200 upgrade diff added ON_CREDIT => ₹200 due
+      final cashOrderWithCreditUpgrade = SaleRecordModel(
+        id: 'ord-ex-3',
+        uiId: 'ORD-EX-3',
+        date: DateTime(2026, 11, 10),
+        status: 'Completed',
+        origin: 'OFFLINE',
+        billingType: 'BILL',
+        customer: billing.CustomerModel.walkIn(),
+        items: const [],
+        calculationInfos: creditOrderWithCashDiffExchange.calculationInfos,
+        paymentInfos: const {'CASH': 1000},
+        returns: [
+          SaleReturnRecordModel(
+            id: 'ex-2',
+            returnUiId: 'EX-2',
+            date: DateTime(2026, 11, 11),
+            mode: 'exchange',
+            amount: 400,
+            replacementAmount: 600,
+            creditAddedAmount: 200,
+            nonCreditPaidAmount: 0,
+            paymentMode: 'ON_CREDIT',
+            reason: 'Upgrade on credit',
+            returnedItemNames: const ['Old Item'],
+          ),
+        ],
+      );
+
+      expect(
+        CustomerOutstandingCalculator.computeOrderOutstanding(
+          order: cashOrderWithCreditUpgrade,
+          clearingHistory: const [],
+        ),
+        200.0,
+      );
+    });
   });
 
   group('MockCustomerRepository Validation & Ledger', () {

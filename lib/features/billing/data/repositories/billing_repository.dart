@@ -14,6 +14,14 @@ import 'mock_billing_repository.dart';
 
 abstract class IBillingRepository {
   Future<String> initCartSession();
+  Future<void> syncCartAdd({
+    required String sessionId,
+    required CartItemModel item,
+  });
+  Future<void> syncCartRemove({
+    required String sessionId,
+    required CartItemModel item,
+  });
   Future<void> cancelCartSession(String sessionId);
   Future<List<CartItemModel>> searchProducts(String query);
   Future<CartItemModel?> getProductByBarcode(String barcode);
@@ -31,6 +39,7 @@ abstract class IBillingRepository {
     required List<PaymentSplitModel> payments,
     CustomerModel? customer,
     String billingType = 'BILL',
+    bool includeGst = true,
   });
 }
 

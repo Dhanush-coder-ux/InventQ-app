@@ -103,6 +103,7 @@ class PaymentCollectionRequest {
   final double amount;
   final String paymentMethod; // CASH, UPI, CARD, BANK
   final String? notes;
+  final double? orderOutstanding;
 
   const PaymentCollectionRequest({
     required this.customerId,
@@ -111,5 +112,6 @@ class PaymentCollectionRequest {
     required this.amount,
     required this.paymentMethod,
     this.notes,
+    this.orderOutstanding,
   });
 }

@@ -142,6 +142,9 @@ class AuthController extends StateNotifier<AuthState> {
       if (activeShop != null && savedShopId != activeShop.id) {
         await _repository.selectShop(activeShop);
         if (!mounted) return;
+      } else if (activeShop == null) {
+        await _repository.clearSelectedShop();
+        if (!mounted) return;
       }
 
       state = state.copyWith(
@@ -166,6 +169,71 @@ class AuthController extends StateNotifier<AuthState> {
     await _repository.selectShop(shop);
     if (!mounted) return;
     state = state.copyWith(currentShop: shop, clearError: true);
+    _onShopScopeChanged?.call();
+  }
+
+  Future<void> refreshShops() async {
+    if (!state.isAuthenticated) return;
+    try {
+      final shops = await _repository.getUserShops();
+      if (!mounted) return;
+      final currentId = state.currentShop?.id;
+      final updatedCurrent = currentId != null &&
+              shops.any((s) => s.id == currentId)
+          ? shops.firstWhere((s) => s.id == currentId)
+          : (shops.isNotEmpty ? shops.first : null);
+      if (updatedCurrent == null) {
+        await _repository.clearSelectedShop();
+      } else if (updatedCurrent.id != currentId) {
+        await _repository.selectShop(updatedCurrent);
+        _onShopScopeChanged?.call();
+      }
+      state = state.copyWith(
+        availableShops: shops,
+        currentShop: updatedCurrent,
+        clearShop: updatedCurrent == null,
+        clearError: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(error: _cleanError(e));
+    }
+  }
+
+  /// Refreshes the in-memory active shop metadata after saving profile/GST edits.
+  void updateCurrentShopInMemory(ShopModel updated) {
+    final updatedList = state.availableShops
+        .map((s) => s.id == updated.id ? updated : s)
+        .toList();
+    if (!updatedList.any((s) => s.id == updated.id)) {
+      updatedList.add(updated);
+    }
+    state = state.copyWith(
+      currentShop: state.currentShop?.id == updated.id
+          ? updated
+          : state.currentShop,
+      availableShops: updatedList,
+      clearError: true,
+    );
+  }
+
+  /// Removes a deleted shop from auth state and clears active shop selection.
+  Future<void> handleShopDeleted(String deletedShopId) async {
+    final remaining = state.availableShops
+        .where((s) => s.id != deletedShopId)
+        .toList();
+    final isCurrent = state.currentShop?.id == deletedShopId;
+    if (!isCurrent) {
+      state = state.copyWith(availableShops: remaining);
+      return;
+    }
+    await _repository.clearSelectedShop();
+    if (!mounted) return;
+    state = state.copyWith(
+      availableShops: remaining,
+      clearShop: true,
+      clearError: true,
+    );
     _onShopScopeChanged?.call();
   }
 
@@ -393,6 +461,7 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<ShopModel?> createShop(ShopModel shop) async {
+    if (state.isLoading) return null;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final created = await _repository.createShop(shop);

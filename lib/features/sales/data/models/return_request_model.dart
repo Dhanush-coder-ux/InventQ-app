@@ -42,6 +42,7 @@ class ReturnItemSelection {
   final String unit;
   final ReturnReason reason;
   final List<String> selectedSerials;
+  final Map<String, String> selectedSerialIds;
 
   const ReturnItemSelection({
     required this.itemId,
@@ -50,6 +51,7 @@ class ReturnItemSelection {
     this.unit = 'pcs',
     this.reason = ReturnReason.customerRequest,
     this.selectedSerials = const [],
+    this.selectedSerialIds = const {},
   });
 
   ReturnItemSelection copyWith({
@@ -59,6 +61,7 @@ class ReturnItemSelection {
     String? unit,
     ReturnReason? reason,
     List<String>? selectedSerials,
+    Map<String, String>? selectedSerialIds,
   }) {
     return ReturnItemSelection(
       itemId: itemId ?? this.itemId,
@@ -67,6 +70,7 @@ class ReturnItemSelection {
       unit: unit ?? this.unit,
       reason: reason ?? this.reason,
       selectedSerials: selectedSerials ?? this.selectedSerials,
+      selectedSerialIds: selectedSerialIds ?? this.selectedSerialIds,
     );
   }
 
@@ -77,6 +81,7 @@ class ReturnItemSelection {
     'unit': unit,
     'reason': reason.displayName,
     'selected_serials': selectedSerials,
+    if (selectedSerialIds.isNotEmpty) 'selected_serial_ids': selectedSerialIds,
   };
 }
 

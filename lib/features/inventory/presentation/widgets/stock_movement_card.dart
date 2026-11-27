@@ -123,7 +123,10 @@ class StockMovementCard extends StatelessWidget {
               const SizedBox(height: 3),
 
               // SKU + Variant/Batch
-              Row(
+              Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     'SKU: ${record.sku}',
@@ -133,28 +136,24 @@ class StockMovementCard extends StatelessWidget {
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  if (record.variantName != null) ...[
-                    const Text('  ·  ', style: TextStyle(color: AppColors.border)),
+                  if (record.variantName != null)
                     Text(
-                      record.variantName!,
+                      '· ${record.variantName!}',
                       style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         color: AppColors.primary,
                       ),
                     ),
-                  ],
-                  if (record.batchNumber != null) ...[
-                    const Text('  ·  ', style: TextStyle(color: AppColors.border)),
+                  if (record.batchNumber != null)
                     Text(
-                      'Batch: ${record.batchNumber}',
+                      '· Batch: ${record.batchNumber}',
                       style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         color: AppColors.accentGold,
                       ),
                     ),
-                  ],
                 ],
               ),
 
@@ -164,28 +163,39 @@ class StockMovementCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      _stockChip('Before: ${record.stocksBefore.toInt()}', const Color(0xFF64748B)),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.arrow_forward_rounded, size: 12, color: AppColors.textLight),
-                      const SizedBox(width: 6),
-                      _stockChip('After: ${record.stocksAfter.toInt()}', AppColors.primary),
-                    ],
+                  Flexible(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _stockChip('Before: ${record.stocksBefore.toInt()}', const Color(0xFF64748B)),
+                        const Icon(Icons.arrow_forward_rounded, size: 12, color: AppColors.textLight),
+                        _stockChip('After: ${record.stocksAfter.toInt()}', AppColors.primary),
+                      ],
+                    ),
                   ),
-                  Row(
-                    children: [
-                      const Icon(Icons.person_outline_rounded, size: 12, color: AppColors.textSecondary),
-                      const SizedBox(width: 3),
-                      Text(
-                        record.executedBy.split(' ').first,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.person_outline_rounded, size: 12, color: AppColors.textSecondary),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            record.executedBy.split(' ').first,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -204,19 +214,28 @@ class StockMovementCard extends StatelessWidget {
                       color: AppColors.textLight,
                     ),
                   ),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined, size: 11, color: AppColors.textLight),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${record.sourceLocation} → ${record.destinationLocation}',
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        const Icon(Icons.location_on_outlined, size: 11, color: AppColors.textLight),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: Text(
+                            '${record.sourceLocation} → ${record.destinationLocation}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),

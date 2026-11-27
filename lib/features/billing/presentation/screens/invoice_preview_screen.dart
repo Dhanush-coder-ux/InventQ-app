@@ -1,19 +1,98 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../sales/data/models/sale_record_model.dart';
+import '../../../settings/data/models/settings_model.dart';
+import '../../../settings/data/providers/settings_providers.dart';
+import '../../data/services/receipt_print_service.dart';
 
-class InvoicePreviewScreen extends StatelessWidget {
+class InvoicePreviewScreen extends ConsumerWidget {
   final SaleRecordModel sale;
 
   const InvoicePreviewScreen({super.key, required this.sale});
 
+  ShopPrintMetadata _shopInfo(WidgetRef ref) {
+    final shop = ref.watch(authControllerProvider.select((s) => s.currentShop));
+    final gst = ref.watch(gstConfigProvider).valueOrNull;
+    return ShopPrintMetadata.resolve(shop: shop, gstConfig: gst);
+  }
+
+  PrinterDeviceConfig? _defaultInvoicePrinter(WidgetRef ref) {
+    final printers = ref.read(printersListProvider).valueOrNull;
+    if (printers == null || printers.isEmpty) return null;
+    for (final p in printers) {
+      if (p.isDefault && p.role == PrinterRole.receipt) return p;
+    }
+    return null;
+  }
+
+  Future<void> _handleShare(BuildContext context, WidgetRef ref) async {
+    final tpl =
+        ref.read(receiptTemplateProvider).valueOrNull ??
+        const ReceiptTemplateConfig();
+    final res = await ref.read(receiptPrintServiceProvider).shareSalePdf(
+          sale: sale,
+          shopInfo: _shopInfo(ref),
+          template: tpl,
+          isInvoice: true,
+        );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(res.message)),
+    );
+  }
+
+  Future<void> _handlePrint(BuildContext context, WidgetRef ref) async {
+    final tpl =
+        ref.read(receiptTemplateProvider).valueOrNull ??
+        const ReceiptTemplateConfig();
+    final shopInfo = _shopInfo(ref);
+    final service = ref.read(receiptPrintServiceProvider);
+    final res = await service.printSale(
+      sale: sale,
+      shopInfo: shopInfo,
+      template: tpl,
+      printer: _defaultInvoicePrinter(ref),
+      isInvoice: true,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        action: res.outcome == PrintOutcome.unsupportedTransport
+            ? SnackBarAction(
+                label: 'System PDF',
+                onPressed: () async {
+                  final pdfRes = await service.printSale(
+                    sale: sale,
+                    shopInfo: shopInfo,
+                    template: tpl,
+                    printer: null,
+                    isInvoice: true,
+                  );
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(pdfRes.message)),
+                  );
+                },
+              )
+            : null,
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final customer = sale.customer;
     final totals = sale.calculationInfos;
+    final shopInfo = _shopInfo(ref);
+    final tpl =
+        ref.watch(receiptTemplateProvider).valueOrNull ??
+        const ReceiptTemplateConfig();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -24,67 +103,68 @@ class InvoicePreviewScreen extends StatelessWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.share, color: AppColors.textSecondary),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Sharing Tax Invoice PDF...')),
-              );
-            },
+            tooltip: 'Share Tax Invoice PDF',
+            onPressed: () => _handleShare(context, ref),
           ),
           IconButton(
             icon: const Icon(Icons.print, color: AppColors.textSecondary),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Printing A4 Tax Invoice...')),
-              );
-            },
+            tooltip: 'Print A4 Tax Invoice',
+            onPressed: () => _handlePrint(context, ref),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            // A4 Document Paper Container
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Top Title & Company Info
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('TAX INVOICE', style: AppTypography.monoBold.copyWith(fontSize: 18, color: AppColors.primary)),
-                          const SizedBox(height: 4),
-                          Text('inventQ Store Ltd', style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
-                          Text('100 Feet Road, Indiranagar', style: AppTypography.caption),
-                          Text('Bengaluru, Karnataka - 560038', style: AppTypography.caption),
-                          Text('GSTIN: 29ABCDE1234F1Z5', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('Invoice #: ${sale.uiId}', style: AppTypography.monoBold),
-                          Text('Date: ${sale.date.day}/${sale.date.month}/${sale.date.year}', style: AppTypography.caption),
-                          Text('Time: ${sale.date.hour}:${sale.date.minute.toString().padLeft(2, '0')}', style: AppTypography.caption),
-                          Text('Origin: ${sale.origin}', style: AppTypography.caption),
-                        ],
-                      ),
-                    ],
-                  ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              // A4 Document Paper Container
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Top Title & Company Info
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('TAX INVOICE', style: AppTypography.monoBold.copyWith(fontSize: 18, color: AppColors.primary)),
+                              const SizedBox(height: 4),
+                              Text(shopInfo.name, style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
+                              if (shopInfo.address.isNotEmpty)
+                                Text(shopInfo.address, style: AppTypography.caption),
+                              if (tpl.showGstin && shopInfo.gstin != null)
+                                Text('GSTIN: ${shopInfo.gstin}', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text('Invoice #: ${sale.uiId}', style: AppTypography.monoBold, textAlign: TextAlign.right),
+                              Text('Date: ${sale.date.day}/${sale.date.month}/${sale.date.year}', style: AppTypography.caption),
+                              Text('Time: ${sale.date.hour}:${sale.date.minute.toString().padLeft(2, '0')}', style: AppTypography.caption),
+                              Text('Origin: ${sale.origin}', style: AppTypography.caption, textAlign: TextAlign.right),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
 
                   const Divider(height: 24),
 
@@ -244,16 +324,18 @@ class InvoicePreviewScreen extends StatelessWidget {
                   // Footer & Terms
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Terms & Conditions:', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
-                          Text('1. Goods once sold can be returned within 7 days.', style: AppTypography.caption.copyWith(fontSize: 9)),
-                          Text('2. Warranty claims require serial number verification.', style: AppTypography.caption.copyWith(fontSize: 9)),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Terms & Conditions:', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+                            Text('1. Goods once sold can be returned within 7 days.', style: AppTypography.caption.copyWith(fontSize: 9)),
+                            Text('2. Warranty claims require serial number verification.', style: AppTypography.caption.copyWith(fontSize: 9)),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 12),
                       Column(
                         children: [
                           const SizedBox(width: 100, child: Divider(height: 1)),
@@ -276,7 +358,8 @@ class InvoicePreviewScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(context),
             ),
             const SizedBox(height: AppSpacing.xl),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -288,7 +371,8 @@ class InvoicePreviewScreen extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: AppTypography.caption),
+          Expanded(child: Text(label, style: AppTypography.caption)),
+          const SizedBox(width: 8),
           Text(
             value,
             style: AppTypography.monoMedium.copyWith(

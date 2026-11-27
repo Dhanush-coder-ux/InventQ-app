@@ -408,6 +408,13 @@ class MockSalesRepository implements ISalesRepository {
   Future<SaleRecordModel> processReturn(ReturnRequestModel request) async {
     await Future.delayed(const Duration(milliseconds: 80));
 
+    if (request.items.where((i) => i.returnQty > 0).isEmpty) {
+      throw ArgumentError('Select at least one item to return.');
+    }
+    if (request.mode == ReturnMode.exchange && request.replacementItems.isEmpty) {
+      throw ArgumentError('Replacement items cannot be empty for an exchange.');
+    }
+
     final idx = _sales.indexWhere((s) => s.id == request.orderId || s.uiId == request.orderId);
     if (idx == -1) {
       throw Exception('Order not found for return: ${request.orderId}');
@@ -488,12 +495,16 @@ class MockSalesRepository implements ISalesRepository {
       }
     }
 
+    final repValue = request.mode == ReturnMode.exchange
+        ? request.replacementItems.fold<double>(0.0, (s, r) => s + (r.price * r.qty))
+        : 0.0;
     final returnRecord = SaleReturnRecordModel(
       id: _genId(),
       returnUiId: 'RET-${_genId().substring(0, 6).toUpperCase()}',
       date: DateTime.now(),
       mode: request.mode == ReturnMode.refund ? 'refund' : 'exchange',
       amount: totalRefundAmount,
+      replacementAmount: repValue,
       paymentMode: request.settlementPayments.isNotEmpty
           ? request.settlementPayments.first.mode.displayName
           : 'Cash',

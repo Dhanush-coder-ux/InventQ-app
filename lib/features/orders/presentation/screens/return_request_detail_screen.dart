@@ -82,27 +82,33 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('STATUS', style: AppTypography.caption),
-                    const SizedBox(height: 4),
-                    AppBadge(
-                      label: request.status.displayLabel,
-                      type: returnStatusBadgeType(request.status),
-                    ),
-                  ],
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('STATUS', style: AppTypography.caption),
+                      const SizedBox(height: 4),
+                      AppBadge(
+                        label: request.status.displayLabel,
+                        type: returnStatusBadgeType(request.status),
+                      ),
+                    ],
+                  ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('SUBMITTED ON', style: AppTypography.caption),
-                    const SizedBox(height: 4),
-                    Text(
-                      formatOrderTimestamp(request.createdAt),
-                      style: AppTypography.captionBold,
-                    ),
-                  ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('SUBMITTED ON', style: AppTypography.caption),
+                      const SizedBox(height: 4),
+                      Text(
+                        formatOrderTimestamp(request.createdAt),
+                        textAlign: TextAlign.right,
+                        style: AppTypography.captionBold,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -192,10 +198,13 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('ORIGINAL ORDER & CUSTOMER',
-                        style: AppTypography.captionBold),
+                    Expanded(
+                      child: Text(
+                        'ORIGINAL ORDER & CUSTOMER',
+                        style: AppTypography.captionBold,
+                      ),
+                    ),
                     TextButton(
                       onPressed: () =>
                           context.push('/orders/${request.orderId}'),
@@ -267,7 +276,8 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Total Refund Value', style: AppTypography.h4),
+                    Expanded(child: Text('Total Refund Value', style: AppTypography.h4)),
+                    const SizedBox(width: 8),
                     Text(
                       formatOrderCurrency(request.totalRefundAmount),
                       style: AppTypography.monoBold.copyWith(

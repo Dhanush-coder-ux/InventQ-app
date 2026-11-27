@@ -311,6 +311,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   Widget build(BuildContext context) {
     final filter = ref.watch(employeeFilterProvider);
     final previewRole = ref.watch(activePreviewRoleProvider);
+    final canWrite = ref.watch(canWriteModuleProvider(AppModuleKey.employees));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -318,16 +319,17 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
         title: const Text('Staff & Roles'),
         actions: [
           if (_selectedTab == 0) ...[
-            IconButton(
-              icon: Icon(_selectionMode ? Icons.checklist_rtl_rounded : Icons.done_all_rounded),
-              tooltip: _selectionMode ? 'Cancel selection' : 'Multi-select',
-              onPressed: () {
-                setState(() {
-                  _selectionMode = !_selectionMode;
-                  if (!_selectionMode) _selectedIds.clear();
-                });
-              },
-            ),
+            if (canWrite)
+              IconButton(
+                icon: Icon(_selectionMode ? Icons.checklist_rtl_rounded : Icons.done_all_rounded),
+                tooltip: _selectionMode ? 'Cancel selection' : 'Multi-select',
+                onPressed: () {
+                  setState(() {
+                    _selectionMode = !_selectionMode;
+                    if (!_selectionMode) _selectedIds.clear();
+                  });
+                },
+              ),
             Stack(
               alignment: Alignment.center,
               children: [
@@ -357,7 +359,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
           ],
         ],
       ),
-      floatingActionButton: _selectedTab == 0 && !_selectionMode
+      floatingActionButton: _selectedTab == 0 && !_selectionMode && canWrite
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/employees/add'),
               backgroundColor: AppColors.primary,
@@ -626,7 +628,17 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                 );
               }
               return Column(
-                children: employees.map((emp) => _buildEmployeeCard(emp)).toList(),
+                children: employees
+                    .map(
+                      (emp) => _buildEmployeeCard(
+                        emp,
+                        isProtectedAdmin: isProtectedAdminAccount(emp, employees),
+                        canWrite: ref.read(
+                          canWriteModuleProvider(AppModuleKey.employees),
+                        ),
+                      ),
+                    )
+                    .toList(),
               );
             },
             loading: () => const Padding(
@@ -656,8 +668,13 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
     );
   }
 
-  Widget _buildEmployeeCard(EmployeeModel emp) {
+  Widget _buildEmployeeCard(
+    EmployeeModel emp, {
+    required bool isProtectedAdmin,
+    required bool canWrite,
+  }) {
     final isSelected = _selectedIds.contains(emp.id);
+    final canSelectOrDelete = canWrite && !isProtectedAdmin;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -665,14 +682,14 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
         borderColor: isSelected ? AppColors.primary : AppColors.border,
         backgroundColor: isSelected ? AppColors.primaryLighter.withValues(alpha: 0.35) : AppColors.surface,
         onTap: () {
-          if (_selectionMode) {
+          if (_selectionMode && canSelectOrDelete) {
             _toggleSelection(emp.id);
-          } else {
+          } else if (!_selectionMode) {
             context.push('/employees/${emp.id}');
           }
         },
         child: InkWell(
-          onLongPress: () => _toggleSelection(emp.id),
+          onLongPress: canSelectOrDelete ? () => _toggleSelection(emp.id) : null,
           borderRadius: BorderRadius.circular(AppRadii.card),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,7 +697,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_selectionMode)
+                  if (_selectionMode && canSelectOrDelete)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: Checkbox(
@@ -730,7 +747,14 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                               showDot: false,
                             ),
                             const SizedBox(width: 8),
-                            Text(emp.uiId, style: AppTypography.caption),
+                            Flexible(
+                              child: Text(
+                                emp.uiId,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.caption,
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -768,7 +792,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (!emp.accepted) ...[
+                  if (canWrite && !emp.accepted) ...[
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -781,15 +805,16 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  InkWell(
-                    onTap: () => context.push('/employees/${emp.id}/edit'),
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
+                  if (canWrite)
+                    InkWell(
+                      onTap: () => context.push('/employees/${emp.id}/edit'),
+                      borderRadius: BorderRadius.circular(AppRadii.sm),
+                      child: const Padding(
+                        padding: EdgeInsets.all(6),
+                        child: Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
+                      ),
                     ),
-                  ),
-                  if (emp.role != EmployeeRole.owner)
+                  if (canWrite && !isProtectedAdmin)
                     InkWell(
                       onTap: () => _confirmAndDeleteSingle(emp),
                       borderRadius: BorderRadius.circular(AppRadii.sm),

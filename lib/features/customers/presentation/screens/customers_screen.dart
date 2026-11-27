@@ -134,14 +134,23 @@ class CustomersScreen extends ConsumerWidget {
             // Customer List
             customersAsync.when(
               loading: () => const SliverFillRemaining(
+                hasScrollBody: false,
                 child: Center(child: CircularProgressIndicator()),
               ),
               error: (err, _) => SliverFillRemaining(
-                child: Center(child: Text('Error loading customers: $err')),
+                hasScrollBody: false,
+                child: AppEmptyState(
+                  icon: Icons.error_outline_rounded,
+                  title: 'Failed to Load Customers',
+                  description: err.toString(),
+                  actionText: 'Retry',
+                  onActionPressed: () => ref.invalidate(customersListProvider),
+                ),
               ),
               data: (customers) {
                 if (customers.isEmpty) {
                   return SliverFillRemaining(
+                    hasScrollBody: false,
                     child: AppEmptyState(
                       icon: Icons.person_search_rounded,
                       title: 'No customers found',
@@ -197,24 +206,23 @@ class _CustomerListCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Flexible(
-                      child: Text(
-                        customer.name,
-                        style: AppTypography.h4,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    Text(
+                      customer.name,
+                      style: AppTypography.h4,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (customer.gstNumber != null) ...[
-                      const SizedBox(width: 6),
+                    if (customer.gstNumber != null)
                       const AppBadge(
                         label: 'GST',
                         type: AppBadgeType.info,
                         showDot: false,
                       ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 2),

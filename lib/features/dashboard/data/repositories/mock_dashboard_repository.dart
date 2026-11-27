@@ -2,24 +2,160 @@ import '../models/dashboard_models.dart';
 import 'dashboard_repository.dart';
 
 class MockDashboardRepository implements IDashboardRepository {
+  static const _suppliers = [
+    DashboardSupplierOption(id: 'supp_001', name: 'ITC Distribution Hub'),
+    DashboardSupplierOption(id: 'supp_002', name: 'Amul Dairy Federation'),
+    DashboardSupplierOption(id: 'supp_003', name: 'HUL Wholesale Supply'),
+  ];
+
   @override
   Future<DashboardData> getDashboardData({
     required String shopId,
     required DashboardPeriod period,
+    DateTime? customStart,
+    DateTime? customEnd,
+    String? supplierId,
+    bool isGstRegistered = true,
   }) async {
-    // Simulate lightweight asynchronous I/O
-    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await Future<void>.delayed(const Duration(milliseconds: 120));
 
+    final DashboardData base;
     switch (period) {
       case DashboardPeriod.today:
-        return _getTodayData();
+        base = _getTodayData();
+        break;
       case DashboardPeriod.week:
-        return _getWeekData();
+        base = _getWeekData();
+        break;
       case DashboardPeriod.month:
-        return _getMonthData();
+        base = _getMonthData();
+        break;
       case DashboardPeriod.year:
-        return _getYearData();
+        base = _getYearData();
+        break;
+      case DashboardPeriod.all:
+        base = _getAllTimeData();
+        break;
+      case DashboardPeriod.custom:
+        base = _getCustomData(customStart, customEnd);
+        break;
     }
+
+    final cleanSupplier = (supplierId ?? '').trim();
+    final filteredSuppliers = cleanSupplier.isEmpty
+        ? base.topSuppliers
+        : base.topSuppliers.where((s) => s.id == cleanSupplier).toList();
+    final filteredPurchases = cleanSupplier.isEmpty
+        ? base.recentPurchases
+        : base.recentPurchases.take(1).toList();
+
+    final k = base.kpis;
+    final outputGst = isGstRegistered ? (k.netRevenue * 0.12).roundToDouble() : 0.0;
+    final itc = isGstRegistered ? (k.netRevenue * 0.07).roundToDouble() : 0.0;
+    final netGstPayable = isGstRegistered ? (outputGst - itc).clamp(0.0, double.infinity) : 0.0;
+    final itcSurplus = isGstRegistered ? (itc - outputGst).clamp(0.0, double.infinity) : 0.0;
+    final cogs = (k.netRevenue - k.totalProfit).clamp(0.0, double.infinity);
+
+    return DashboardData(
+      period: period,
+      lastUpdated: base.lastUpdated,
+      kpis: DashboardKpis(
+        netRevenue: k.netRevenue,
+        revenueGrowth: k.revenueGrowth,
+        totalProfit: k.totalProfit,
+        profitGrowth: k.profitGrowth,
+        grossSales: k.grossSales,
+        offlineSalesAmount: k.offlineSalesAmount,
+        offlineOrdersCount: k.offlineOrdersCount,
+        onlineSalesAmount: k.onlineSalesAmount,
+        onlineOrdersCount: k.onlineOrdersCount,
+        averageOrderValue: k.averageOrderValue,
+        totalOrders: k.totalOrders,
+        ordersGrowth: k.ordersGrowth,
+        isGstRegistered: isGstRegistered,
+        totalReturnsRefunds: (k.grossSales - k.netRevenue).clamp(0.0, double.infinity),
+        salesTaxableRevenue: isGstRegistered ? (k.netRevenue - outputGst).clamp(0.0, double.infinity) : k.netRevenue,
+        outputGstAmount: outputGst,
+        inputTaxCredit: itc,
+        netGstPayable: netGstPayable,
+        itcSurplus: itcSurplus,
+        transportCharges: (k.netRevenue * 0.01).roundToDouble(),
+        totalCostOfGoods: cogs,
+        grossProfit: k.totalProfit + outputGst - itc,
+        totalPurchaseAmount: (k.netRevenue * 0.62).roundToDouble(),
+        totalPurchaseCount: 12,
+      ),
+      inventory: base.inventory,
+      financial: base.financial,
+      trendPoints: base.trendPoints,
+      paymentBreakdown: base.paymentBreakdown,
+      categorySales: base.categorySales,
+      topProducts: base.topProducts,
+      topCustomers: base.topCustomers,
+      topSuppliers: filteredSuppliers,
+      lowStockItems: base.lowStockItems,
+      recentSales: base.recentSales,
+      recentPurchases: filteredPurchases,
+      supplierOptions: _suppliers,
+      selectedSupplierId: cleanSupplier.isEmpty ? null : cleanSupplier,
+      customStartDate: customStart,
+      customEndDate: customEnd,
+    );
+  }
+
+  DashboardData _getAllTimeData() {
+    final y = _getYearData();
+    return DashboardData(
+      period: DashboardPeriod.all,
+      lastUpdated: y.lastUpdated,
+      kpis: DashboardKpis(
+        netRevenue: y.kpis.netRevenue * 1.45,
+        revenueGrowth: 24.5,
+        totalProfit: y.kpis.totalProfit * 1.45,
+        profitGrowth: 20.1,
+        grossSales: y.kpis.grossSales * 1.45,
+        offlineSalesAmount: y.kpis.offlineSalesAmount * 1.45,
+        offlineOrdersCount: (y.kpis.offlineOrdersCount * 1.45).round(),
+        onlineSalesAmount: y.kpis.onlineSalesAmount * 1.45,
+        onlineOrdersCount: (y.kpis.onlineOrdersCount * 1.45).round(),
+        averageOrderValue: y.kpis.averageOrderValue,
+        totalOrders: (y.kpis.totalOrders * 1.45).round(),
+        ordersGrowth: 24.0,
+      ),
+      inventory: y.inventory,
+      financial: y.financial,
+      trendPoints: y.trendPoints,
+      paymentBreakdown: y.paymentBreakdown,
+      categorySales: y.categorySales,
+      topProducts: y.topProducts,
+      topCustomers: y.topCustomers,
+      topSuppliers: y.topSuppliers,
+      lowStockItems: y.lowStockItems,
+      recentSales: y.recentSales,
+      recentPurchases: y.recentPurchases,
+    );
+  }
+
+  DashboardData _getCustomData(DateTime? start, DateTime? end) {
+    final m = _getMonthData();
+    return DashboardData(
+      period: DashboardPeriod.custom,
+      lastUpdated: m.lastUpdated,
+      kpis: m.kpis,
+      inventory: m.inventory,
+      financial: m.financial,
+      trendPoints: m.trendPoints,
+      paymentBreakdown: m.paymentBreakdown,
+      categorySales: m.categorySales,
+      topProducts: m.topProducts,
+      topCustomers: m.topCustomers,
+      topSuppliers: m.topSuppliers,
+      lowStockItems: m.lowStockItems,
+      recentSales: m.recentSales,
+      recentPurchases: m.recentPurchases,
+      customStartDate: start,
+      customEndDate: end,
+    );
   }
 
   @override

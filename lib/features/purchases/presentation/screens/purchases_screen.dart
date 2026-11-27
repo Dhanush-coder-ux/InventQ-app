@@ -355,20 +355,17 @@ class _InvoicesTab extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
         children: [
           statsAsync.when(
-            data: (st) => Row(
-              children: [
-                Expanded(
-                  child: StatCard(
+            data: (st) => LayoutBuilder(
+              builder: (context, constraints) {
+                final cards = [
+                  StatCard(
                     title: 'All Purchases',
                     value: '${st.totalCount}',
                     icon: Icons.receipt_long_outlined,
                     onTap: () => ref.read(purchaseFilterProvider.notifier).state =
                         filter.copyWith(kpiTab: PurchaseKpiTab.all),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: StatCard(
+                  StatCard(
                     title: 'Outstanding',
                     value: '${st.outstandingCount}',
                     icon: Icons.pending_actions_rounded,
@@ -382,10 +379,7 @@ class _InvoicesTab extends ConsumerWidget {
                           : PurchaseKpiTab.outstanding,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: StatCard(
+                  StatCard(
                     title: 'Returns',
                     value: '${st.returnsCount}',
                     icon: Icons.assignment_return_outlined,
@@ -398,8 +392,33 @@ class _InvoicesTab extends ConsumerWidget {
                           : PurchaseKpiTab.returns,
                     ),
                   ),
-                ),
-              ],
+                ];
+
+                if (constraints.maxWidth < 360) {
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        SizedBox(width: 136, child: cards[0]),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 146, child: cards[1]),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 128, child: cards[2]),
+                      ],
+                    ),
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: cards[0]),
+                    const SizedBox(width: 8),
+                    Expanded(child: cards[1]),
+                    const SizedBox(width: 8),
+                    Expanded(child: cards[2]),
+                  ],
+                );
+              },
             ),
             loading: () => const SizedBox(height: 92),
             error: (_, _) => const SizedBox.shrink(),
@@ -601,19 +620,16 @@ class _PoGrnTab extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
         children: [
           statsAsync.when(
-            data: (st) => Row(
-              children: [
-                Expanded(
-                  child: StatCard(
+            data: (st) => LayoutBuilder(
+              builder: (context, constraints) {
+                final cards = [
+                  StatCard(
                     title: 'Total POs',
                     value: '${st.totalOrders}',
                     icon: Icons.assignment_outlined,
                     subtitle: _inr.format(st.totalOrderValue),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: StatCard(
+                  StatCard(
                     title: 'Pending',
                     value: '${st.pendingCount}',
                     icon: Icons.schedule_rounded,
@@ -622,10 +638,7 @@ class _PoGrnTab extends ConsumerWidget {
                     onTap: () => ref.read(poStatusFilterProvider.notifier).state =
                         statusFilter == PurchaseStatus.pending ? null : PurchaseStatus.pending,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: StatCard(
+                  StatCard(
                     title: 'Partial',
                     value: '${st.partialCount}',
                     icon: Icons.local_shipping_outlined,
@@ -634,8 +647,33 @@ class _PoGrnTab extends ConsumerWidget {
                     onTap: () => ref.read(poStatusFilterProvider.notifier).state =
                         statusFilter == PurchaseStatus.partial ? null : PurchaseStatus.partial,
                   ),
-                ),
-              ],
+                ];
+
+                if (constraints.maxWidth < 360) {
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        SizedBox(width: 140, child: cards[0]),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 126, child: cards[1]),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 126, child: cards[2]),
+                      ],
+                    ),
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: cards[0]),
+                    const SizedBox(width: 8),
+                    Expanded(child: cards[1]),
+                    const SizedBox(width: 8),
+                    Expanded(child: cards[2]),
+                  ],
+                );
+              },
             ),
             loading: () => const SizedBox(height: 92),
             error: (_, _) => const SizedBox.shrink(),

@@ -14,18 +14,23 @@ class SaleReturnsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     if (sale.returns.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.assignment_return_outlined, size: 48, color: AppColors.textMuted),
-            const SizedBox(height: 12),
-            Text('No Returns Processed', style: AppTypography.h3),
-            const SizedBox(height: 4),
-            Text(
-              'No items from this order have been returned or exchanged.',
-              style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-            ),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.assignment_return_outlined, size: 48, color: AppColors.textMuted),
+              const SizedBox(height: 12),
+              Text('No Returns Processed', style: AppTypography.h3, textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Text(
+                'No items from this order have been returned or exchanged.',
+                style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -46,7 +51,15 @@ class SaleReturnsTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(ret.returnUiId, style: AppTypography.monoBold.copyWith(fontSize: 13, color: AppColors.primary)),
+                  Expanded(
+                    child: Text(
+                      ret.returnUiId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.monoBold.copyWith(fontSize: 13, color: AppColors.primary),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
@@ -79,7 +92,7 @@ class SaleReturnsTab extends StatelessWidget {
                     children: [
                       const Icon(Icons.circle, size: 5, color: AppColors.textSecondary),
                       const SizedBox(width: 6),
-                      Text(name, style: AppTypography.caption),
+                      Expanded(child: Text(name, style: AppTypography.caption)),
                     ],
                   ),
                 );

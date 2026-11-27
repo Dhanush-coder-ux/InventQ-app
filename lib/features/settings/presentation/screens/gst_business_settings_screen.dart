@@ -7,6 +7,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/settings_model.dart';
 import '../../data/providers/settings_providers.dart';
 
@@ -26,6 +27,7 @@ class _GstBusinessSettingsScreenState
   final _stateCtrl = TextEditingController();
 
   bool _initialized = false;
+  bool _initiallyGstRegistered = true;
   bool _isGstRegistered = true;
   double _defaultGstRate = 18.0;
   bool _includeGstOnInvoices = true;
@@ -42,6 +44,7 @@ class _GstBusinessSettingsScreenState
   void _populate(GstConfigSettings cfg) {
     if (_initialized) return;
     _initialized = true;
+    _initiallyGstRegistered = cfg.isGstRegistered;
     _isGstRegistered = cfg.isGstRegistered;
     _legalNameCtrl.text = cfg.legalBusinessName;
     _gstinCtrl.text = cfg.gstin;
@@ -50,20 +53,84 @@ class _GstBusinessSettingsScreenState
     _includeGstOnInvoices = cfg.includeGstOnInvoices;
   }
 
+  Future<bool> _confirmDisableGst() async {
+    final confirmCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isMatch = confirmCtrl.text.trim().toUpperCase() == 'CONFIRM';
+          return AlertDialog(
+            title: const Text('Switch to Non-GST Mode?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Disabling GST registration removes GST tax computation across POS billing and invoices. Type CONFIRM to proceed.',
+                  style: AppTypography.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Type CONFIRM *',
+                    hintText: 'CONFIRM',
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+                onPressed: isMatch ? () => Navigator.of(ctx).pop(true) : null,
+                child: const Text('Switch to Non-GST'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    confirmCtrl.dispose();
+    return ok == true;
+  }
+
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_initiallyGstRegistered && !_isGstRegistered) {
+      final confirmed = await _confirmDisableGst();
+      if (!confirmed || !mounted) return;
+    }
     setState(() => _saving = true);
     try {
-      await ref.read(settingsRepositoryProvider).saveGstConfig(
+      final saved = await ref.read(settingsRepositoryProvider).saveGstConfig(
             GstConfigSettings(
               isGstRegistered: _isGstRegistered,
               gstin: _gstinCtrl.text.trim().toUpperCase(),
               legalBusinessName: _legalNameCtrl.text.trim(),
               stateName: _stateCtrl.text.trim(),
               defaultGstRate: _defaultGstRate,
-              includeGstOnInvoices: _isGstRegistered ? _includeGstOnInvoices : false,
+              includeGstOnInvoices:
+                  _isGstRegistered ? _includeGstOnInvoices : false,
             ),
           );
+      final currentShop = ref.read(authControllerProvider).currentShop;
+      if (currentShop != null) {
+        ref.read(authControllerProvider.notifier).updateCurrentShopInMemory(
+              currentShop.copyWith(
+                name: saved.legalBusinessName,
+                state: saved.stateName.isNotEmpty ? saved.stateName : currentShop.state,
+                gstin: saved.isGstRegistered ? saved.gstin : null,
+                clearGstin: !saved.isGstRegistered,
+              ),
+            );
+      }
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -96,9 +163,11 @@ class _GstBusinessSettingsScreenState
       body: gstAsync.when(
         data: (cfg) {
           _populate(cfg);
-          return Form(
-            key: _formKey,
-            child: ListView(
+          return SafeArea(
+            top: false,
+            child: Form(
+              key: _formKey,
+              child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
                 Text('Tax Registration Mode', style: AppTypography.label),
@@ -189,7 +258,8 @@ class _GstBusinessSettingsScreenState
                   isLoading: _saving,
                   onPressed: _save,
                 ),
-              ],
+                ],
+              ),
             ),
           );
         },

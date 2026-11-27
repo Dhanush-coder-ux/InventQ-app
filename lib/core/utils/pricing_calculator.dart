@@ -236,8 +236,10 @@ class PricingCalculator {
   /// Complete 3-tier bill calculation ported exactly from React pricing.ts
   static BillTotals calculateBillTotals(
     List<ItemPricingInput> items,
-    BillDiscount billDiscount,
-  ) {
+    BillDiscount billDiscount, {
+    bool isGstRegistered = true,
+    bool applyIntegerRoundOff = false,
+  }) {
     if (items.isEmpty) {
       return const BillTotals(
         baseSubtotal: 0.0,
@@ -261,41 +263,47 @@ class PricingCalculator {
     double productDiscountTotal = 0.0;
     double lineDiscountTotal = 0.0;
     double totalMrp = 0.0;
+    bool hasAnyMrp = false;
     double totalQty = 0.0;
 
     final initialLines = <Map<String, dynamic>>[];
 
     for (final it in items) {
-      final lineBase = round2(it.sellingPrice * it.qty);
+      final cleanQty = math.max(0.0, it.qty);
+      final cleanPrice = math.max(0.0, it.sellingPrice);
+      final lineBase = round2(cleanPrice * cleanQty);
       baseSubtotal += lineBase;
-      totalQty += it.qty;
+      totalQty += cleanQty;
 
       if (it.mrp != null && it.mrp! > 0) {
-        totalMrp += round2(it.mrp! * it.qty);
+        hasAnyMrp = true;
+        totalMrp += round2(it.mrp! * cleanQty);
       } else {
         totalMrp += lineBase;
       }
 
-      // Level 1: Product Discount
+      // Level 1: Product Discount (clamped 0 - 99.99%)
+      final prodPct = it.productDiscountPercent.clamp(0.0, 99.99);
       double prodDisc = 0.0;
-      if (it.productDiscountPercent > 0) {
-        prodDisc = round2(lineBase * (it.productDiscountPercent / 100.0));
+      if (prodPct > 0) {
+        prodDisc = round2(lineBase * (prodPct / 100.0));
       }
       productDiscountTotal += prodDisc;
 
-      // Level 2: Line Discount
-      final afterProd = round2(lineBase - prodDisc);
+      // Level 2: Line Discount (percentage clamped <= 100%)
+      final afterProd = round2(math.max(0.0, lineBase - prodDisc));
       double lineDisc = 0.0;
-      if (it.lineDiscountValue > 0) {
+      if (it.lineDiscountValue > 0 && afterProd > 0) {
         if (it.lineDiscountMode == DiscountMode.percentage) {
-          lineDisc = round2(afterProd * (it.lineDiscountValue / 100.0));
+          final linePct = it.lineDiscountValue.clamp(0.0, 100.0);
+          lineDisc = round2(afterProd * (linePct / 100.0));
         } else {
           lineDisc = math.min(afterProd, it.lineDiscountValue);
         }
       }
       lineDiscountTotal += lineDisc;
 
-      final netBeforeBill = round2(afterProd - lineDisc);
+      final netBeforeBill = round2(math.max(0.0, afterProd - lineDisc));
       initialLines.add({
         'item': it,
         'prodDisc': prodDisc,
@@ -304,13 +312,16 @@ class PricingCalculator {
       });
     }
 
-    final subtotal = round2(baseSubtotal - productDiscountTotal - lineDiscountTotal);
+    final subtotal = round2(
+      math.max(0.0, baseSubtotal - productDiscountTotal - lineDiscountTotal),
+    );
 
-    // Level 3: Overall Bill Discount
+    // Level 3: Overall Bill Discount (percentage clamped <= 100%)
     double billDiscountTotal = 0.0;
     if (billDiscount.value > 0 && subtotal > 0) {
       if (billDiscount.mode == DiscountMode.percentage) {
-        billDiscountTotal = round2(subtotal * (billDiscount.value / 100.0));
+        final billPct = billDiscount.value.clamp(0.0, 100.0);
+        billDiscountTotal = round2(subtotal * (billPct / 100.0));
       } else {
         billDiscountTotal = math.min(subtotal, billDiscount.value);
       }
@@ -331,32 +342,39 @@ class PricingCalculator {
       final netBeforeBill = entry['netBeforeBill'] as double;
 
       double billShare = 0.0;
-      if (billDiscountTotal > 0 && subtotal > 0) {
+      if (billDiscountTotal > 0 && subtotal > 0 && netBeforeBill > 0) {
         if (i == initialLines.length - 1) {
-          // Remainder to avoid rounding drift
+          // Remainder to avoid rounding drift, clamped to [0, netBeforeBill]
           final priorShares = finalLines.fold(0.0, (sum, l) => sum + l.billDiscountShare);
-          billShare = round2(billDiscountTotal - priorShares);
+          billShare = round2(
+            math.min(netBeforeBill, math.max(0.0, billDiscountTotal - priorShares)),
+          );
         } else {
-          billShare = round2(billDiscountTotal * (netBeforeBill / subtotal));
+          billShare = round2(
+            math.min(netBeforeBill, billDiscountTotal * (netBeforeBill / subtotal)),
+          );
         }
       }
 
       final finalInclusive = round2(math.max(0.0, netBeforeBill - billShare));
       gross += finalInclusive;
 
-      final taxSplit = calculateTaxSplit(finalInclusive, it.gstRate);
+      final effectiveGstRate = isGstRegistered ? math.max(0.0, it.gstRate) : 0.0;
+      final taxSplit = calculateTaxSplit(finalInclusive, effectiveGstRate);
       totalTaxable += taxSplit.taxableValue;
       totalGst += taxSplit.gstAmount;
 
-      // Group tax
-      final group = taxGroupsMap.putIfAbsent(
-        it.gstRate,
-        () => {'taxable': 0.0, 'gst': 0.0, 'cgst': 0.0, 'sgst': 0.0},
-      );
-      group['taxable'] = round2(group['taxable']! + taxSplit.taxableValue);
-      group['gst'] = round2(group['gst']! + taxSplit.gstAmount);
-      group['cgst'] = round2(group['cgst']! + taxSplit.cgst);
-      group['sgst'] = round2(group['sgst']! + taxSplit.sgst);
+      // Group tax only for positive tax slabs
+      if (effectiveGstRate > 0) {
+        final group = taxGroupsMap.putIfAbsent(
+          effectiveGstRate,
+          () => {'taxable': 0.0, 'gst': 0.0, 'cgst': 0.0, 'sgst': 0.0},
+        );
+        group['taxable'] = round2(group['taxable']! + taxSplit.taxableValue);
+        group['gst'] = round2(group['gst']! + taxSplit.gstAmount);
+        group['cgst'] = round2(group['cgst']! + taxSplit.cgst);
+        group['sgst'] = round2(group['sgst']! + taxSplit.sgst);
+      }
 
       finalLines.add(
         LineCalculationResult(
@@ -364,8 +382,8 @@ class PricingCalculator {
           inventoryId: it.inventoryId,
           name: it.name,
           code: it.code,
-          qty: it.qty,
-          sellingPrice: it.sellingPrice,
+          qty: math.max(0.0, it.qty),
+          sellingPrice: math.max(0.0, it.sellingPrice),
           mrp: it.mrp,
           productDiscountAmount: prodDisc,
           lineDiscountMode: it.lineDiscountMode,
@@ -374,7 +392,7 @@ class PricingCalculator {
           billDiscountShare: billShare,
           finalInclusive: finalInclusive,
           taxableValue: taxSplit.taxableValue,
-          gstRate: it.gstRate,
+          gstRate: effectiveGstRate,
           gstAmount: taxSplit.gstAmount,
           cgst: taxSplit.cgst,
           sgst: taxSplit.sgst,
@@ -384,10 +402,10 @@ class PricingCalculator {
     }
 
     gross = round2(gross);
-    final payable = gross.roundToDouble();
+    final payable = applyIntegerRoundOff ? gross.roundToDouble() : gross;
     final roundOff = round2(payable - gross);
     final totalDiscountGiven = round2(productDiscountTotal + lineDiscountTotal + billDiscountTotal);
-    final totalSavings = round2(math.max(0.0, totalMrp - payable));
+    final totalSavings = hasAnyMrp ? round2(math.max(0.0, totalMrp - payable)) : 0.0;
 
     final taxGroups = taxGroupsMap.entries.map((e) {
       return TaxGroupBreakdown(

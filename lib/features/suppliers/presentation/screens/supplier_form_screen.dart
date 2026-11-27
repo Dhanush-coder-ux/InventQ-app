@@ -435,7 +435,7 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Custom Fields', style: AppTypography.h4),
+                      Expanded(child: Text('Custom Fields', style: AppTypography.h4)),
                       TextButton.icon(
                         onPressed: () => _openManageCustomFields(defs),
                         icon: const Icon(Icons.settings_outlined, size: 16),

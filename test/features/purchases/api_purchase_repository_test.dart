@@ -249,7 +249,7 @@ void main() {
             },
           });
         }
-        if (options.path == '/purchases/custom-fields/values/shop_1/pur_1') {
+        if (options.path == '/purchase-fields/values/shop_1/pur_1') {
           return _json({'data': []});
         }
         if (options.method == 'PUT' && options.path == '/purchases/payment') {

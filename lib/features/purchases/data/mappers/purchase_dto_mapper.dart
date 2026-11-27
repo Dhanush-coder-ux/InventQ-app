@@ -634,6 +634,14 @@ class PurchaseDtoMapper {
               .toList()
           : null;
 
+      final isInclusive = purchase.gstMode == GstPricingMode.inclusive;
+      final gstRate = math.max(0.0, item.gstRate);
+      // Backend stores pre-GST base buy_price even when gst_type is INCLUSIVE
+      // (matching React PurchaseForm.tsx line 583 / 650).
+      final baseBuyPrice = (isInclusive && gstRate > 0)
+          ? (item.buyPrice / (1.0 + gstRate / 100.0))
+          : _round2(item.buyPrice);
+
       return <String, dynamic>{
         if (isPersistedId) 'id': item.id,
         'product_id': item.productId,
@@ -647,8 +655,8 @@ class PurchaseDtoMapper {
         if (item.reorderPoint != null)
           'reorder_point_infos': {'reorder_point': item.reorderPoint},
         'pricing_infos': {
-          'buy_price': item.buyPrice,
-          'sell_price': item.sellingPrice,
+          'buy_price': baseBuyPrice,
+          'sell_price': _round2(item.sellingPrice),
           if (item.mrp != null) 'mrp': item.mrp,
         },
         'gst': '${item.gstRate.toStringAsFixed(item.gstRate % 1 == 0 ? 0 : 2)}%',

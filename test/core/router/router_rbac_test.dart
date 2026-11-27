@@ -31,6 +31,8 @@ class _NoopAuthRepo implements IAuthRepository {
   @override
   Future<ShopModel> createShop(ShopModel shop) => throw UnimplementedError();
   @override
+  Future<void> clearSelectedShop() async {}
+  @override
   Future<BrowserAuthTicket> startBrowserAuth({bool isSignUp = false}) =>
       throw UnimplementedError();
   @override

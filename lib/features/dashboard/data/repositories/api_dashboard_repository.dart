@@ -11,12 +11,15 @@ import 'dashboard_repository.dart';
 class ApiDashboardRepository implements IDashboardRepository {
   final ApiClient _apiClient;
   final String? Function()? _userIdGetter;
+  final bool Function()? _gstRegisteredGetter;
 
   const ApiDashboardRepository({
     required ApiClient apiClient,
     String? Function()? userIdGetter,
+    bool Function()? gstRegisteredGetter,
   })  : _apiClient = apiClient,
-        _userIdGetter = userIdGetter;
+        _userIdGetter = userIdGetter,
+        _gstRegisteredGetter = gstRegisteredGetter;
 
   Future<List<Map<String, dynamic>>> _safeFetchList(
     String path, {
@@ -37,17 +40,29 @@ class ApiDashboardRepository implements IDashboardRepository {
   Future<DashboardData> getDashboardData({
     required String shopId,
     required DashboardPeriod period,
+    DateTime? customStart,
+    DateTime? customEnd,
+    String? supplierId,
+    bool isGstRegistered = true,
   }) async {
     final cleanShopId = shopId.trim();
     if (cleanShopId.isEmpty || cleanShopId == 'string') {
       throw StateError('No active shop selected for analytics dashboard.');
     }
 
-    final range = DashboardDtoMapper.periodDateRange(period);
+    final cleanSupplierId = supplierId?.trim();
+    final effectiveGstRegistered = _gstRegisteredGetter?.call() ?? isGstRegistered;
+    final range = DashboardDtoMapper.periodDateRangeOrNull(
+      period,
+      customStart: customStart,
+      customEnd: customEnd,
+    );
     final queryParams = <String, dynamic>{
       'shop_id': cleanShopId,
-      'start_date': DashboardDtoMapper.formatYmd(range.start),
-      'end_date': DashboardDtoMapper.formatYmd(range.end),
+      if (range != null) 'start_date': DashboardDtoMapper.formatYmd(range.start),
+      if (range != null) 'end_date': DashboardDtoMapper.formatYmd(range.end),
+      if (cleanSupplierId != null && cleanSupplierId.isNotEmpty)
+        'supplier_id': cleanSupplierId,
     };
 
     final unifiedFuture = _apiClient.get(
@@ -86,6 +101,10 @@ class ApiDashboardRepository implements IDashboardRepository {
     return DashboardDtoMapper.fromUnifiedPayload(
       results[0],
       period: period,
+      customStart: customStart,
+      customEnd: customEnd,
+      supplierId: cleanSupplierId,
+      isGstRegistered: effectiveGstRegistered,
       orders: results[1] as List<Map<String, dynamic>>,
       purchases: results[2] as List<Map<String, dynamic>>,
       products: results[3] as List<Map<String, dynamic>>,

@@ -76,10 +76,12 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(_selectedRole.label, style: AppTypography.h3),
-                            const SizedBox(width: AppSpacing.sm),
                             AppBadge(
                               label: '${allowed.length}/${AppModuleKey.values.length} Modules',
                               type: isEditable ? AppBadgeType.info : AppBadgeType.success,

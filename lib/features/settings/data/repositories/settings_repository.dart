@@ -1,67 +1,267 @@
+import 'dart:io';
 import '../../../employees/data/repositories/employee_repository.dart';
 import '../../../products/data/repositories/product_repository.dart';
+import '../mappers/settings_dto_mapper.dart';
 import '../models/settings_model.dart';
+import 'printer_settings_store.dart';
 
 abstract class ISettingsRepository {
+  // GST & Business Profile
   Future<GstConfigSettings> getGstConfig();
   Future<GstConfigSettings> saveGstConfig(GstConfigSettings config);
 
+  // Shop Profile & Lifecycle
+  Future<ShopProfileDetails> getShopProfile();
+  Future<ShopProfileDetails> updateShopProfile(
+    ShopProfileDetails profile, {
+    List<String>? syncCategories,
+  });
+  Future<String> uploadShopImage(String filePath, {required String imageType});
+  Future<List<ShopFollower>> getShopFollowers();
+  Future<String> requestShopDeletion();
+  Future<void> confirmShopDeletion({required String otp, String? reason});
+
+  // Receipt & Invoice Templates
   Future<ReceiptTemplateConfig> getReceiptTemplate();
   Future<ReceiptTemplateConfig> saveReceiptTemplate(ReceiptTemplateConfig template);
+  Future<InvoiceTemplateSettingsData> getInvoiceTemplateSettings();
+  Future<InvoiceTemplateSettingsData> saveInvoiceTemplateSettings(
+    InvoiceTemplateSettingsData config,
+  );
 
+  // Printers
   Future<List<PrinterDeviceConfig>> getPrinters();
   Future<PrinterDeviceConfig> savePrinter(PrinterDeviceConfig printer);
   Future<void> deletePrinter(String id);
   Future<void> setDefaultPrinter(String id);
   Future<PrinterDeviceConfig> runTestPrint(String id);
+  Future<({bool success, String message})> pingNetworkPrinter({
+    required String host,
+    required int port,
+  });
 
+  // ID Prefixes & Catalog Dropdowns
   Future<List<IdPrefixConfig>> getIdPrefixes();
   Future<List<IdPrefixConfig>> saveIdPrefixes(List<IdPrefixConfig> prefixes);
 
   Future<List<String>> getCustomCategories();
   Future<List<String>> addCategory(String name);
   Future<List<String>> removeCategory(String name);
+  Future<List<CatalogCategoryItem>> getCategoryItems();
+  Future<List<CatalogCategoryItem>> createCategoryItem({
+    required String name,
+    String? description,
+  });
+  Future<List<CatalogCategoryItem>> updateCategoryItem({
+    required String id,
+    required String name,
+  });
+  Future<List<CatalogCategoryItem>> deleteCategoryItem(String id);
+  Future<List<String>> getPredefinedShopCategories();
 
   Future<List<String>> getCustomUnits();
   Future<List<String>> addUnit(String name);
   Future<List<String>> removeUnit(String name);
+  Future<List<CatalogUnitItem>> getUnitItems();
+  Future<List<CatalogUnitItem>> createUnitItem({
+    required String name,
+    required String shortName,
+    String? description,
+    List<CatalogUnitSubUnit> subUnits = const [],
+  });
+  Future<List<CatalogUnitItem>> updateUnitItem({
+    required String id,
+    required String name,
+    required String shortName,
+  });
+  Future<List<CatalogUnitItem>> deleteUnitItem(String id);
 
+  // Custom Fields (Products, Purchases, Suppliers, Customers)
+  Future<List<CustomFieldDefinition>> getCustomFields(
+    CustomFieldScope scope, {
+    String? categoryId,
+    String search = '',
+    String? fieldType,
+  });
+  Future<CustomFieldDefinition> createCustomField(
+    CustomFieldScope scope,
+    CustomFieldDefinition field,
+  );
+  Future<CustomFieldDefinition> updateCustomField(
+    CustomFieldScope scope,
+    CustomFieldDefinition field,
+  );
+  Future<void> deleteCustomField(CustomFieldScope scope, String fieldId);
+
+  // Keyboard Shortcuts
+  Future<bool> getKeyboardShortcutsEnabled();
+  Future<void> setKeyboardShortcutsEnabled(bool enabled);
+  Future<List<KeyboardShortcutItem>> getKeyboardShortcuts();
+  Future<List<KeyboardShortcutItem>> updateShortcutKey(String id, String combo);
+  Future<List<KeyboardShortcutItem>> resetAllShortcuts();
+
+  // Subscriptions & Billing
   Future<SubscriptionState> getSubscriptionState();
   Future<SubscriptionState> switchPlan(String planId, SubscriptionCycle cycle);
   Future<SubscriptionState> toggleCancelRenewal();
+  Future<SubscriptionState> startFreeTrial({String planId = 'basic'});
+  Future<RazorpayOrderInit> createRazorpayOrder({
+    required String planId,
+    required SubscriptionCycle cycle,
+    Map<String, int> addons = const {},
+  });
+  Future<SubscriptionState> verifyRazorpayPayment({
+    required String planId,
+    required SubscriptionCycle cycle,
+    Map<String, int> addons = const {},
+    required String orderId,
+    required String paymentId,
+    required String signature,
+  });
 
-  Future<List<AuditLogEntry>> getAuditLogs({AuditModule? module, String query = ''});
+  // Activity Audit Log
+  Future<List<AuditLogEntry>> getAuditLogs({
+    AuditModule? module,
+    AuditActionFilter actionFilter = AuditActionFilter.all,
+    String query = '',
+    bool sortDescending = true,
+  });
 }
 
 class MockSettingsRepository implements ISettingsRepository {
   final IEmployeeRepository _employeeRepo;
   final IProductRepository _productRepo;
+  final String? Function()? _shopIdGetter;
+  final PrinterSettingsStore _printerStore;
 
   GstConfigSettings _gstConfig = const GstConfigSettings();
-  ReceiptTemplateConfig _receiptTemplate = const ReceiptTemplateConfig();
-  final List<PrinterDeviceConfig> _printers = [];
-  List<IdPrefixConfig> _idPrefixes = [];
-  final List<String> _categories = [
-    'Electronics & Mobiles',
-    'Audio & Accessories',
-    'Groceries & Staples',
-    'Personal Care',
-    'Beverages',
+  ShopProfileDetails? _shopProfile;
+  final List<ShopFollower> _mockFollowers = [
+    ShopFollower(
+      id: 'fol_1',
+      name: 'Ananya Deshmukh',
+      phone: '+91 98450 11223',
+      email: 'ananya@example.com',
+      followedAt: DateTime(2026, 10, 12),
+    ),
+    ShopFollower(
+      id: 'fol_2',
+      name: 'Vikram Patel',
+      phone: '+91 99001 44556',
+      email: 'vikram@example.com',
+      followedAt: DateTime(2026, 11, 3),
+    ),
   ];
-  final List<String> _units = ['Pcs', 'Box', 'Kg', 'Litre', 'Pack'];
+  final Map<String, ReceiptTemplateConfig> _receiptTemplatesByShop = {};
+  final Map<String, InvoiceTemplateSettingsData> _invoiceTemplatesByShop = {};
+  final Map<String, List<PrinterDeviceConfig>> _printersByShop = {};
+  List<IdPrefixConfig> _idPrefixes = [];
+  final List<CatalogCategoryItem> _categoryItems = [
+    const CatalogCategoryItem(
+      id: 'cat_1',
+      name: 'Electronics & Mobiles',
+      isDefault: true,
+      usageCount: 3,
+    ),
+    const CatalogCategoryItem(
+      id: 'cat_2',
+      name: 'Audio & Accessories',
+      usageCount: 2,
+    ),
+    const CatalogCategoryItem(id: 'cat_3', name: 'Groceries & Staples'),
+    const CatalogCategoryItem(id: 'cat_4', name: 'Personal Care'),
+    const CatalogCategoryItem(id: 'cat_5', name: 'Beverages'),
+  ];
+  final List<CatalogUnitItem> _unitItems = [
+    const CatalogUnitItem(
+      id: 'unit_1',
+      name: 'Pcs',
+      shortName: 'Pcs',
+      isDefault: true,
+      usageCount: 5,
+    ),
+    const CatalogUnitItem(
+      id: 'unit_2',
+      name: 'Box',
+      shortName: 'Box',
+      subUnits: [CatalogUnitSubUnit(name: 'Piece', factor: 0.1)],
+    ),
+    const CatalogUnitItem(
+      id: 'unit_3',
+      name: 'Kg',
+      shortName: 'Kg',
+      subUnits: [CatalogUnitSubUnit(name: '500g', factor: 0.5)],
+    ),
+    const CatalogUnitItem(id: 'unit_4', name: 'Litre', shortName: 'Ltr'),
+    const CatalogUnitItem(id: 'unit_5', name: 'Pack', shortName: 'Pkt'),
+  ];
+  final Map<CustomFieldScope, List<CustomFieldDefinition>> _customFieldsByScope = {
+    CustomFieldScope.product: [
+      const CustomFieldDefinition(
+        id: 'cf_prod_1',
+        fieldName: 'warranty_months',
+        labelName: 'Warranty (Months)',
+        type: 'number',
+        usageCount: 2,
+        hasValues: true,
+      ),
+      const CustomFieldDefinition(
+        id: 'cf_prod_2',
+        fieldName: 'brand_origin',
+        labelName: 'Brand Origin',
+        type: 'select',
+        options: ['India', 'Imported'],
+      ),
+    ],
+    CustomFieldScope.purchase: [
+      const CustomFieldDefinition(
+        id: 'cf_pur_1',
+        fieldName: 'eway_bill_no',
+        labelName: 'E-Way Bill Number',
+        type: 'text',
+      ),
+    ],
+    CustomFieldScope.supplier: [
+      const CustomFieldDefinition(
+        id: 'cf_sup_1',
+        fieldName: 'payment_terms',
+        labelName: 'Credit Days',
+        type: 'number',
+      ),
+    ],
+    CustomFieldScope.customer: [
+      const CustomFieldDefinition(
+        id: 'cf_cust_1',
+        fieldName: 'gst_state_code',
+        labelName: 'Customer State Code',
+        type: 'text',
+      ),
+    ],
+  };
   late SubscriptionState _subscription;
   final List<AuditLogEntry> _auditLogs = [];
   int _nextPrinterId = 4;
   int _nextTxSeq = 3;
+  int _nextSeq = 10;
 
-  MockSettingsRepository(this._employeeRepo, this._productRepo) {
+  MockSettingsRepository(
+    this._employeeRepo,
+    this._productRepo, {
+    String? Function()? shopIdGetter,
+    PrinterSettingsStore? printerStore,
+  })  : _shopIdGetter = shopIdGetter,
+        _printerStore = printerStore ?? PrinterSettingsStore() {
     _seedInitialSettings();
   }
 
-  void _seedInitialSettings() {
-    final now = DateTime.now();
+  String _activeShopKey() {
+    final sid = _shopIdGetter?.call()?.trim() ?? '';
+    return sid.isEmpty ? 'mock-default' : sid;
+  }
 
-    _printers.addAll([
+  List<PrinterDeviceConfig> _defaultSeedPrinters() {
+    final now = DateTime.now();
+    return [
       PrinterDeviceConfig(
         id: 'prt_1',
         name: 'Epson TM-T82 Thermal',
@@ -91,7 +291,11 @@ class MockSettingsRepository implements ISettingsRepository {
         addressOrIp: 'USB-PORT-01',
         paperWidth: PaperWidth.mm58,
       ),
-    ]);
+    ];
+  }
+
+  void _seedInitialSettings() {
+    final now = DateTime.now();
 
     _idPrefixes = const [
       IdPrefixConfig(moduleId: 'purchase', label: 'Purchase', prefix: 'PUR', startFrom: 1),
@@ -119,12 +323,12 @@ class MockSettingsRepository implements ISettingsRepository {
         id: 'digital_store',
         name: 'Digital Store',
         tagline: 'For online-only storefronts & local orders',
-        monthlyPrice: 299,
-        annualPrice: 2990,
-        biennialPrice: 5380,
+        monthlyPrice: 399,
+        annualPrice: 3990,
+        biennialPrice: 7180,
         maxUsers: 1,
         maxLocations: 1,
-        maxSkus: 250,
+        maxSkus: 500,
         maxDigitalStores: 1,
         features: [
           'Live Digital Storefront & QR link',
@@ -135,32 +339,32 @@ class MockSettingsRepository implements ISettingsRepository {
       SubscriptionPlanItem(
         id: 'basic',
         name: 'Basic POS',
-        tagline: '1 Admin + 1 Biller for single retail counters',
-        monthlyPrice: 599,
-        annualPrice: 5990,
-        biennialPrice: 10780,
+        tagline: 'Core POS billing, inventory & digital store',
+        monthlyPrice: 699,
+        annualPrice: 3500,
+        biennialPrice: 5999,
         maxUsers: 2,
         maxLocations: 1,
-        maxSkus: 1000,
+        maxSkus: 500,
         maxDigitalStores: 1,
+        badge: 'MOST POPULAR',
         features: [
-          'POS Billing & GST Invoices',
-          '1 Admin + 1 Biller seat',
-          '1,000 SKUs with stock alerts',
+          'POS Billing, GST Invoices & Returns',
+          '2 Team Members · 1 Store · 500 SKUs',
+          'Free Verified Badge on Annual / 2-Year',
         ],
       ),
       SubscriptionPlanItem(
         id: 'pro',
         name: 'Pro Retail Plan',
         tagline: 'Complete omnichannel ERP for growing stores',
-        monthlyPrice: 1199,
-        annualPrice: 11990,
-        biennialPrice: 21580,
+        monthlyPrice: 1499,
+        annualPrice: 7990,
+        biennialPrice: 14380,
         maxUsers: 5,
         maxLocations: 3,
-        maxSkus: 10000,
+        maxSkus: 1000,
         maxDigitalStores: 2,
-        badge: 'MOST POPULAR',
         features: [
           'Up to 5 team members & RBAC',
           'Multi-branch support (3 shops)',
@@ -182,11 +386,12 @@ class MockSettingsRepository implements ISettingsRepository {
         currentLocations: 2,
         maxLocations: 3,
         currentSkus: 8,
-        maxSkus: 10000,
+        maxSkus: 1000,
         currentDigitalStores: 1,
         maxDigitalStores: 2,
       ),
       availablePlans: plans,
+      availableAddons: SettingsDtoMapper.reactAddonsCatalog,
       transactions: [
         SubscriptionTransaction(
           id: 'tx_1',
@@ -319,6 +524,9 @@ class MockSettingsRepository implements ISettingsRepository {
       gstin: config.isGstRegistered ? normalizedGstin : '',
       legalBusinessName: config.legalBusinessName.trim(),
       stateName: config.stateName.trim(),
+      defaultGstRate: config.defaultGstRate,
+      includeGstOnInvoices:
+          config.isGstRegistered ? config.includeGstOnInvoices : false,
     );
 
     _recordAudit(
@@ -335,21 +543,43 @@ class MockSettingsRepository implements ISettingsRepository {
   }
 
   @override
-  Future<ReceiptTemplateConfig> getReceiptTemplate() async => _receiptTemplate;
+  Future<ReceiptTemplateConfig> getReceiptTemplate() async {
+    final shopKey = _activeShopKey();
+    final stored = await _printerStore.loadReceiptTemplate(shopKey);
+    if (stored != null) {
+      _receiptTemplatesByShop[shopKey] = stored;
+      return stored;
+    }
+    return _receiptTemplatesByShop[shopKey] ?? const ReceiptTemplateConfig();
+  }
 
   @override
   Future<ReceiptTemplateConfig> saveReceiptTemplate(ReceiptTemplateConfig template) async {
-    _receiptTemplate = template;
+    final shopKey = _activeShopKey();
+    _receiptTemplatesByShop[shopKey] = template;
+    await _printerStore.saveReceiptTemplate(shopKey, template);
     _recordAudit(
       module: AuditModule.settings,
       actionTitle: 'Updated Receipt Template',
       summary: 'Configured ${template.paperWidth.label} receipt (${template.copies} copy/copies).',
     );
-    return _receiptTemplate;
+    return template;
+  }
+
+  Future<List<PrinterDeviceConfig>> _loadShopPrinters(String shopKey) async {
+    final stored = await _printerStore.loadPrinters(shopKey);
+    if (stored != null) {
+      _printersByShop[shopKey] = List<PrinterDeviceConfig>.from(stored);
+      return _printersByShop[shopKey]!;
+    }
+    return _printersByShop.putIfAbsent(shopKey, _defaultSeedPrinters);
   }
 
   @override
-  Future<List<PrinterDeviceConfig>> getPrinters() async => List.unmodifiable(_printers);
+  Future<List<PrinterDeviceConfig>> getPrinters() async {
+    final list = await _loadShopPrinters(_activeShopKey());
+    return List.unmodifiable(list);
+  }
 
   @override
   Future<PrinterDeviceConfig> savePrinter(PrinterDeviceConfig printer) async {
@@ -361,45 +591,59 @@ class MockSettingsRepository implements ISettingsRepository {
       throw ArgumentError('IP address is required for Wi-Fi / LAN printers.');
     }
 
+    final shopKey = _activeShopKey();
+    final list = await _loadShopPrinters(shopKey);
+
     if (printer.isDefault) {
-      for (var i = 0; i < _printers.length; i++) {
-        _printers[i] = _printers[i].copyWith(isDefault: false);
+      for (var i = 0; i < list.length; i++) {
+        list[i] = list[i].copyWith(isDefault: false);
       }
     }
 
-    final existingIdx = _printers.indexWhere((p) => p.id == printer.id);
+    final existingIdx = list.indexWhere((p) => p.id == printer.id);
+    late final PrinterDeviceConfig saved;
     if (existingIdx != -1) {
-      _printers[existingIdx] = printer.copyWith(name: printer.name.trim());
-      return _printers[existingIdx];
+      saved = printer.copyWith(name: printer.name.trim());
+      list[existingIdx] = saved;
+    } else {
+      saved = printer.copyWith(
+        id: 'prt_$_nextPrinterId',
+        name: printer.name.trim(),
+      );
+      _nextPrinterId++;
+      list.add(saved);
     }
-
-    final created = printer.copyWith(
-      id: 'prt_$_nextPrinterId',
-      name: printer.name.trim(),
-    );
-    _nextPrinterId++;
-    _printers.add(created);
-    return created;
+    await _printerStore.savePrinters(shopKey, list);
+    return saved;
   }
 
   @override
   Future<void> deletePrinter(String id) async {
-    _printers.removeWhere((p) => p.id == id);
+    final shopKey = _activeShopKey();
+    final list = await _loadShopPrinters(shopKey);
+    list.removeWhere((p) => p.id == id);
+    await _printerStore.savePrinters(shopKey, list);
   }
 
   @override
   Future<void> setDefaultPrinter(String id) async {
-    for (var i = 0; i < _printers.length; i++) {
-      _printers[i] = _printers[i].copyWith(isDefault: _printers[i].id == id);
+    final shopKey = _activeShopKey();
+    final list = await _loadShopPrinters(shopKey);
+    for (var i = 0; i < list.length; i++) {
+      list[i] = list[i].copyWith(isDefault: list[i].id == id);
     }
+    await _printerStore.savePrinters(shopKey, list);
   }
 
   @override
   Future<PrinterDeviceConfig> runTestPrint(String id) async {
-    final idx = _printers.indexWhere((p) => p.id == id);
+    final shopKey = _activeShopKey();
+    final list = await _loadShopPrinters(shopKey);
+    final idx = list.indexWhere((p) => p.id == id);
     if (idx == -1) throw StateError('Printer not found.');
-    final updated = _printers[idx].copyWith(lastTestedAt: DateTime.now());
-    _printers[idx] = updated;
+    final updated = list[idx].copyWith(lastTestedAt: DateTime.now());
+    list[idx] = updated;
+    await _printerStore.savePrinters(shopKey, list);
     return updated;
   }
 
@@ -425,41 +669,473 @@ class MockSettingsRepository implements ISettingsRepository {
   }
 
   @override
-  Future<List<String>> getCustomCategories() async => List.unmodifiable(_categories);
+  Future<ShopProfileDetails> getShopProfile() async {
+    _shopProfile ??= ShopProfileDetails(
+      id: _activeShopKey(),
+      name: _gstConfig.legalBusinessName,
+      tagline: 'Neighborhood Smart Retail & Electronics',
+      description: 'Authorized retail storefront with instant POS billing and local delivery.',
+      categories: const ['Electronics & Mobiles', 'Audio & Accessories'],
+      fullAddress: '42 100 Feet Road, Indiranagar, Bengaluru',
+      zipCode: '560038',
+      landmark: 'Near CMH Road Metro Station',
+      latitude: 12.9784,
+      longitude: 77.6408,
+      mobileNumbers: const ['+91 98765 43210'],
+      emails: const ['support@inventq.io'],
+      isGstRegistered: _gstConfig.isGstRegistered,
+      gstin: _gstConfig.gstin,
+      defaultGstRate: _gstConfig.defaultGstRate,
+      includeGstOnInvoices: _gstConfig.includeGstOnInvoices,
+    );
+    return _shopProfile!;
+  }
+
+  @override
+  Future<ShopProfileDetails> updateShopProfile(
+    ShopProfileDetails profile, {
+    List<String>? syncCategories,
+  }) async {
+    if (profile.name.trim().isEmpty) {
+      throw ArgumentError('Shop display name is required.');
+    }
+    _shopProfile = profile.copyWith(
+      categories: syncCategories ?? profile.categories,
+    );
+    _gstConfig = _gstConfig.copyWith(
+      legalBusinessName: profile.name.trim(),
+      isGstRegistered: profile.isGstRegistered,
+      gstin: profile.gstin.trim().toUpperCase(),
+      defaultGstRate: profile.defaultGstRate,
+      includeGstOnInvoices: profile.includeGstOnInvoices,
+    );
+    _recordAudit(
+      module: AuditModule.settings,
+      actionTitle: 'Updated Shop Profile',
+      summary: 'Updated store profile and contact details for ${profile.name}.',
+    );
+    return _shopProfile!;
+  }
+
+  @override
+  Future<String> uploadShopImage(
+    String filePath, {
+    required String imageType,
+  }) async {
+    if (filePath.trim().isEmpty) {
+      throw ArgumentError('Select a valid image file.');
+    }
+    return filePath;
+  }
+
+  @override
+  Future<List<ShopFollower>> getShopFollowers() async =>
+      List.unmodifiable(_mockFollowers);
+
+  @override
+  Future<String> requestShopDeletion() async => 'r***r@inventq.io';
+
+  @override
+  Future<void> confirmShopDeletion({
+    required String otp,
+    String? reason,
+  }) async {
+    final digits = otp.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 6) {
+      throw ArgumentError('Enter the complete 6-digit verification code.');
+    }
+    _recordAudit(
+      module: AuditModule.settings,
+      actionTitle: 'Shop Deletion Confirmed',
+      summary: reason?.trim().isNotEmpty == true
+          ? reason!.trim()
+          : 'Owner requested shop deletion',
+    );
+  }
+
+  @override
+  Future<InvoiceTemplateSettingsData> getInvoiceTemplateSettings() async {
+    final shopKey = _activeShopKey();
+    final stored = await _printerStore.loadInvoiceTemplate(shopKey);
+    if (stored != null) {
+      _invoiceTemplatesByShop[shopKey] = stored;
+      return stored;
+    }
+    return _invoiceTemplatesByShop[shopKey] ?? const InvoiceTemplateSettingsData();
+  }
+
+  @override
+  Future<InvoiceTemplateSettingsData> saveInvoiceTemplateSettings(
+    InvoiceTemplateSettingsData config,
+  ) async {
+    if (config.showUpiQr &&
+        !InvoiceTemplateSettingsData.isValidUpi(config.upiId)) {
+      throw ArgumentError('Enter a valid UPI ID (e.g. store@okicici).');
+    }
+    final shopKey = _activeShopKey();
+    _invoiceTemplatesByShop[shopKey] = config;
+    await _printerStore.saveInvoiceTemplate(shopKey, config);
+    _recordAudit(
+      module: AuditModule.settings,
+      actionTitle: 'Updated Invoice Template',
+      summary:
+          'Saved ${config.template.label} (${config.paperSize.label}, ${config.orientation.label}).',
+    );
+    return config;
+  }
+
+  @override
+  Future<({bool success, String message})> pingNetworkPrinter({
+    required String host,
+    required int port,
+  }) async {
+    final cleanHost = host.trim();
+    if (cleanHost.isEmpty) {
+      return (success: false, message: 'IP address is required.');
+    }
+    try {
+      final sock = await Socket.connect(
+        cleanHost,
+        port,
+        timeout: const Duration(seconds: 3),
+      );
+      await sock.close();
+      return (
+        success: true,
+        message: 'Network printer at $cleanHost:$port is reachable.',
+      );
+    } catch (e) {
+      return (
+        success: false,
+        message: 'Could not reach $cleanHost:$port ($e).',
+      );
+    }
+  }
+
+  @override
+  Future<List<String>> getCustomCategories() async =>
+      _categoryItems.map((c) => c.name).toList(growable: false);
 
   @override
   Future<List<String>> addCategory(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
-    if (!_categories.any((c) => c.toLowerCase() == trimmed.toLowerCase())) {
-      _categories.add(trimmed);
-    }
-    return List.unmodifiable(_categories);
+    await createCategoryItem(name: name);
+    return getCustomCategories();
   }
 
   @override
   Future<List<String>> removeCategory(String name) async {
-    _categories.removeWhere((c) => c == name);
-    return List.unmodifiable(_categories);
+    _categoryItems.removeWhere((c) => c.name == name);
+    return getCustomCategories();
   }
 
   @override
-  Future<List<String>> getCustomUnits() async => List.unmodifiable(_units);
+  Future<List<CatalogCategoryItem>> getCategoryItems() async =>
+      List.unmodifiable(_categoryItems);
+
+  @override
+  Future<List<CatalogCategoryItem>> createCategoryItem({
+    required String name,
+    String? description,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
+    if (_categoryItems.any((c) => c.name.toLowerCase() == trimmed.toLowerCase())) {
+      throw ArgumentError('Category "$trimmed" already exists.');
+    }
+    _categoryItems.add(
+      CatalogCategoryItem(
+        id: 'cat_${_nextSeq++}',
+        name: trimmed,
+        description: description?.trim() ?? '',
+      ),
+    );
+    return List.unmodifiable(_categoryItems);
+  }
+
+  @override
+  Future<List<CatalogCategoryItem>> updateCategoryItem({
+    required String id,
+    required String name,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
+    final idx = _categoryItems.indexWhere((c) => c.id == id);
+    if (idx == -1) throw StateError('Category not found.');
+    _categoryItems[idx] = _categoryItems[idx].copyWith(name: trimmed);
+    return List.unmodifiable(_categoryItems);
+  }
+
+  @override
+  Future<List<CatalogCategoryItem>> deleteCategoryItem(String id) async {
+    final target = _categoryItems.where((c) => c.id == id).firstOrNull;
+    if (target != null && target.isDefault) {
+      throw ArgumentError('Default system categories cannot be deleted.');
+    }
+    _categoryItems.removeWhere((c) => c.id == id);
+    return List.unmodifiable(_categoryItems);
+  }
+
+  @override
+  Future<List<String>> getPredefinedShopCategories() async => const [
+        'Electronics & Mobiles',
+        'Groceries & Supermart',
+        'Pharmacy & Wellness',
+        'Fashion & Apparel',
+        'Hardware & Electrical',
+        'Stationery & Books',
+        'Bakery & Dairy',
+        'Home & Kitchen',
+      ];
+
+  @override
+  Future<List<String>> getCustomUnits() async =>
+      _unitItems.map((u) => u.name).toList(growable: false);
 
   @override
   Future<List<String>> addUnit(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
-    if (!_units.any((u) => u.toLowerCase() == trimmed.toLowerCase())) {
-      _units.add(trimmed);
-    }
-    return List.unmodifiable(_units);
+    await createUnitItem(name: name, shortName: name);
+    return getCustomUnits();
   }
 
   @override
   Future<List<String>> removeUnit(String name) async {
-    _units.removeWhere((u) => u == name);
-    return List.unmodifiable(_units);
+    _unitItems.removeWhere((u) => u.name == name);
+    return getCustomUnits();
+  }
+
+  @override
+  Future<List<CatalogUnitItem>> getUnitItems() async =>
+      List.unmodifiable(_unitItems);
+
+  @override
+  Future<List<CatalogUnitItem>> createUnitItem({
+    required String name,
+    required String shortName,
+    String? description,
+    List<CatalogUnitSubUnit> subUnits = const [],
+  }) async {
+    final trimmed = name.trim();
+    final trimmedShort = shortName.trim().isEmpty ? trimmed : shortName.trim();
+    if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
+    if (_unitItems.any((u) => u.name.toLowerCase() == trimmed.toLowerCase())) {
+      throw ArgumentError('Unit "$trimmed" already exists.');
+    }
+    _unitItems.add(
+      CatalogUnitItem(
+        id: 'unit_${_nextSeq++}',
+        name: trimmed,
+        shortName: trimmedShort,
+        description: description?.trim() ?? '',
+        subUnits: subUnits,
+      ),
+    );
+    return List.unmodifiable(_unitItems);
+  }
+
+  @override
+  Future<List<CatalogUnitItem>> updateUnitItem({
+    required String id,
+    required String name,
+    required String shortName,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
+    final idx = _unitItems.indexWhere((u) => u.id == id);
+    if (idx == -1) throw StateError('Unit not found.');
+    _unitItems[idx] = _unitItems[idx].copyWith(
+      name: trimmed,
+      shortName: shortName.trim().isEmpty ? trimmed : shortName.trim(),
+    );
+    return List.unmodifiable(_unitItems);
+  }
+
+  @override
+  Future<List<CatalogUnitItem>> deleteUnitItem(String id) async {
+    final target = _unitItems.where((u) => u.id == id).firstOrNull;
+    if (target != null && target.isDefault) {
+      throw ArgumentError('Default system units cannot be deleted.');
+    }
+    _unitItems.removeWhere((u) => u.id == id);
+    return List.unmodifiable(_unitItems);
+  }
+
+  @override
+  Future<List<CustomFieldDefinition>> getCustomFields(
+    CustomFieldScope scope, {
+    String? categoryId,
+    String search = '',
+    String? fieldType,
+  }) async {
+    final list = _customFieldsByScope[scope] ?? const <CustomFieldDefinition>[];
+    final q = search.trim().toLowerCase();
+    return list.where((f) {
+      if (categoryId == 'global' && f.categoryId != null) return false;
+      if (categoryId != null &&
+          categoryId != 'ALL' &&
+          categoryId != 'global' &&
+          f.categoryId != categoryId) {
+        return false;
+      }
+      if (fieldType != null &&
+          fieldType != 'ALL' &&
+          f.type != fieldType) {
+        return false;
+      }
+      if (q.isNotEmpty &&
+          !f.labelName.toLowerCase().contains(q) &&
+          !f.fieldName.toLowerCase().contains(q)) {
+        return false;
+      }
+      return true;
+    }).toList(growable: false);
+  }
+
+  @override
+  Future<CustomFieldDefinition> createCustomField(
+    CustomFieldScope scope,
+    CustomFieldDefinition field,
+  ) async {
+    if (field.labelName.trim().isEmpty) {
+      throw ArgumentError('Field label is required.');
+    }
+    if (field.type == 'select' && field.options.isEmpty) {
+      throw ArgumentError('Provide at least one option for dropdown fields.');
+    }
+    final list = _customFieldsByScope.putIfAbsent(scope, () => []);
+    final created = field.copyWith(
+      id: 'cf_${_nextSeq++}',
+      fieldName: field.fieldName.trim().isEmpty
+          ? CustomFieldDefinition.toSnakeCase(field.labelName)
+          : field.fieldName.trim(),
+    );
+    list.add(created);
+    return created;
+  }
+
+  @override
+  Future<CustomFieldDefinition> updateCustomField(
+    CustomFieldScope scope,
+    CustomFieldDefinition field,
+  ) async {
+    final list = _customFieldsByScope[scope] ?? [];
+    final idx = list.indexWhere((f) => f.id == field.id);
+    if (idx == -1) throw StateError('Custom field not found.');
+    final existing = list[idx];
+    final next = field.copyWith(
+      type: existing.isInUse ? existing.type : field.type,
+    );
+    list[idx] = next;
+    return next;
+  }
+
+  @override
+  Future<void> deleteCustomField(CustomFieldScope scope, String fieldId) async {
+    final list = _customFieldsByScope[scope] ?? [];
+    final existing = list.where((f) => f.id == fieldId).firstOrNull;
+    if (existing != null && existing.isInUse) {
+      throw ArgumentError(
+        'Cannot delete "${existing.labelName}" because it is in use.',
+      );
+    }
+    list.removeWhere((f) => f.id == fieldId);
+  }
+
+  @override
+  Future<bool> getKeyboardShortcutsEnabled() async {
+    return (await _printerStore.loadShortcutsEnabled()) ?? true;
+  }
+
+  @override
+  Future<void> setKeyboardShortcutsEnabled(bool enabled) async {
+    await _printerStore.saveShortcutsEnabled(enabled);
+  }
+
+  @override
+  Future<List<KeyboardShortcutItem>> getKeyboardShortcuts() async {
+    final overrides = await _printerStore.loadShortcutOverrides();
+    return SettingsDtoMapper.defaultKeyboardShortcuts
+        .map((s) => overrides.containsKey(s.id) && overrides[s.id]!.isNotEmpty
+            ? s.copyWith(currentKey: overrides[s.id])
+            : s)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<KeyboardShortcutItem>> updateShortcutKey(
+    String id,
+    String combo,
+  ) async {
+    final trimmed = combo.trim().toLowerCase();
+    if (trimmed.isEmpty) throw ArgumentError('Shortcut key cannot be empty.');
+    final current = Map<String, String>.from(
+      await _printerStore.loadShortcutOverrides(),
+    );
+    current[id] = trimmed;
+    await _printerStore.saveShortcutOverrides(current);
+    return getKeyboardShortcuts();
+  }
+
+  @override
+  Future<List<KeyboardShortcutItem>> resetAllShortcuts() async {
+    await _printerStore.saveShortcutOverrides(const {});
+    return getKeyboardShortcuts();
+  }
+
+  @override
+  Future<SubscriptionState> startFreeTrial({String planId = 'basic'}) async {
+    final plan = _subscription.availablePlans.firstWhere(
+      (p) => p.id == planId,
+      orElse: () => _subscription.availablePlans.first,
+    );
+    await _employeeRepo.updateSeatQuotaForTest(
+      maxUsers: plan.maxUsers,
+      isExpired: false,
+    );
+    _subscription = _subscription.copyWith(
+      activePlanId: plan.id,
+      planName: plan.name,
+      status: SubscriptionStatus.trialing,
+      cycle: SubscriptionCycle.monthly,
+      trialAvailable: false,
+      cancelAtPeriodEnd: false,
+      nextBillingDate: DateTime.now().add(const Duration(days: 14)),
+    );
+    return getSubscriptionState();
+  }
+
+  @override
+  Future<RazorpayOrderInit> createRazorpayOrder({
+    required String planId,
+    required SubscriptionCycle cycle,
+    Map<String, int> addons = const {},
+  }) async {
+    final plan = _subscription.availablePlans.firstWhere(
+      (p) => p.id == planId,
+      orElse: () => throw ArgumentError('Selected plan does not exist.'),
+    );
+    final amount = plan.priceForCycle(cycle);
+    return RazorpayOrderInit(
+      orderId: 'order_mock_${DateTime.now().millisecondsSinceEpoch}',
+      keyId: 'rzp_test_inventq',
+      amountInPaise: (amount * 100).round(),
+      mockPayment: true,
+    );
+  }
+
+  @override
+  Future<SubscriptionState> verifyRazorpayPayment({
+    required String planId,
+    required SubscriptionCycle cycle,
+    Map<String, int> addons = const {},
+    required String orderId,
+    required String paymentId,
+    required String signature,
+  }) async {
+    if (orderId.trim().isEmpty || paymentId.trim().isEmpty) {
+      throw ArgumentError('Payment verification credentials are incomplete.');
+    }
+    _subscription = _subscription.copyWith(activeAddons: addons);
+    return switchPlan(planId, cycle);
   }
 
   @override
@@ -546,10 +1222,34 @@ class MockSettingsRepository implements ISettingsRepository {
   }
 
   @override
-  Future<List<AuditLogEntry>> getAuditLogs({AuditModule? module, String query = ''}) async {
+  Future<List<AuditLogEntry>> getAuditLogs({
+    AuditModule? module,
+    AuditActionFilter actionFilter = AuditActionFilter.all,
+    String query = '',
+    bool sortDescending = true,
+  }) async {
     final q = query.trim().toLowerCase();
-    return _auditLogs.where((entry) {
+    final filtered = _auditLogs.where((entry) {
       if (module != null && entry.module != module) return false;
+      if (actionFilter == AuditActionFilter.sales && !entry.isSalesEvent) {
+        return false;
+      }
+      if (actionFilter == AuditActionFilter.create &&
+          entry.action != 'create') {
+        return false;
+      }
+      if (actionFilter == AuditActionFilter.update &&
+          entry.action != 'update') {
+        return false;
+      }
+      if (actionFilter == AuditActionFilter.returnAction &&
+          entry.action != 'return') {
+        return false;
+      }
+      if (actionFilter == AuditActionFilter.delete &&
+          entry.action != 'delete') {
+        return false;
+      }
       if (q.isNotEmpty) {
         final haystack =
             '${entry.actorName} ${entry.actionTitle} ${entry.summary} ${entry.module.label}'
@@ -558,5 +1258,11 @@ class MockSettingsRepository implements ISettingsRepository {
       }
       return true;
     }).toList();
+    filtered.sort(
+      (a, b) => sortDescending
+          ? b.timestamp.compareTo(a.timestamp)
+          : a.timestamp.compareTo(b.timestamp),
+    );
+    return filtered;
   }
 }

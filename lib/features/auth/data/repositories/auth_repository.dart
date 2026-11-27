@@ -29,6 +29,7 @@ abstract class IAuthRepository {
   });
 
   Future<ShopModel> createShop(ShopModel shop);
+  Future<void> clearSelectedShop();
   Future<void> signOut();
 }
 
@@ -183,26 +184,51 @@ class MockAuthRepository implements IAuthRepository {
     if (shop.name.trim().isEmpty) {
       throw ArgumentError('Shop name is required.');
     }
+    final dup = _mockShops.any(
+      (s) => s.name.trim().toLowerCase() == shop.name.trim().toLowerCase(),
+    );
+    if (dup) {
+      throw StateError('A store named "${shop.name.trim()}" already exists.');
+    }
     final id = 'shop_${_nextShopSeq.toString().padLeft(3, '0')}';
     _nextShopSeq++;
     final created = ShopModel(
       id: id,
       name: shop.name.trim(),
+      tagline: shop.tagline,
+      description: shop.description,
       category: shop.category?.trim().isNotEmpty == true
           ? shop.category!.trim()
-          : 'General Retail',
+          : (shop.categories.isNotEmpty ? shop.categories.first : 'General Retail'),
+      categories: shop.categories.isNotEmpty
+          ? shop.categories
+          : [
+              if ((shop.category ?? '').trim().isNotEmpty) shop.category!.trim(),
+            ],
       addressLine: shop.addressLine?.trim(),
-      city: shop.city?.trim().isNotEmpty == true ? shop.city!.trim() : 'Bengaluru',
-      state: shop.state?.trim().isNotEmpty == true ? shop.state!.trim() : 'Karnataka',
+      city: shop.city?.trim(),
+      state: shop.state?.trim(),
       zipCode: shop.zipCode?.trim(),
+      landmark: shop.landmark?.trim(),
+      latitude: shop.latitude,
+      longitude: shop.longitude,
+      mobileNumbers: shop.mobileNumbers,
+      emails: shop.emails,
+      website: shop.website,
       gstin: shop.gstin?.trim().isNotEmpty == true
           ? shop.gstin!.trim().toUpperCase()
           : null,
+      businessType: shop.businessType,
       visibleOnline: shop.visibleOnline,
     );
     _mockShops.add(created);
     _selectedShopId = created.id;
     return created;
+  }
+
+  @override
+  Future<void> clearSelectedShop() async {
+    _selectedShopId = null;
   }
 
   @override

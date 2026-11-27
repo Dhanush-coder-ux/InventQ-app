@@ -168,8 +168,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.inventory_2_outlined, size: 16),
-                      SizedBox(width: 8),
-                      Text('Live Stock'),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text('Live Stock', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
                 ),
@@ -179,8 +181,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.history_rounded, size: 16),
-                      SizedBox(width: 8),
-                      Text('Stock Movements'),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text('Stock Movements', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
                 ),
@@ -361,7 +365,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                               ref.invalidate(inventorySummaryProvider);
                             },
                             child: ListView.builder(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
                               itemCount: items.length,
                               itemBuilder: (context, index) {
                                 final item = items[index];
@@ -376,7 +380,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                           );
                         },
                         loading: () => const Center(child: AppLoadingIndicator()),
-                        error: (err, _) => Center(child: Text('Error loading stock: $err')),
+                        error: (err, _) => AppEmptyState(
+                          icon: Icons.error_outline_rounded,
+                          title: 'Failed to Load Stock',
+                          description: err.toString(),
+                          actionText: 'Retry',
+                          onActionPressed: () {
+                            ref.invalidate(stockListProvider);
+                            ref.invalidate(inventorySummaryProvider);
+                          },
+                        ),
                       ),
                     ),
                   ],
@@ -387,22 +400,26 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                   children: [
                     // Direction filter row
                     Container(
+                      width: double.infinity,
                       color: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      child: Row(
-                        children: [
-                          _flowChip('All Flows', currentMovFilter.direction == MovementDirection.all, () {
-                            ref.read(movementFilterProvider.notifier).update((m) => m.copyWith(direction: MovementDirection.all));
-                          }),
-                          const SizedBox(width: 8),
-                          _flowChip('Inbound (+)', currentMovFilter.direction == MovementDirection.inbound, () {
-                            ref.read(movementFilterProvider.notifier).update((m) => m.copyWith(direction: MovementDirection.inbound));
-                          }),
-                          const SizedBox(width: 8),
-                          _flowChip('Outbound (−)', currentMovFilter.direction == MovementDirection.outbound, () {
-                            ref.read(movementFilterProvider.notifier).update((m) => m.copyWith(direction: MovementDirection.outbound));
-                          }),
-                        ],
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _flowChip('All Flows', currentMovFilter.direction == MovementDirection.all, () {
+                              ref.read(movementFilterProvider.notifier).update((m) => m.copyWith(direction: MovementDirection.all));
+                            }),
+                            const SizedBox(width: 8),
+                            _flowChip('Inbound (+)', currentMovFilter.direction == MovementDirection.inbound, () {
+                              ref.read(movementFilterProvider.notifier).update((m) => m.copyWith(direction: MovementDirection.inbound));
+                            }),
+                            const SizedBox(width: 8),
+                            _flowChip('Outbound (−)', currentMovFilter.direction == MovementDirection.outbound, () {
+                              ref.read(movementFilterProvider.notifier).update((m) => m.copyWith(direction: MovementDirection.outbound));
+                            }),
+                          ],
+                        ),
                       ),
                     ),
                     const Divider(height: 1, thickness: 1, color: AppColors.border),
@@ -426,7 +443,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                               ref.invalidate(stockMovementsProvider);
                             },
                             child: ListView.builder(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
                               itemCount: movements.length,
                               itemBuilder: (context, index) {
                                 return StockMovementCard(record: movements[index]);
@@ -435,7 +452,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                           );
                         },
                         loading: () => const Center(child: AppLoadingIndicator()),
-                        error: (err, _) => Center(child: Text('Error loading movements: $err')),
+                        error: (err, _) => AppEmptyState(
+                          icon: Icons.error_outline_rounded,
+                          title: 'Failed to Load Movements',
+                          description: err.toString(),
+                          actionText: 'Retry',
+                          onActionPressed: () => ref.invalidate(stockMovementsProvider),
+                        ),
                       ),
                     ),
                   ],

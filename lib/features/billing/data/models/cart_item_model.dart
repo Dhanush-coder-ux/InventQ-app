@@ -1,11 +1,12 @@
 import '../../../../core/utils/pricing_calculator.dart';
+import '../../../products/data/models/product_model.dart';
 
 class CartItemModel {
   final String id;
   final String inventoryId;
   final String name;
   final String code;
-  final double price; // Inclusive unit selling price
+  final double price; // Inclusive unit selling price (for active unit)
   final double qty;
   final double? mrp;
   final double? costPrice;
@@ -19,7 +20,17 @@ class CartItemModel {
   final String? batchNumber;
   final DateTime? expiryDate;
   final List<String> serialNumbers;
+  final Map<String, String> serialIds;
+  final bool isSerialTracked;
   final String unit;
+  final String? baseUnit;
+  final double unitFactor;
+  final double? basePrice;
+  final double? baseMaxStock;
+  final List<ProductSubUnitModel> subUnits;
+  final List<ProductVariantModel> availableVariants;
+  final List<ProductBatchModel> availableBatches;
+  final List<ProductSerialModel> availableSerials;
   final String hsnCode;
   final double? maxStock;
   final bool isStockTracked;
@@ -43,7 +54,17 @@ class CartItemModel {
     this.batchNumber,
     this.expiryDate,
     this.serialNumbers = const [],
+    this.serialIds = const {},
+    this.isSerialTracked = false,
     this.unit = 'pcs',
+    this.baseUnit,
+    this.unitFactor = 1.0,
+    this.basePrice,
+    this.baseMaxStock,
+    this.subUnits = const [],
+    this.availableVariants = const [],
+    this.availableBatches = const [],
+    this.availableSerials = const [],
     this.hsnCode = '',
     this.maxStock,
     this.isStockTracked = true,
@@ -54,8 +75,9 @@ class CartItemModel {
 
   /// Product discount amount
   double get productDiscountAmount {
-    if (productDiscountPercent <= 0) return 0.0;
-    return (baseTotal * (productDiscountPercent / 100.0) * 100).roundToDouble() / 100.0;
+    final pct = productDiscountPercent.clamp(0.0, 99.99);
+    if (pct <= 0) return 0.0;
+    return (baseTotal * (pct / 100.0) * 100).roundToDouble() / 100.0;
   }
 
   /// Line discount amount
@@ -63,7 +85,8 @@ class CartItemModel {
     if (lineDiscountValue <= 0) return 0.0;
     final afterProd = baseTotal - productDiscountAmount;
     if (lineDiscountMode == DiscountMode.percentage) {
-      return (afterProd * (lineDiscountValue / 100.0) * 100).roundToDouble() / 100.0;
+      final pct = lineDiscountValue.clamp(0.0, 100.0);
+      return (afterProd * (pct / 100.0) * 100).roundToDouble() / 100.0;
     }
     return lineDiscountValue.clamp(0.0, afterProd);
   }
@@ -108,7 +131,17 @@ class CartItemModel {
     String? batchNumber,
     DateTime? expiryDate,
     List<String>? serialNumbers,
+    Map<String, String>? serialIds,
+    bool? isSerialTracked,
     String? unit,
+    String? baseUnit,
+    double? unitFactor,
+    double? basePrice,
+    double? baseMaxStock,
+    List<ProductSubUnitModel>? subUnits,
+    List<ProductVariantModel>? availableVariants,
+    List<ProductBatchModel>? availableBatches,
+    List<ProductSerialModel>? availableSerials,
     String? hsnCode,
     double? maxStock,
     bool? isStockTracked,
@@ -132,7 +165,17 @@ class CartItemModel {
       batchNumber: batchNumber ?? this.batchNumber,
       expiryDate: expiryDate ?? this.expiryDate,
       serialNumbers: serialNumbers ?? this.serialNumbers,
+      serialIds: serialIds ?? this.serialIds,
+      isSerialTracked: isSerialTracked ?? this.isSerialTracked,
       unit: unit ?? this.unit,
+      baseUnit: baseUnit ?? this.baseUnit,
+      unitFactor: unitFactor ?? this.unitFactor,
+      basePrice: basePrice ?? this.basePrice,
+      baseMaxStock: baseMaxStock ?? this.baseMaxStock,
+      subUnits: subUnits ?? this.subUnits,
+      availableVariants: availableVariants ?? this.availableVariants,
+      availableBatches: availableBatches ?? this.availableBatches,
+      availableSerials: availableSerials ?? this.availableSerials,
       hsnCode: hsnCode ?? this.hsnCode,
       maxStock: maxStock ?? this.maxStock,
       isStockTracked: isStockTracked ?? this.isStockTracked,
@@ -158,7 +201,13 @@ class CartItemModel {
     'batch_number': batchNumber,
     'expiry_date': expiryDate?.toIso8601String(),
     'serial_numbers': serialNumbers,
+    if (serialIds.isNotEmpty) 'serial_ids': serialIds,
+    'is_serial_tracked': isSerialTracked,
     'unit': unit,
+    if (baseUnit != null) 'base_unit': baseUnit,
+    'unit_factor': unitFactor,
+    if (basePrice != null) 'base_price': basePrice,
+    if (baseMaxStock != null) 'base_max_stock': baseMaxStock,
     'hsn_code': hsnCode,
     'max_stock': maxStock,
     'is_stock_tracked': isStockTracked,
@@ -183,7 +232,16 @@ class CartItemModel {
     batchNumber: json['batch_number'] as String?,
     expiryDate: json['expiry_date'] != null ? DateTime.tryParse(json['expiry_date']) : null,
     serialNumbers: (json['serial_numbers'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+    serialIds: (json['serial_ids'] as Map?)?.map(
+          (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
+        ) ??
+        const {},
+    isSerialTracked: json['is_serial_tracked'] as bool? ?? false,
     unit: json['unit'] as String? ?? 'pcs',
+    baseUnit: json['base_unit'] as String?,
+    unitFactor: (json['unit_factor'] as num?)?.toDouble() ?? 1.0,
+    basePrice: (json['base_price'] as num?)?.toDouble(),
+    baseMaxStock: (json['base_max_stock'] as num?)?.toDouble(),
     hsnCode: (json['hsn_code'] ?? json['hsn']) as String? ?? '',
     maxStock: (json['max_stock'] as num?)?.toDouble(),
     isStockTracked: json['is_stock_tracked'] as bool? ?? true,

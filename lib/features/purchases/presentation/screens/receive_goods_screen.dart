@@ -641,9 +641,12 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                                     ),
                                   ),
                                   Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       IconButton(
-                                        icon: const Icon(Icons.remove_circle_outline),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                        icon: const Icon(Icons.remove_circle_outline, size: 20),
                                         onPressed: line.receiveNow <= 0
                                             ? null
                                             : () => setState(() {
@@ -658,7 +661,9 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                                         child: Text(line.receiveNow.toStringAsFixed(0), textAlign: TextAlign.center, style: AppTypography.monoBold),
                                       ),
                                       IconButton(
-                                        icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                        icon: const Icon(Icons.add_circle_outline, size: 20, color: AppColors.primary),
                                         onPressed: line.receiveNow >= rem
                                             ? null
                                             : () => setState(() => line.receiveNow = math.min(rem, line.receiveNow + 1)),
@@ -703,7 +708,7 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Receipt Subtotal', style: AppTypography.bodySmall),
+                          Expanded(child: Text('Receipt Subtotal', style: AppTypography.bodySmall)),
                           Text(_inr.format(receiptSubtotal), style: AppTypography.monoBold),
                         ],
                       ),
@@ -711,7 +716,7 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Receipt GST', style: AppTypography.bodySmall),
+                          Expanded(child: Text('Receipt GST', style: AppTypography.bodySmall)),
                           Text(_inr.format(receiptGst), style: AppTypography.monoBold),
                         ],
                       ),
@@ -719,7 +724,10 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Receipt Balance Due', style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700)),
+                          Expanded(
+                            child: Text('Receipt Balance Due', style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 8),
                           Text(
                             _inr.format(receiptOutstanding),
                             style: AppTypography.monoBold.copyWith(

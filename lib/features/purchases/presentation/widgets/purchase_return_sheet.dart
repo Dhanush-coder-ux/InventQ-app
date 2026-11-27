@@ -47,7 +47,7 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
 
   int _step = 0;
   final Map<String, double> _qtyByItemId = {};
-  final Map<String, double> _stockByProductId = {};
+  final Map<String, double> _stockByItemId = {};
   bool _loadedStock = false;
   String _reason = _reasons.first;
   final _notesCtrl = TextEditingController();
@@ -63,11 +63,36 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
 
   Future<void> _loadCurrentStocks() async {
     final prodRepo = ref.read(productRepositoryProvider);
+    final cache = <String, ProductModel?>{};
     for (final item in widget.purchase.items) {
-      final ProductModel? p = await prodRepo.getProductById(item.productId);
-      _stockByProductId[item.productId] = p?.effectiveStock ?? item.quantity;
+      final p = cache.containsKey(item.productId)
+          ? cache[item.productId]
+          : (cache[item.productId] =
+              await prodRepo.getProductById(item.productId));
+      _stockByItemId[item.id] = _resolveItemStock(p, item);
     }
     if (mounted) setState(() => _loadedStock = true);
+  }
+
+  double _resolveItemStock(ProductModel? p, PurchaseItemModel item) {
+    if (p == null) return item.quantity;
+    if (item.batchId != null && item.batchId!.isNotEmpty) {
+      for (final b in p.batches) {
+        if (b.id == item.batchId) return b.currentQty;
+      }
+    }
+    if (item.batchNumber != null && item.batchNumber!.trim().isNotEmpty) {
+      final target = item.batchNumber!.trim().toLowerCase();
+      for (final b in p.batches) {
+        if (b.batchNumber.trim().toLowerCase() == target) return b.currentQty;
+      }
+    }
+    if (item.variantId != null && item.variantId!.isNotEmpty) {
+      for (final v in p.variants) {
+        if (v.id == item.variantId) return v.stock;
+      }
+    }
+    return p.effectiveStock;
   }
 
   @override
@@ -77,7 +102,7 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
   }
 
   double _maxReturnable(PurchaseItemModel item) {
-    final curStock = _stockByProductId[item.productId] ?? item.quantity;
+    final curStock = _stockByItemId[item.id] ?? item.quantity;
     return math.max(0.0, math.min(item.quantity, curStock) - item.returnedQty);
   }
 
@@ -92,19 +117,25 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
       if (q <= 0) continue;
       final r = item.gstRate;
 
-      double unitBase;
-      double unitGross;
+      // Backend pricing_infos.buy_price is stored pre-GST base even for
+      // inclusive purchases (matching React PurchaseDetail.tsx).
+      final unitBase = item.buyPrice;
+      final double baseAmt;
+      final double gstAmt;
+      final double grossAmt;
       if (isIncl) {
-        unitGross = item.buyPrice;
-        unitBase = r > 0 ? (unitGross / (1.0 + r / 100.0)) : unitGross;
+        var unitIncl = r > 0 ? unitBase * (1.0 + r / 100.0) : unitBase;
+        if ((unitIncl - unitIncl.roundToDouble()).abs() < 0.01) {
+          unitIncl = unitIncl.roundToDouble();
+        }
+        grossAmt = _round2(q * unitIncl);
+        baseAmt = r > 0 ? _round2(grossAmt / (1.0 + r / 100.0)) : grossAmt;
+        gstAmt = _round2(math.max(0.0, grossAmt - baseAmt));
       } else {
-        unitBase = item.buyPrice;
-        unitGross = unitBase * (1.0 + r / 100.0);
+        baseAmt = _round2(q * unitBase);
+        gstAmt = r > 0 ? _round2(baseAmt * (r / 100.0)) : 0.0;
+        grossAmt = _round2(baseAmt + gstAmt);
       }
-
-      final baseAmt = _round2(q * unitBase);
-      final grossAmt = _round2(q * unitGross);
-      final gstAmt = _round2(math.max(0.0, grossAmt - baseAmt));
 
       result.add(
         PurchaseReturnItemModel(
@@ -248,9 +279,12 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
                         ),
                       ),
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.remove_circle_outline),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            icon: const Icon(Icons.remove_circle_outline, size: 20),
                             onPressed: curQty <= 0
                                 ? null
                                 : () => setState(() {
@@ -267,7 +301,9 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            icon: const Icon(Icons.add_circle_outline, size: 20, color: AppColors.primary),
                             onPressed: curQty >= maxRet
                                 ? null
                                 : () => setState(() {
@@ -435,7 +471,10 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: bold ? AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700) : AppTypography.bodySmall),
+        Expanded(
+          child: Text(label, style: bold ? AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700) : AppTypography.bodySmall),
+        ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: AppTypography.monoBold.copyWith(

@@ -480,17 +480,18 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                   const Divider(height: 1),
                   const SizedBox(height: 12),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        _adjustmentType == StockAdjustmentType.increment
-                            ? 'ADD NEW SERIAL NUMBERS (${_newSerials.length}/${_quantity.toInt()})'
-                            : 'SELECT SERIALS TO REMOVE (${_selectedExistingSerials.length}/${_quantity.toInt()})',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: AppColors.textSecondary,
+                      Expanded(
+                        child: Text(
+                          _adjustmentType == StockAdjustmentType.increment
+                              ? 'ADD NEW SERIAL NUMBERS (${_newSerials.length}/${_quantity.toInt()})'
+                              : 'SELECT SERIALS TO REMOVE (${_selectedExistingSerials.length}/${_quantity.toInt()})',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                       if (_adjustmentType == StockAdjustmentType.increment)
@@ -505,6 +506,7 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
 
                   if (_adjustmentType == StockAdjustmentType.increment) ...[
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Expanded(
                           child: AppTextField(
@@ -603,12 +605,17 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
           const SizedBox(height: 20),
 
           // Submit Button
-          AppButton(
-            text: 'Confirm & Post Adjustment',
-            isLoading: isSubmitting,
-            onPressed: _submit,
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: AppButton(
+                text: 'Confirm & Post Adjustment',
+                isLoading: isSubmitting,
+                onPressed: _submit,
+              ),
+            ),
           ),
-          const SizedBox(height: 24),
         ],
       ),
     );
@@ -638,12 +645,14 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
       children: [
         Icon(icon, size: 16, color: AppColors.primary),
         const SizedBox(width: 8),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
       ],

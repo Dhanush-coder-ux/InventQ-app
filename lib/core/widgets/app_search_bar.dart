@@ -26,25 +26,41 @@ class AppSearchBar extends StatefulWidget {
 }
 
 class _AppSearchBarState extends State<AppSearchBar> {
-  late final TextEditingController _controller;
+  late TextEditingController _controller;
   bool _showClear = false;
 
   @override
   void initState() {
     super.initState();
     _controller = widget.controller ?? TextEditingController();
+    _showClear = _controller.text.isNotEmpty;
     _controller.addListener(_updateClearState);
+  }
+
+  @override
+  void didUpdateWidget(covariant AppSearchBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _controller.removeListener(_updateClearState);
+      if (oldWidget.controller == null) {
+        _controller.dispose();
+      }
+      _controller = widget.controller ?? TextEditingController();
+      _showClear = _controller.text.isNotEmpty;
+      _controller.addListener(_updateClearState);
+    }
   }
 
   void _updateClearState() {
     final hasText = _controller.text.isNotEmpty;
-    if (hasText != _showClear) {
+    if (hasText != _showClear && mounted) {
       setState(() => _showClear = hasText);
     }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_updateClearState);
     if (widget.controller == null) {
       _controller.dispose();
     }
@@ -54,7 +70,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 44,
+      constraints: const BoxConstraints(minHeight: 44),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadii.md),

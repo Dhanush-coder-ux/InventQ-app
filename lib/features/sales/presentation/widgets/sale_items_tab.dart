@@ -80,10 +80,13 @@ class SaleItemsTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)} ${item.unit} × ₹${item.unitPrice.toStringAsFixed(2)}',
-                    style: AppTypography.bodySmall,
+                  Expanded(
+                    child: Text(
+                      '${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)} ${item.unit} × ₹${item.unitPrice.toStringAsFixed(2)}',
+                      style: AppTypography.bodySmall,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     '₹${item.finalInclusive.toStringAsFixed(2)}',
                     style: AppTypography.monoBold.copyWith(fontSize: 15),
@@ -95,7 +98,9 @@ class SaleItemsTab extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Discount applied', style: AppTypography.caption.copyWith(color: AppColors.success)),
+                    Expanded(
+                      child: Text('Discount applied', style: AppTypography.caption.copyWith(color: AppColors.success)),
+                    ),
                     Text('−₹${item.discountAmount.toStringAsFixed(2)}', style: AppTypography.caption.copyWith(color: AppColors.success, fontWeight: FontWeight.bold)),
                   ],
                 ),
@@ -126,7 +131,14 @@ class SaleItemsTab extends StatelessWidget {
         children: [
           Icon(icon, size: 10, color: color),
           const SizedBox(width: 3),
-          Text(label, style: AppTypography.caption.copyWith(fontSize: 9, fontWeight: FontWeight.bold, color: color)),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption.copyWith(fontSize: 9, fontWeight: FontWeight.bold, color: color),
+            ),
+          ),
         ],
       ),
     );

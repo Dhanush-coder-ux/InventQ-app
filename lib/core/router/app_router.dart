@@ -39,9 +39,14 @@ import '../../features/digital_store/presentation/screens/digital_store_screen.d
 import '../../features/digital_store/presentation/screens/operating_hours_screen.dart';
 import '../../features/digital_store/presentation/screens/delivery_preferences_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/settings/presentation/screens/shop_profile_screen.dart';
 import '../../features/settings/presentation/screens/gst_business_settings_screen.dart';
 import '../../features/settings/presentation/screens/receipt_printer_settings_screen.dart';
+import '../../features/settings/presentation/screens/bill_receipt_settings_screen.dart';
+import '../../features/settings/presentation/screens/invoice_template_settings_screen.dart';
+import '../../features/settings/presentation/screens/custom_fields_settings_screen.dart';
 import '../../features/settings/presentation/screens/prefixes_catalog_settings_screen.dart';
+import '../../features/settings/presentation/screens/keyboard_shortcuts_screen.dart';
 import '../../features/settings/presentation/screens/subscription_plans_screen.dart';
 import '../../features/settings/presentation/screens/activity_log_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
@@ -52,11 +57,37 @@ import '../../features/auth/presentation/screens/shop_select_screen.dart';
 import '../../features/auth/presentation/screens/create_shop_screen.dart';
 import '../../features/employees/data/models/role_permission_model.dart';
 import '../../features/employees/data/providers/employee_providers.dart';
+import '../../features/settings/data/models/settings_model.dart';
+import '../../features/settings/data/providers/settings_providers.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'rootNav');
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   void trigger() => notifyListeners();
+}
+
+@visibleForTesting
+bool isRouteBlockedForExpiredSubscription(String path) {
+  if (path == '/login' ||
+      path == '/auth/callback' ||
+      path == '/callback' ||
+      path == '/shop-select' ||
+      path == '/create-shop' ||
+      path == '/settings/subscription' ||
+      path == '/pricing') {
+    return false;
+  }
+  return true;
+}
+
+@visibleForTesting
+bool isWriteRouteForModule(String path) {
+  return path.endsWith('/add') ||
+      path.endsWith('/edit') ||
+      path == '/stock-adjustment' ||
+      path.startsWith('/purchases/grn/receive') ||
+      path == '/digital-store/hours' ||
+      path == '/digital-store/delivery';
 }
 
 @visibleForTesting
@@ -103,6 +134,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen<Set<AppModuleKey>>(allowedModulesProvider, (_, _) {
     refreshNotifier.trigger();
   });
+  ref.listen<AsyncValue<SubscriptionState>>(subscriptionStateProvider, (_, _) {
+    refreshNotifier.trigger();
+  });
   ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
@@ -110,8 +144,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: '/',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
+      final path = state.uri.path;
       final mode = ref.read(appDataModeProvider);
+      final previewRole = ref.read(activePreviewRoleProvider);
+      final subStatus = ref.read(subscriptionStateProvider).valueOrNull?.status;
+      final requiredModule = requiredModuleForPath(path);
+
       if (mode != DataSourceMode.live) {
+        if (subStatus == SubscriptionStatus.expired &&
+            isRouteBlockedForExpiredSubscription(path) &&
+            path != '/') {
+          return '/';
+        }
+        if (previewRole != null && requiredModule != null) {
+          final allowed = ref.read(allowedModulesProvider);
+          if (!allowed.contains(requiredModule)) return '/';
+          if (isWriteRouteForModule(path) &&
+              !ref.read(canWriteModuleProvider(requiredModule))) {
+            return requiredModule.routePath;
+          }
+        }
         return null;
       }
 
@@ -120,7 +172,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      final path = state.uri.path;
       final isAuthRoute =
           path == '/login' || path == '/auth/callback' || path == '/callback';
       final isShopSetupRoute =
@@ -140,12 +191,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         if (auth.availableShops.isEmpty) return '/create-shop';
         if (auth.currentShop == null) return '/shop-select';
 
-        final previewRole = ref.read(activePreviewRoleProvider);
-        final requiredModule = requiredModuleForPath(path);
-        if (previewRole == null && requiredModule != null) {
+        if (subStatus == SubscriptionStatus.expired &&
+            isRouteBlockedForExpiredSubscription(path) &&
+            path != '/') {
+          return '/';
+        }
+
+        if (requiredModule != null) {
           final allowed = ref.read(allowedModulesProvider);
           if (!allowed.contains(requiredModule)) {
             return '/';
+          }
+          if (isWriteRouteForModule(path) &&
+              !ref.read(canWriteModuleProvider(requiredModule))) {
+            return requiredModule.routePath;
           }
         }
       }
@@ -472,9 +531,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
+        path: '/settings/shop-profile',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ShopProfileScreen(),
+      ),
+      GoRoute(
         path: '/settings/business',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const GstBusinessSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/custom-fields',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const CustomFieldsSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/invoice-templates',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const InvoiceTemplateSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/bill-settings',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const BillReceiptSettingsScreen(),
       ),
       GoRoute(
         path: '/settings/printers',
@@ -487,7 +566,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const PrefixesCatalogSettingsScreen(),
       ),
       GoRoute(
+        path: '/settings/dropdowns',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) =>
+            const PrefixesCatalogSettingsScreen(initialTab: 1),
+      ),
+      GoRoute(
+        path: '/settings/shortcuts',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const KeyboardShortcutsScreen(),
+      ),
+      GoRoute(
         path: '/settings/subscription',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SubscriptionPlansScreen(),
+      ),
+      GoRoute(
+        path: '/pricing',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const SubscriptionPlansScreen(),
       ),

@@ -211,107 +211,129 @@ class _StockCardState extends State<StockCard> {
                 const SizedBox(height: 8),
 
                 // SKU & Location Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    InkWell(
-                      onTap: () => _copyToClipboard(item.sku, 'SKU'),
-                      borderRadius: BorderRadius.circular(4),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          children: [
-                            Text(
-                              'SKU: ${item.sku}',
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      InkWell(
+                        onTap: () => _copyToClipboard(item.sku, 'SKU'),
+                        borderRadius: BorderRadius.circular(4),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'SKU: ${item.sku}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontFamily: 'JetBrainsMono',
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.copy_rounded, size: 11, color: AppColors.textLight),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textSecondary),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              item.storageLocation,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 10,
-                                fontFamily: 'JetBrainsMono',
+                                fontWeight: FontWeight.w500,
                                 color: AppColors.textSecondary,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.copy_rounded, size: 11, color: AppColors.textLight),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textSecondary),
-                        const SizedBox(width: 3),
-                        Text(
-                          item.storageLocation,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
 
                 const Divider(height: 16, thickness: 0.8, color: AppColors.border),
 
                 // Bottom row: Price + Reorder Point + Stock Count + Status
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sell Price',
-                          style: AppTypography.caption.copyWith(fontSize: 9),
-                        ),
-                        Text(
-                          item.priceDisplay,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Sell Price',
+                            style: AppTypography.caption.copyWith(fontSize: 9),
                           ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Reorder Pt',
-                          style: AppTypography.caption.copyWith(fontSize: 9),
-                        ),
-                        Text(
-                          '${item.reorderPoint.toInt()} ${item.unit}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
+                          Text(
+                            item.priceDisplay,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        StockStatusBadge(status: item.stockStatus, compact: true),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${item.totalStock.toInt()} ${item.unit}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: item.totalStock <= 0
-                                ? AppColors.error
-                                : item.totalStock <= item.reorderPoint
-                                    ? AppColors.accentGold
-                                    : AppColors.primary,
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Reorder Pt',
+                            style: AppTypography.caption.copyWith(fontSize: 9),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          Text(
+                            '${item.reorderPoint.toInt()} ${item.unit}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          StockStatusBadge(status: item.stockStatus, compact: true),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${item.totalStock.toInt()} ${item.unit}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: item.totalStock <= 0
+                                  ? AppColors.error
+                                  : item.totalStock <= item.reorderPoint
+                                      ? AppColors.accentGold
+                                      : AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
 
                 // Tracking Expander Toggle

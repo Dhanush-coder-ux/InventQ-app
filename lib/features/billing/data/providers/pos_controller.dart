@@ -1,5 +1,10 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/pricing_calculator.dart';
+import '../../../auth/data/models/shop_model.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../settings/data/models/settings_model.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../models/cart_item_model.dart';
 import '../models/customer_model.dart';
 import '../models/payment_split_model.dart';
@@ -52,6 +57,7 @@ class PosState {
     return PricingCalculator.calculateBillTotals(
       items.map((i) => i.toPricingInput()).toList(),
       billDiscount,
+      isGstRegistered: includeGst,
     );
   }
 
@@ -71,7 +77,8 @@ class PosState {
   }
 
   /// Check if bill is paid in full (within 1 paisa tolerance)
-  bool get isPaidInFull => balanceDue.abs() <= 0.01;
+  bool get isPaidInFull =>
+      payments.every((p) => p.amount >= 0) && balanceDue.abs() <= 0.01;
 
   /// Check if customer credit allows the tendered credit amount
   bool get isCreditTenderValid {
@@ -82,6 +89,21 @@ class PosState {
     if (creditPayment.amount <= 0) return true;
     if (customer.isWalkIn) return false;
     return creditPayment.amount <= customer.availableCredit + 0.01;
+  }
+
+  /// First payment mode available for a new split row
+  PaymentMode? get nextAvailableSplitMode {
+    final used = payments.map((p) => p.mode).toSet();
+    final candidates = [
+      PaymentMode.cash,
+      PaymentMode.upi,
+      PaymentMode.card,
+      if (!customer.isWalkIn) PaymentMode.credit,
+    ];
+    for (final m in candidates) {
+      if (!used.contains(m)) return m;
+    }
+    return null;
   }
 
   PosState copyWith({
@@ -116,9 +138,38 @@ class PosController extends StateNotifier<PosState> {
   String? _checkedOutSessionKey;
   bool _isCheckingOut = false;
   Future<void>? _initSessionFuture;
+  bool _defaultIncludeGst;
 
-  PosController(this._repo) : super(PosState(customer: CustomerModel.walkIn())) {
+  PosController(
+    this._repo, {
+    bool initialIncludeGst = true,
+  })  : _defaultIncludeGst = initialIncludeGst,
+        super(
+          PosState(
+            customer: CustomerModel.walkIn(),
+            includeGst: initialIncludeGst,
+          ),
+        ) {
     initSession();
+  }
+
+  void setIncludeGst(bool includeGst) {
+    if (state.includeGst == includeGst && _defaultIncludeGst == includeGst) {
+      return;
+    }
+    _defaultIncludeGst = includeGst;
+    final totals = PricingCalculator.calculateBillTotals(
+      state.items.map((i) => i.toPricingInput()).toList(),
+      state.billDiscount,
+      isGstRegistered: includeGst,
+    );
+    final nextPayments = state.payments.length == 1
+        ? [PaymentSplitModel(mode: state.payments[0].mode, amount: totals.payable)]
+        : state.payments;
+    state = state.copyWith(
+      includeGst: includeGst,
+      payments: nextPayments,
+    );
   }
 
   Future<void> initSession() {
@@ -143,28 +194,76 @@ class PosController extends StateNotifier<PosState> {
   }
 
   void addItem(CartItemModel newItem) {
+    if (newItem.isStockTracked &&
+        newItem.maxStock != null &&
+        newItem.maxStock! <= 0) {
+      state = state.copyWith(
+        errorMessage: '${newItem.name} is out of stock (0 available).',
+      );
+      return;
+    }
+    if (newItem.qty <= 0) {
+      state = state.copyWith(errorMessage: 'Quantity must be greater than 0.');
+      return;
+    }
+    if (newItem.isSerialTracked &&
+        newItem.serialNumbers.length != newItem.qty.round()) {
+      state = state.copyWith(
+        errorMessage:
+            'Select exactly ${newItem.qty.round()} serial number(s) for ${newItem.name}.',
+      );
+      return;
+    }
+
     final current = List<CartItemModel>.from(state.items);
     final idx = current.indexWhere((i) {
       return i.inventoryId == newItem.inventoryId &&
           i.variantId == newItem.variantId &&
-          i.batchId == newItem.batchId;
+          i.batchId == newItem.batchId &&
+          i.unit == newItem.unit;
     });
 
+    CartItemModel syncedItem;
     if (idx != -1) {
-      var nextQty = current[idx].qty + newItem.qty;
-      if (current[idx].maxStock != null && nextQty > current[idx].maxStock!) {
-        nextQty = current[idx].maxStock!;
+      final existing = current[idx];
+      if (existing.isSerialTracked || newItem.isSerialTracked) {
+        final mergedSerials = <String>[
+          ...existing.serialNumbers,
+          ...newItem.serialNumbers.where((s) => !existing.serialNumbers.contains(s)),
+        ];
+        final mergedIds = <String, String>{
+          ...existing.serialIds,
+          ...newItem.serialIds,
+        };
+        var nextQty = mergedSerials.length.toDouble();
+        if (existing.maxStock != null && nextQty > existing.maxStock!) {
+          state = state.copyWith(
+            errorMessage:
+                'Cannot add more than ${existing.maxStock!.toStringAsFixed(0)} in stock for ${existing.name}.',
+          );
+          return;
+        }
+        syncedItem = existing.copyWith(
+          qty: nextQty,
+          serialNumbers: mergedSerials,
+          serialIds: mergedIds,
+          isSerialTracked: true,
+        );
+      } else {
+        var nextQty = existing.qty + newItem.qty;
+        if (existing.maxStock != null && nextQty > existing.maxStock!) {
+          nextQty = existing.maxStock!;
+        }
+        syncedItem = existing.copyWith(qty: nextQty);
       }
-      final mergedSerials = {...current[idx].serialNumbers, ...newItem.serialNumbers}.toList();
-      current[idx] = current[idx].copyWith(
-        qty: nextQty,
-        serialNumbers: mergedSerials,
-      );
+      current[idx] = syncedItem;
     } else {
-      current.add(newItem);
+      syncedItem = newItem;
+      current.add(syncedItem);
     }
 
-    _updateStateWithAutoPayment(current);
+    _updateStateWithAutoPayment(current, clearError: true);
+    unawaited(_syncCartAdd(syncedItem));
   }
 
   void updateItemQty(String id, double qty) {
@@ -174,14 +273,110 @@ class PosController extends StateNotifier<PosState> {
     }
     final current = List<CartItemModel>.from(state.items);
     final idx = current.indexWhere((i) => i.id == id);
-    if (idx != -1) {
-      var finalQty = qty;
-      if (current[idx].maxStock != null && finalQty > current[idx].maxStock!) {
-        finalQty = current[idx].maxStock!;
-      }
-      current[idx] = current[idx].copyWith(qty: finalQty);
-      _updateStateWithAutoPayment(current);
+    if (idx == -1) return;
+    final existing = current[idx];
+
+    var finalQty = qty;
+    if (existing.maxStock != null && finalQty > existing.maxStock!) {
+      finalQty = existing.maxStock!;
     }
+
+    CartItemModel updated;
+    if (existing.isSerialTracked) {
+      final targetCount = finalQty.round();
+      if (targetCount > existing.serialNumbers.length) {
+        state = state.copyWith(
+          errorMessage:
+              'Edit serial selection to increase quantity for ${existing.name}.',
+        );
+        return;
+      }
+      updated = existing.copyWith(
+        qty: targetCount.toDouble(),
+        serialNumbers: existing.serialNumbers.take(targetCount).toList(),
+      );
+    } else {
+      updated = existing.copyWith(qty: finalQty);
+    }
+
+    current[idx] = updated;
+    _updateStateWithAutoPayment(current, clearError: true);
+    unawaited(_syncCartAdd(updated));
+  }
+
+  void updateItemSelection(String id, CartItemModel replacement) {
+    if (replacement.isStockTracked &&
+        (replacement.maxStock == null || replacement.maxStock! <= 0)) {
+      state = state.copyWith(
+        errorMessage: '${replacement.name} is out of stock (0 available).',
+      );
+      return;
+    }
+    if (replacement.isSerialTracked &&
+        replacement.serialNumbers.length != replacement.qty.round()) {
+      state = state.copyWith(
+        errorMessage:
+            'Select exactly ${replacement.qty.round()} serial number(s) for ${replacement.name}.',
+      );
+      return;
+    }
+    final current = List<CartItemModel>.from(state.items);
+    final idx = current.indexWhere((i) => i.id == id);
+    if (idx == -1) return;
+    final previous = current[idx];
+    final updated = replacement.copyWith(id: previous.id);
+    current[idx] = updated;
+    _updateStateWithAutoPayment(current, clearError: true);
+    if (previous.inventoryId != updated.inventoryId ||
+        previous.variantId != updated.variantId ||
+        previous.batchId != updated.batchId) {
+      unawaited(_syncCartRemove(previous));
+    }
+    unawaited(_syncCartAdd(updated));
+  }
+
+  void updateItemUnit(String id, String unitName, double factor) {
+    if (factor <= 0) return;
+    final current = List<CartItemModel>.from(state.items);
+    final idx = current.indexWhere((i) => i.id == id);
+    if (idx == -1) return;
+    final existing = current[idx];
+    if (existing.isSerialTracked) {
+      state = state.copyWith(
+        errorMessage: 'Unit switching is disabled for serial-tracked items.',
+      );
+      return;
+    }
+
+    final baseP = existing.basePrice ?? existing.price;
+    final baseS = existing.baseMaxStock ?? existing.maxStock;
+    final newPrice = ((baseP * factor) * 1000000).roundToDouble() / 1000000.0;
+    final newMax = (baseS != null && existing.isStockTracked)
+        ? (baseS / factor).floorToDouble()
+        : existing.maxStock;
+    if (existing.isStockTracked && (newMax == null || newMax <= 0)) {
+      state = state.copyWith(
+        errorMessage: 'Insufficient stock to sell ${existing.name} in $unitName.',
+      );
+      return;
+    }
+    final newQty = (newMax != null && existing.qty > newMax)
+        ? newMax
+        : existing.qty;
+
+    final updated = existing.copyWith(
+      unit: unitName,
+      baseUnit: existing.baseUnit ?? existing.unit,
+      unitFactor: factor,
+      basePrice: baseP,
+      baseMaxStock: baseS,
+      price: newPrice,
+      maxStock: newMax,
+      qty: newQty,
+    );
+    current[idx] = updated;
+    _updateStateWithAutoPayment(current, clearError: true);
+    unawaited(_syncCartAdd(updated));
   }
 
   void updateLineDiscount(String id, DiscountMode mode, double value) {
@@ -197,12 +392,23 @@ class PosController extends StateNotifier<PosState> {
   }
 
   void removeItem(String id) {
+    final removed = state.items.cast<CartItemModel?>().firstWhere(
+          (i) => i?.id == id,
+          orElse: () => null,
+        );
     final current = state.items.where((i) => i.id != id).toList();
-    _updateStateWithAutoPayment(current);
+    _updateStateWithAutoPayment(current, clearError: true);
+    if (removed != null) {
+      unawaited(_syncCartRemove(removed));
+    }
   }
 
   void clearCart() {
-    _updateStateWithAutoPayment([]);
+    final previous = List<CartItemModel>.from(state.items);
+    _updateStateWithAutoPayment([], clearError: true);
+    for (final item in previous) {
+      unawaited(_syncCartRemove(item));
+    }
   }
 
   void attachCustomer(CustomerModel customer) {
@@ -229,6 +435,7 @@ class PosController extends StateNotifier<PosState> {
     final currentTotals = PricingCalculator.calculateBillTotals(
       state.items.map((i) => i.toPricingInput()).toList(),
       discount,
+      isGstRegistered: state.includeGst,
     );
 
     // Update single-payment tender to match new payable
@@ -243,30 +450,70 @@ class PosController extends StateNotifier<PosState> {
   }
 
   void setSinglePaymentMode(PaymentMode mode) {
+    if (mode == PaymentMode.credit && state.customer.isWalkIn) {
+      state = state.copyWith(
+        errorMessage: 'Attach a registered customer to pay on credit.',
+      );
+      return;
+    }
     state = state.copyWith(
       payments: [PaymentSplitModel(mode: mode, amount: state.billTotals.payable)],
+      clearError: true,
     );
   }
 
-  void addSplitPayment(PaymentMode mode) {
-    if (state.payments.any((p) => p.mode == mode)) return;
+  void addSplitPayment([PaymentMode? mode]) {
+    final targetMode = mode ?? state.nextAvailableSplitMode;
+    if (targetMode == null) return;
+    if (state.payments.any((p) => p.mode == targetMode)) return;
+    if (targetMode == PaymentMode.credit && state.customer.isWalkIn) {
+      state = state.copyWith(
+        errorMessage: 'Attach a registered customer to split onto On Credit.',
+      );
+      return;
+    }
     final currentPaid = state.totalTendered;
-    final remaining = (state.billTotals.payable - currentPaid).clamp(0.0, double.infinity);
-    final next = [...state.payments, PaymentSplitModel(mode: mode, amount: remaining)];
-    state = state.copyWith(payments: next);
+    final remaining = ((state.billTotals.payable - currentPaid).clamp(0.0, double.infinity) * 100)
+            .roundToDouble() /
+        100.0;
+    final next = [...state.payments, PaymentSplitModel(mode: targetMode, amount: remaining)];
+    state = state.copyWith(payments: next, clearError: true);
+  }
+
+  void updatePaymentMode(int index, PaymentMode mode) {
+    if (index < 0 || index >= state.payments.length) return;
+    if (mode == PaymentMode.credit && state.customer.isWalkIn) {
+      state = state.copyWith(
+        errorMessage: 'Attach a registered customer to pay on credit.',
+      );
+      return;
+    }
+    if (state.payments.asMap().entries.any((e) => e.key != index && e.value.mode == mode)) {
+      state = state.copyWith(
+        errorMessage: '${mode.displayName} is already added in another payment split.',
+      );
+      return;
+    }
+    final next = List<PaymentSplitModel>.from(state.payments);
+    next[index] = next[index].copyWith(mode: mode);
+    state = state.copyWith(payments: next, clearError: true);
   }
 
   void updatePaymentAmount(int index, double amount) {
     if (index < 0 || index >= state.payments.length) return;
+    final sanitized = amount < 0 ? 0.0 : amount;
     final next = List<PaymentSplitModel>.from(state.payments);
-    next[index] = next[index].copyWith(amount: (amount * 100).roundToDouble() / 100.0);
-    state = state.copyWith(payments: next);
+    next[index] = next[index].copyWith(amount: (sanitized * 100).roundToDouble() / 100.0);
+    state = state.copyWith(payments: next, clearError: true);
   }
 
   void removePaymentSplit(int index) {
     if (state.payments.length <= 1) return;
     final next = List<PaymentSplitModel>.from(state.payments)..removeAt(index);
-    state = state.copyWith(payments: next);
+    if (next.length == 1) {
+      next[0] = next[0].copyWith(amount: state.billTotals.payable);
+    }
+    state = state.copyWith(payments: next, clearError: true);
   }
 
   Future<SaleRecordModel?> checkoutBill() async {
@@ -320,6 +567,7 @@ class PosController extends StateNotifier<PosState> {
         payments: state.payments,
         customer: state.customer,
         billingType: billingType,
+        includeGst: state.includeGst,
       );
 
       _checkedOutSessionKey = activeSessionKey;
@@ -338,16 +586,80 @@ class PosController extends StateNotifier<PosState> {
     }
   }
 
-  void startNextBill() {
+  Future<void> _syncCartAdd(CartItemModel item) async {
+    try {
+      if (state.sessionId == null) {
+        if (_initSessionFuture != null) {
+          await _initSessionFuture;
+        } else {
+          await initSession();
+        }
+      }
+      if (!mounted) return;
+      final sid = state.sessionId;
+      if (sid != null && sid.isNotEmpty) {
+        await _repo.syncCartAdd(sessionId: sid, item: item);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _syncCartRemove(CartItemModel item) async {
+    try {
+      final sid = state.sessionId;
+      if (sid != null && sid.isNotEmpty) {
+        await _repo.syncCartRemove(sessionId: sid, item: item);
+      }
+    } catch (_) {}
+  }
+
+  void _releaseActiveSessionIfUnconfirmed() {
+    final sid = state.sessionId;
+    if (_checkedOutSessionKey == null &&
+        sid != null &&
+        sid.isNotEmpty &&
+        state.items.isNotEmpty) {
+      unawaited(_repo.cancelCartSession(sid));
+    }
+  }
+
+  Future<void> cancelCurrentSessionAndReset() async {
+    final sid = state.sessionId;
+    if (_checkedOutSessionKey == null && sid != null && sid.isNotEmpty) {
+      await _repo.cancelCartSession(sid);
+    }
     _checkedOutSessionKey = null;
-    state = PosState(customer: CustomerModel.walkIn());
+    if (!mounted) return;
+    state = PosState(
+      customer: CustomerModel.walkIn(),
+      includeGst: _defaultIncludeGst,
+    );
+    await initSession();
+  }
+
+  void startNextBill() {
+    _releaseActiveSessionIfUnconfirmed();
+    _checkedOutSessionKey = null;
+    state = PosState(
+      customer: CustomerModel.walkIn(),
+      includeGst: _defaultIncludeGst,
+    );
     initSession();
   }
 
-  void _updateStateWithAutoPayment(List<CartItemModel> currentItems) {
+  @override
+  void dispose() {
+    _releaseActiveSessionIfUnconfirmed();
+    super.dispose();
+  }
+
+  void _updateStateWithAutoPayment(
+    List<CartItemModel> currentItems, {
+    bool clearError = false,
+  }) {
     final totals = PricingCalculator.calculateBillTotals(
       currentItems.map((i) => i.toPricingInput()).toList(),
       state.billDiscount,
+      isGstRegistered: state.includeGst,
     );
 
     // If single payment mode, automatically sync to the payable amount
@@ -358,11 +670,45 @@ class PosController extends StateNotifier<PosState> {
     state = state.copyWith(
       items: currentItems,
       payments: nextPayments,
+      clearError: clearError,
     );
   }
 }
 
+bool _resolveIncludeGst(GstConfigSettings? gstCfg, ShopModel? shop) {
+  if (gstCfg != null) {
+    return gstCfg.isGstRegistered && gstCfg.includeGstOnInvoices;
+  }
+  if (shop != null) {
+    return (shop.gstin ?? '').trim().isNotEmpty;
+  }
+  return true;
+}
+
 final posControllerProvider = StateNotifierProvider<PosController, PosState>((ref) {
   final repo = ref.watch(billingRepositoryProvider);
-  return PosController(repo);
+  final initialCfg = ref.read(gstConfigProvider).valueOrNull;
+  final initialShop = ref.read(authControllerProvider.select((s) => s.currentShop));
+  final controller = PosController(
+    repo,
+    initialIncludeGst: _resolveIncludeGst(initialCfg, initialShop),
+  );
+
+  ref.listen<AsyncValue<GstConfigSettings>>(gstConfigProvider, (_, next) {
+    next.whenData((cfg) {
+      controller.setIncludeGst(cfg.isGstRegistered && cfg.includeGstOnInvoices);
+    });
+  });
+
+  ref.listen<ShopModel?>(
+    authControllerProvider.select((s) => s.currentShop),
+    (_, nextShop) {
+      final latestCfg = ref.read(gstConfigProvider).valueOrNull;
+      if (latestCfg == null && nextShop != null) {
+        controller.setIncludeGst((nextShop.gstin ?? '').trim().isNotEmpty);
+      }
+    },
+  );
+
+  return controller;
 });

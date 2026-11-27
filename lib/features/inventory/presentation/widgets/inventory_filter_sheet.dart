@@ -96,27 +96,30 @@ class _InventoryFilterSheetState extends State<InventoryFilterSheet> {
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Filter Stock Catalog',
-                style: AppTypography.titleLarge.copyWith(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Filter Stock Catalog',
+                    style: AppTypography.titleLarge.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, size: 20),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
           const Divider(height: 1),
 
           // Scrollable Content
@@ -254,6 +257,7 @@ class _InventoryFilterSheetState extends State<InventoryFilterSheet> {
             ],
           ),
         ],
+        ),
       ),
     );
   }

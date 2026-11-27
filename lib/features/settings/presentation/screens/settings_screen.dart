@@ -11,8 +11,15 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../navigation/presentation/widgets/shop_switcher_sheet.dart';
 import '../../data/providers/settings_providers.dart';
 
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String _search = '';
 
   Future<void> _openLegalSheet(BuildContext context, String title) {
     final content = title == 'Terms of Service'
@@ -24,7 +31,7 @@ class SettingsScreen extends ConsumerWidget {
     return AppBottomSheet.show(
       context: context,
       title: title,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -65,13 +72,14 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
     final currentShop = auth.currentShop;
     final gstAsync = ref.watch(gstConfigProvider);
     final printersAsync = ref.watch(printersListProvider);
     final subAsync = ref.watch(subscriptionStateProvider);
     final logsAsync = ref.watch(auditLogsProvider);
+    final q = _search.trim().toLowerCase();
 
     final gstDesc = gstAsync.when(
       data: (g) => g.isGstRegistered
@@ -104,170 +112,265 @@ class SettingsScreen extends ConsumerWidget {
       error: (_, _) => 'Track all staff entries & edits',
     );
 
+    final shopName = (currentShop?.name ?? '').trim().isNotEmpty
+        ? currentShop!.name
+        : ((gstAsync.valueOrNull?.legalBusinessName ?? '').trim().isNotEmpty
+            ? gstAsync.valueOrNull!.legalBusinessName
+            : 'No Active Shop');
+    final shopSubtitle = [
+      if ((currentShop?.addressLine ?? '').trim().isNotEmpty)
+        currentShop!.addressLine!,
+      if ((currentShop?.city ?? '').trim().isNotEmpty) currentShop!.city!,
+      if ((currentShop?.state ?? '').trim().isNotEmpty) currentShop!.state!,
+    ].join(', ');
+
+    bool matches(String title, String subtitle) =>
+        q.isEmpty ||
+        title.toLowerCase().contains(q) ||
+        subtitle.toLowerCase().contains(q);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Settings & Configuration')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          // Active Shop Summary Card
-          AppCard(
-            backgroundColor: AppColors.primaryLighter,
-            borderColor: AppColors.primaryLight,
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            // Searchable settings navigation
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: TextField(
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: 'Search settings sections...',
+                  suffixIcon: q.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setState(() => _search = ''),
+                        )
+                      : null,
+                ),
+                onChanged: (v) => setState(() => _search = v),
+              ),
+            ),
+
+            // Active Shop Summary Card
+            AppCard(
+              backgroundColor: AppColors.primaryLighter,
+              borderColor: AppColors.primaryLight,
+              onTap: () => context.push('/settings/shop-profile'),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 22),
                   ),
-                  child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentShop?.name ?? 'Sharma Retail & Electronics',
-                        style: AppTypography.h4.copyWith(color: AppColors.primaryDark),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        currentShop?.city ?? 'Bengaluru, Karnataka',
-                        style: AppTypography.caption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          shopName,
+                          style: AppTypography.h4.copyWith(color: AppColors.primaryDark),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (shopSubtitle.isNotEmpty)
+                          Text(
+                            shopSubtitle,
+                            style: AppTypography.caption,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => ShopSwitcherSheet.show(context),
-                  child: const Text('Switch'),
-                ),
+                  TextButton(
+                    onPressed: () => ShopSwitcherSheet.show(context),
+                    child: const Text('Switch'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            _settingGroup(
+              'Storefront, Catalog & Tax',
+              [
+                if (matches('Shop Profile', 'Banner logo followers address OTP deletion'))
+                  _settingItem(
+                    'Shop Profile',
+                    'Banner, logo, address, contacts, followers & lifecycle',
+                    Icons.storefront_outlined,
+                    onTap: () => context.push('/settings/shop-profile'),
+                  ),
+                if (matches('Dropdown Settings', 'Categories units sub-units'))
+                  _settingItem(
+                    'Dropdown Settings',
+                    'Categories, measurement units & sub-units',
+                    Icons.category_outlined,
+                    onTap: () => context.push('/settings/dropdowns'),
+                  ),
+                if (matches('Custom Fields', 'Product purchase supplier customer attributes'))
+                  _settingItem(
+                    'Custom Fields',
+                    'Product, purchase, supplier & customer attributes',
+                    Icons.tune_rounded,
+                    onTap: () => context.push('/settings/custom-fields'),
+                  ),
+                if (matches('Business Profile & GST', gstDesc))
+                  _settingItem(
+                    'Business Profile & GST',
+                    gstDesc,
+                    Icons.percent_rounded,
+                    onTap: () => context.push('/settings/business'),
+                  ),
+                if (matches('Switch Active Branch', 'stores'))
+                  _settingItem(
+                    'Switch Active Branch',
+                    '${auth.availableShops.length} connected store location(s)',
+                    Icons.swap_horiz_rounded,
+                    onTap: () => ShopSwitcherSheet.show(context),
+                  ),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
 
-          _settingGroup(
-            'Business & Tax',
-            [
-              _settingItem(
-                'Business Profile & GST',
-                gstDesc,
-                Icons.percent_rounded,
-                onTap: () => context.push('/settings/business'),
-              ),
-              const Divider(height: 1),
-              _settingItem(
-                'Switch Active Branch',
-                '${auth.availableShops.length} connected store location(s)',
-                Icons.swap_horiz_rounded,
-                onTap: () => ShopSwitcherSheet.show(context),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          _settingGroup(
-            'Invoicing, Receipts & Hardware',
-            [
-              _settingItem(
-                'Printers & Receipt Templates',
-                printersDesc,
-                Icons.print_outlined,
-                onTap: () => context.push('/settings/printers'),
-              ),
-              const Divider(height: 1),
-              _settingItem(
-                'ID Prefixes & Custom Lists',
-                'Sequence numbers (BIL-0001), categories & units',
-                Icons.tag_rounded,
-                onTap: () => context.push('/settings/prefixes'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          _settingGroup(
-            'Subscription & Audit',
-            [
-              _settingItem(
-                'Plans & Billing',
-                planDesc,
-                Icons.workspace_premium_outlined,
-                trailing: subAsync.valueOrNull != null
-                    ? AppBadge(
-                        label: subAsync.valueOrNull!.status.label,
-                        type: AppBadgeType.success,
-                        showDot: false,
-                      )
-                    : null,
-                onTap: () => context.push('/settings/subscription'),
-              ),
-              const Divider(height: 1),
-              _settingItem(
-                'Activity Audit Log',
-                auditDesc,
-                Icons.history_rounded,
-                onTap: () => context.push('/settings/activity-log'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          _settingGroup(
-            'Account & Legal',
-            [
-              _settingItem(
-                'Terms of Service',
-                'Merchant agreement & billing guidelines',
-                Icons.description_outlined,
-                onTap: () => _openLegalSheet(context, 'Terms of Service'),
-              ),
-              const Divider(height: 1),
-              _settingItem(
-                'Privacy & Security Policy',
-                'Data protection, RBAC & audit safeguards',
-                Icons.shield_outlined,
-                onTap: () => _openLegalSheet(context, 'Privacy & Security Policy'),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.logout_rounded, color: AppColors.error, size: 22),
-                title: Text(
-                  'Sign Out',
-                  style: AppTypography.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.error,
+            _settingGroup(
+              'Invoicing, Bills & Printers',
+              [
+                if (matches('Invoice Settings', 'A4 A5 templates signature QR'))
+                  _settingItem(
+                    'Invoice Settings',
+                    'A4/A5 templates, 5 themes, signature & UPI/Store QR',
+                    Icons.receipt_long_outlined,
+                    onTap: () => context.push('/settings/invoice-templates'),
                   ),
-                ),
-                subtitle: Text(auth.user?.email ?? 'Merchant session', style: AppTypography.caption),
-                onTap: () => _confirmSignOut(context, ref),
-              ),
-            ],
-          ),
-        ],
+                if (matches('Bill Settings', 'POS receipt 58mm 80mm thermal slip'))
+                  _settingItem(
+                    'Bill Settings',
+                    'POS thermal receipts (58mm/80mm) & header/footer fields',
+                    Icons.point_of_sale_outlined,
+                    onTap: () => context.push('/settings/bill-settings'),
+                  ),
+                if (matches('Printers & Receipt Templates', printersDesc))
+                  _settingItem(
+                    'Printers & Receipt Templates',
+                    printersDesc,
+                    Icons.print_outlined,
+                    onTap: () => context.push('/settings/printers'),
+                  ),
+                if (matches('ID Prefixes & Custom Lists', 'BIL-0001'))
+                  _settingItem(
+                    'ID Prefixes & Custom Lists',
+                    'Sequence numbers (BIL-0001), categories & units',
+                    Icons.tag_rounded,
+                    onTap: () => context.push('/settings/prefixes'),
+                  ),
+              ],
+            ),
+
+            _settingGroup(
+              'Workspace, Shortcuts & Audit',
+              [
+                if (matches('Activity Audit Log', auditDesc))
+                  _settingItem(
+                    'Activity Audit Log',
+                    auditDesc,
+                    Icons.history_rounded,
+                    onTap: () => context.push('/settings/activity-log'),
+                  ),
+                if (matches('Keyboard Shortcuts', 'External keyboard POS shortcuts'))
+                  _settingItem(
+                    'Keyboard Shortcuts',
+                    '23 POS & navigation shortcuts for hardware keyboards',
+                    Icons.keyboard_outlined,
+                    onTap: () => context.push('/settings/shortcuts'),
+                  ),
+                if (matches('Plans & Billing', planDesc))
+                  _settingItem(
+                    'Plans & Billing',
+                    planDesc,
+                    Icons.workspace_premium_outlined,
+                    trailing: subAsync.valueOrNull != null
+                        ? AppBadge(
+                            label: subAsync.valueOrNull!.status.label,
+                            type: AppBadgeType.success,
+                            showDot: false,
+                          )
+                        : null,
+                    onTap: () => context.push('/settings/subscription'),
+                  ),
+              ],
+            ),
+
+            _settingGroup(
+              'Account & Legal',
+              [
+                if (matches('Terms of Service', 'Merchant agreement'))
+                  _settingItem(
+                    'Terms of Service',
+                    'Merchant agreement & billing guidelines',
+                    Icons.description_outlined,
+                    onTap: () => _openLegalSheet(context, 'Terms of Service'),
+                  ),
+                if (matches('Privacy & Security Policy', 'RBAC audit'))
+                  _settingItem(
+                    'Privacy & Security Policy',
+                    'Data protection, RBAC & audit safeguards',
+                    Icons.shield_outlined,
+                    onTap: () => _openLegalSheet(context, 'Privacy & Security Policy'),
+                  ),
+                if (matches('Sign Out', auth.user?.email ?? ''))
+                  ListTile(
+                    leading: const Icon(Icons.logout_rounded, color: AppColors.error, size: 22),
+                    title: Text(
+                      'Sign Out',
+                      style: AppTypography.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.error,
+                      ),
+                    ),
+                    subtitle: Text(
+                      auth.user?.email ?? 'Merchant session',
+                      style: AppTypography.caption,
+                    ),
+                    onTap: () => _confirmSignOut(context, ref),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _settingGroup(String header, List<Widget> items) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(header, style: AppTypography.caption.copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: AppSpacing.xs),
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: Column(children: items),
-        ),
-      ],
+    if (items.isEmpty) return const SizedBox.shrink();
+    final withDividers = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      if (i > 0) withDividers.add(const Divider(height: 1));
+      withDividers.add(items[i]);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(header, style: AppTypography.caption.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: AppSpacing.xs),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(children: withDividers),
+          ),
+        ],
+      ),
     );
   }
 

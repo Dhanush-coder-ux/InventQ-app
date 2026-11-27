@@ -55,16 +55,17 @@ class _BillDiscountDialogState extends State<BillDiscountDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Overall Bill Discount', style: AppTypography.h3),
+                Expanded(
+                  child: Text('Overall Bill Discount', style: AppTypography.h3),
+                ),
                 IconButton(
                   icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
                   onPressed: () => Navigator.pop(context),
@@ -157,14 +158,18 @@ class _BillDiscountDialogState extends State<BillDiscountDialog> {
             const SizedBox(height: AppSpacing.sm),
 
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.background,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: AppColors.border),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Text('Estimated Discount:', style: AppTypography.caption),
                   Text(

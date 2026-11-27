@@ -296,6 +296,8 @@ class _CreateReturnRequestSheetState
                 children: [
                   IconButton(
                     icon: const Icon(Icons.remove_circle_outline, size: 18),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: selectedQty > 1 ? () => _adjustQty(item, -1) : null,
                   ),
                   Text(
@@ -306,6 +308,8 @@ class _CreateReturnRequestSheetState
                   ),
                   IconButton(
                     icon: const Icon(Icons.add_circle_outline, size: 18),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: selectedQty < item.quantity
                         ? () => _adjustQty(item, 1)
                         : null,

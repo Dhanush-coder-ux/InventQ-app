@@ -7,7 +7,6 @@ import 'package:mobile_app/features/employees/data/repositories/employee_reposit
 import 'package:mobile_app/features/employees/presentation/screens/employee_detail_screen.dart';
 import 'package:mobile_app/features/employees/presentation/screens/employee_form_screen.dart';
 import 'package:mobile_app/features/employees/presentation/screens/employees_screen.dart';
-import 'package:mobile_app/features/navigation/presentation/widgets/app_drawer.dart';
 import 'package:mobile_app/features/navigation/presentation/widgets/more_navigation_sheet.dart';
 
 void main() {
@@ -98,7 +97,7 @@ void main() {
     expect(find.text('Sharma Retail & Mart'), findsOneWidget);
   });
 
-  testWidgets('AppDrawer and MoreNavigationSheet respect role permissions when previewing Biller', (tester) async {
+  testWidgets('MoreNavigationSheet respects role permissions when previewing Biller', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -107,7 +106,6 @@ void main() {
         child: const MaterialApp(
           home: Scaffold(
             body: MoreNavigationSheet(),
-            drawer: AppDrawer(),
           ),
         ),
       ),

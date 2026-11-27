@@ -43,6 +43,14 @@ dependencies:
   google_fonts: ^8.2.1
   fl_chart: ^1.3.1
   mobile_scanner: ^6.0.4
+  pdf: ^3.12.0
+  printing: ^5.14.3
+  shared_preferences: ^2.5.6
+  image_picker: ^1.2.4
+
+dependency_overrides:
+  # image 4.11.0 calls ZLibDecoder().decodeLazy not present in archive 4.0.9 required by pdf 3.12.0
+  image: '>=4.5.0 <4.10.0'
 
 dev_dependencies:
   flutter_test:

@@ -38,8 +38,11 @@ Future<SupplierModel?> pickSupplierSheet(
     ),
     child: StatefulBuilder(
       builder: (ctx, setState) {
+        final media = MediaQuery.of(ctx);
+        final sheetH = ((media.size.height - media.viewInsets.bottom) * 0.65)
+            .clamp(220.0, media.size.height * 0.72);
         return SizedBox(
-          height: MediaQuery.of(ctx).size.height * 0.65,
+          height: sheetH,
           child: Column(
             children: [
               Padding(
@@ -123,8 +126,11 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
     title: 'Select Inventory Product',
     child: StatefulBuilder(
       builder: (ctx, setState) {
+        final media = MediaQuery.of(ctx);
+        final sheetH = ((media.size.height - media.viewInsets.bottom) * 0.68)
+            .clamp(220.0, media.size.height * 0.75);
         return SizedBox(
-          height: MediaQuery.of(ctx).size.height * 0.68,
+          height: sheetH,
           child: Column(
             children: [
               Padding(
@@ -496,28 +502,23 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
               const SizedBox(height: 12),
               Text('Pricing & Margin Mode', style: AppTypography.label),
               const SizedBox(height: 6),
-              Row(
-                children: [
-                  ...MarginInputMode.values.map((m) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(m.shortLabel),
-                        selected: marginMode == m,
-                        selectedColor: AppColors.primaryLighter,
-                        onSelected: (_) => setState(() => marginMode = m),
-                      ),
-                    );
-                  }),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: AppTextField(
-                      hint: marginMode == MarginInputMode.sellingPrice ? 'Sell Price' : 'Margin',
-                      controller: marginOrSpCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    ),
-                  ),
-                ],
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: MarginInputMode.values.map((m) {
+                  return ChoiceChip(
+                    label: Text(m.shortLabel),
+                    selected: marginMode == m,
+                    selectedColor: AppColors.primaryLighter,
+                    onSelected: (_) => setState(() => marginMode = m),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 8),
+              AppTextField(
+                hint: marginMode == MarginInputMode.sellingPrice ? 'Sell Price' : 'Margin',
+                controller: marginOrSpCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
               ),
               const SizedBox(height: 10),
               AppTextField(

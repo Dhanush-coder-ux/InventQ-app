@@ -166,7 +166,16 @@ class _ShopSelectScreenState extends ConsumerState<ShopSelectScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${shop.category ?? 'General Retail'} · ${shop.city ?? 'Bengaluru'}',
+                                  [
+                                    if ((shop.category ?? '').trim().isNotEmpty)
+                                      shop.category!.trim()
+                                    else
+                                      'General Retail',
+                                    if ((shop.city ?? '').trim().isNotEmpty)
+                                      shop.city!.trim(),
+                                    if ((shop.state ?? '').trim().isNotEmpty)
+                                      shop.state!.trim(),
+                                  ].join(' · '),
                                   style: AppTypography.caption,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,

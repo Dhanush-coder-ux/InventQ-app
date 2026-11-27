@@ -72,7 +72,8 @@ class StoreAnnouncementsTab extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Announcement Message *', style: AppTypography.label),
+                      Expanded(child: Text('Announcement Message *', style: AppTypography.label)),
+                      const SizedBox(width: 8),
                       Text(
                         '$charCount/${StoreAnnouncement.maxCharLimit}',
                         style: AppTypography.captionBold.copyWith(

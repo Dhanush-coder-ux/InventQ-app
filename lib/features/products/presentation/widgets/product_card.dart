@@ -30,37 +30,51 @@ class ProductCard extends StatelessWidget {
         children: [
           // Header: Category, SKU, and Trailing Menu
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                ),
-                child: Text(
-                  product.categoryName,
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                  ),
+              Expanded(
+                child: Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 110),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                        ),
+                        child: Text(
+                          product.categoryName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'SKU: ${product.sku}',
+                      style: AppTypography.caption.copyWith(
+                        fontFamily: AppTypography.fontMono,
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'SKU: ${product.sku}',
-                  style: AppTypography.caption.copyWith(
-                    fontFamily: AppTypography.fontMono,
-                    color: AppColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
               _buildStockBadge(),
               if (onEdit != null || onDelete != null)
                 PopupMenuButton<String>(
@@ -297,11 +311,15 @@ class ProductCard extends StatelessWidget {
         children: [
           Icon(icon, size: 10, color: AppColors.textSecondary),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: AppTypography.caption.copyWith(
-              fontSize: 10,
-              color: AppColors.textSecondary,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption.copyWith(
+                fontSize: 10,
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
         ],

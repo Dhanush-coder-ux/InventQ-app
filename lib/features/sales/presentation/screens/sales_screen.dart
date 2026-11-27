@@ -115,24 +115,38 @@ class SalesScreen extends ConsumerWidget {
             // Sales List Stream
             salesAsync.when(
               loading: () => const SliverFillRemaining(
+                hasScrollBody: false,
                 child: Center(child: CircularProgressIndicator()),
               ),
               error: (err, _) => SliverFillRemaining(
-                child: Center(child: Text('Error loading sales: $err')),
+                hasScrollBody: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(child: Text('Error loading sales: $err', textAlign: TextAlign.center)),
+                ),
               ),
               data: (sales) {
                 if (sales.isEmpty) {
                   return SliverFillRemaining(
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.textMuted),
-                          const SizedBox(height: 12),
-                          Text('No Sales Records Found', style: AppTypography.h3),
-                          const SizedBox(height: 4),
-                          Text('Completed POS sales and orders will appear here', style: AppTypography.caption),
-                        ],
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.textMuted),
+                            const SizedBox(height: 12),
+                            Text('No Sales Records Found', style: AppTypography.h3, textAlign: TextAlign.center),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Completed POS sales and orders will appear here',
+                              style: AppTypography.caption,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );

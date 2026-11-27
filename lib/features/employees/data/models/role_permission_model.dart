@@ -127,6 +127,24 @@ class RolePermissionMatrix {
     return Set<AppModuleKey>.unmodifiable(_roleModules[role] ?? const <AppModuleKey>{});
   }
 
+  /// Modules where [role] may perform write mutations (create/update/delete).
+  /// Read-only modules permit viewing/listing while blocking write operations.
+  bool canWriteModule(EmployeeRole role, AppModuleKey module) {
+    if (!allowedModulesFor(role).contains(module)) return false;
+    switch (role) {
+      case EmployeeRole.owner:
+      case EmployeeRole.superAdmin:
+      case EmployeeRole.admin:
+        return true;
+      case EmployeeRole.biller:
+        return module == AppModuleKey.billing ||
+            module == AppModuleKey.customers ||
+            module == AppModuleKey.onlineOrders;
+      case EmployeeRole.user:
+        return false;
+    }
+  }
+
   bool isRoleEditable(EmployeeRole role) {
     return role == EmployeeRole.admin || role == EmployeeRole.biller || role == EmployeeRole.user;
   }

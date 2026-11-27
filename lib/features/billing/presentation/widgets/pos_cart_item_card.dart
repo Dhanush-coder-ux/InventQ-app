@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -11,6 +12,8 @@ class PosCartItemCard extends StatelessWidget {
   final CartItemModel item;
   final void Function(double newQty) onQtyChanged;
   final void Function(DiscountMode mode, double value) onDiscountChanged;
+  final void Function(String unitName, double factor)? onUnitChanged;
+  final VoidCallback? onEditSelection;
   final VoidCallback onRemove;
 
   const PosCartItemCard({
@@ -18,6 +21,8 @@ class PosCartItemCard extends StatelessWidget {
     required this.item,
     required this.onQtyChanged,
     required this.onDiscountChanged,
+    this.onUnitChanged,
+    this.onEditSelection,
     required this.onRemove,
   });
 
@@ -74,12 +79,17 @@ class PosCartItemCard extends StatelessWidget {
               ],
             ),
 
-            // Metadata Chips (Variant, Batch, Serials)
-            if (item.variantName != null || item.batchNumber != null || item.serialNumbers.isNotEmpty) ...[
+            // Metadata Chips (Variant, Batch, Expiry, Serials, Sub-unit)
+            if (item.variantName != null ||
+                item.batchNumber != null ||
+                item.expiryDate != null ||
+                item.serialNumbers.isNotEmpty ||
+                (item.subUnits.isNotEmpty && !item.isSerialTracked)) ...[
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (item.variantName != null)
                     _tagChip(
@@ -93,11 +103,79 @@ class PosCartItemCard extends StatelessWidget {
                       label: 'Batch: ${item.batchNumber}',
                       color: AppColors.info,
                     ),
+                  if (item.expiryDate != null)
+                    _tagChip(
+                      icon: Icons.event_outlined,
+                      label: 'Exp: ${DateFormat('dd MMM yy').format(item.expiryDate!)}',
+                      color: item.expiryDate!.isBefore(DateTime.now())
+                          ? AppColors.error
+                          : AppColors.warning,
+                    ),
                   if (item.serialNumbers.isNotEmpty)
                     _tagChip(
                       icon: Icons.qr_code,
-                      label: 'SN: ${item.serialNumbers.join(", ")}',
+                      label: 'SN (${item.serialNumbers.length}): ${item.serialNumbers.join(", ")}',
                       color: AppColors.primary,
+                    ),
+                  if (item.subUnits.isNotEmpty && !item.isSerialTracked && onUnitChanged != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: item.unit,
+                          isDense: true,
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: item.baseUnit ?? item.unit,
+                              child: Text(item.baseUnit ?? item.unit),
+                            ),
+                            ...item.subUnits.map(
+                              (su) => DropdownMenuItem(
+                                value: su.name,
+                                child: Text('${su.name} (${su.factor}x)'),
+                              ),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            if (val == null || val == item.unit) return;
+                            final baseName = item.baseUnit ?? item.unit;
+                            if (val == baseName) {
+                              onUnitChanged!(val, 1.0);
+                            } else {
+                              final su = item.subUnits.where((u) => u.name == val).firstOrNull;
+                              if (su != null) {
+                                onUnitChanged!(su.name, su.factor);
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  if (onEditSelection != null)
+                    InkWell(
+                      onTap: onEditSelection,
+                      borderRadius: BorderRadius.circular(4),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        child: Text(
+                          'Edit Selection',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -105,11 +183,10 @@ class PosCartItemCard extends StatelessWidget {
 
             const Divider(height: 16),
 
-            // Bottom Row: Quantity adjuster, Price, and Line Discount Trigger
-            Row(
-              children: [
-                // Quantity Stepper
-                Container(
+            // Bottom Row: Quantity adjuster, Line Discount Trigger, and Price
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final stepper = Container(
                   height: 34,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
@@ -135,6 +212,10 @@ class PosCartItemCard extends StatelessWidget {
                       ),
                       InkWell(
                         onTap: () {
+                          if (item.isSerialTracked) {
+                            onEditSelection?.call();
+                            return;
+                          }
                           if (item.maxStock == null || item.qty < item.maxStock!) {
                             onQtyChanged(item.qty + 1);
                           }
@@ -142,9 +223,10 @@ class PosCartItemCard extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           child: Icon(
-                            Icons.plus_one,
+                            Icons.add,
                             size: 14,
-                            color: (item.maxStock != null && item.qty >= item.maxStock!)
+                            color: (item.isSerialTracked && onEditSelection == null) ||
+                                    (item.maxStock != null && item.qty >= item.maxStock!)
                                 ? AppColors.textMuted
                                 : AppColors.textSecondary,
                           ),
@@ -152,11 +234,9 @@ class PosCartItemCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
+                );
 
-                // Line Discount Button
-                InkWell(
+                final discountBtn = InkWell(
                   onTap: () {
                     showDialog(
                       context: context,
@@ -205,34 +285,60 @@ class PosCartItemCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
+                );
 
-                const Spacer(),
-
-                // Price and Line Net Total
-                Column(
+                final priceCol = Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (hasDiscount) ...[
+                    if (hasDiscount)
                       Text(
                         '₹${item.baseTotal.toStringAsFixed(2)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption.copyWith(
                           decoration: TextDecoration.lineThrough,
                           color: AppColors.textMuted,
                           fontSize: 10,
                         ),
                       ),
-                    ],
                     Text(
                       '₹${item.lineNetTotal.toStringAsFixed(2)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTypography.monoBold.copyWith(
                         fontSize: 15,
                         color: AppColors.textPrimary,
                       ),
                     ),
                   ],
-                ),
-              ],
+                );
+
+                if (constraints.maxWidth < 280) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [stepper, discountBtn],
+                      ),
+                      const SizedBox(height: 6),
+                      Align(alignment: Alignment.centerRight, child: priceCol),
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    stepper,
+                    const SizedBox(width: AppSpacing.sm),
+                    discountBtn,
+                    const SizedBox(width: 6),
+                    Expanded(child: priceCol),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -253,12 +359,16 @@ class PosCartItemCard extends StatelessWidget {
         children: [
           Icon(icon, size: 10, color: color),
           const SizedBox(width: 3),
-          Text(
-            label,
-            style: AppTypography.caption.copyWith(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: color,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.caption.copyWith(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
             ),
           ),
         ],

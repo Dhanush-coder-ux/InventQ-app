@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -6,6 +7,18 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/dashboard_models.dart';
+
+class _YAxisScale {
+  final double minY;
+  final double maxY;
+  final double interval;
+
+  const _YAxisScale({
+    required this.minY,
+    required this.maxY,
+    required this.interval,
+  });
+}
 
 class RevenueTrendChartCard extends StatefulWidget {
   final List<TrendPoint> trendPoints;
@@ -22,7 +35,75 @@ class RevenueTrendChartCard extends StatefulWidget {
 }
 
 class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
-  int? touchedIndex;
+  static double _niceStep(double roughStep) {
+    if (!roughStep.isFinite || roughStep <= 0) return 250.0;
+    final magnitude =
+        math.pow(10, (math.log(roughStep) / math.ln10).floor()).toDouble();
+    final fraction = roughStep / magnitude;
+    const steps = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.5, 10.0];
+    for (final s in steps) {
+      if (fraction <= s) return s * magnitude;
+    }
+    return 10.0 * magnitude;
+  }
+
+  static _YAxisScale _computeYScale(List<TrendPoint> points) {
+    final values = <double>[];
+    for (final p in points) {
+      if (p.revenue.isFinite) values.add(p.revenue);
+      if (p.profit.isFinite) values.add(p.profit);
+    }
+    if (values.isEmpty) {
+      return const _YAxisScale(minY: 0.0, maxY: 1000.0, interval: 250.0);
+    }
+
+    final rawMin = values.reduce(math.min);
+    final rawMax = values.reduce(math.max);
+    final baseMin = math.min(0.0, rawMin);
+    final baseMax = math.max(0.0, rawMax);
+    final span = baseMax - baseMin;
+
+    if (span <= 0) {
+      return const _YAxisScale(minY: 0.0, maxY: 1000.0, interval: 250.0);
+    }
+
+    final paddedMax = baseMax > 0 ? baseMax + span * 0.14 : 0.0;
+    final paddedMin = baseMin < 0 ? baseMin - span * 0.14 : 0.0;
+    final interval = _niceStep((paddedMax - paddedMin) / 4);
+
+    var minY = paddedMin < 0 ? (paddedMin / interval).floor() * interval : 0.0;
+    var maxY = paddedMax > 0 ? (paddedMax / interval).ceil() * interval : 0.0;
+
+    if (maxY - minY <= 0) {
+      maxY = minY + interval;
+    }
+
+    return _YAxisScale(minY: minY, maxY: maxY, interval: interval);
+  }
+
+  static String _formatAxisValue(double value) {
+    if (value.abs() < 0.005) return CurrencyFormatter.formatShort(0);
+    return CurrencyFormatter.formatShort(value);
+  }
+
+  double _computeLeftReservedSize(_YAxisScale scale) {
+    var maxChars = 3;
+    for (var i = 0; i <= 12; i++) {
+      final tick = scale.minY + i * scale.interval;
+      if (tick > scale.maxY + scale.interval * 0.01) break;
+      final label = _formatAxisValue(tick);
+      if (label.length > maxChars) maxChars = label.length;
+    }
+    return (maxChars * 6.0 + 12.0).clamp(48.0, 74.0);
+  }
+
+  bool _shouldShowBottomLabel(int index, int count, int step) {
+    if (count <= 1) return index == 0;
+    if (index == 0 || index == count - 1) return true;
+    if (index % step != 0) return false;
+    // Avoid colliding with the final label at (count - 1).
+    return (count - 1 - index) >= (step * 0.6).ceil();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,185 +111,280 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
       return const SizedBox.shrink();
     }
 
-    final maxRevenue = widget.trendPoints
-        .map((p) => p.revenue)
-        .reduce((a, b) => a > b ? a : b);
-    final maxY = maxRevenue > 0 ? maxRevenue * 1.25 : 1000.0;
+    final scale = _computeYScale(widget.trendPoints);
+    final leftReservedSize = _computeLeftReservedSize(scale);
+    const rightReservedSize = 14.0;
+    const topReservedSize = 10.0;
+    const bottomReservedSize = 28.0;
+
+    final pointCount = widget.trendPoints.length;
+    final minX = pointCount == 1 ? -0.5 : 0.0;
+    final maxX = pointCount == 1 ? 0.5 : (pointCount - 1).toDouble();
+
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Revenue & Profit Trends', style: AppTypography.h4),
+        const SizedBox(height: 2),
+        Text(
+          'Performance overview',
+          style: AppTypography.caption.copyWith(color: AppColors.textTertiary),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+
+    final legend = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: 4,
+      children: [
+        _legendItem('Revenue', AppColors.primary),
+        _legendItem('Profit', AppColors.accentGold),
+      ],
+    );
 
     return AppCard(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Card Title & Legend
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompactHeader = constraints.maxWidth < 275;
+          final chartHeight =
+              (constraints.maxWidth * 0.54).clamp(178.0, 224.0);
+          final plotWidth = math.max(
+            120.0,
+            constraints.maxWidth - leftReservedSize - rightReservedSize,
+          );
+          final maxReadableLabels = (plotWidth / 56.0).floor().clamp(2, 7);
+          final xStep = pointCount <= maxReadableLabels
+              ? 1
+              : (pointCount / maxReadableLabels).ceil();
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
+              if (isCompactHeader) ...[
+                titleBlock,
+                const SizedBox(height: AppSpacing.xs),
+                legend,
+              ] else
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Revenue & Profit Trends', style: AppTypography.h4),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Performance overview',
-                      style: AppTypography.caption.copyWith(color: AppColors.textTertiary),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    Expanded(child: titleBlock),
+                    const SizedBox(width: AppSpacing.sm),
+                    legend,
                   ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              // Legend
-              Row(
-                children: [
-                  _legendItem('Revenue', AppColors.primary),
-                  const SizedBox(width: AppSpacing.sm),
-                  _legendItem('Profit', AppColors.accentGold),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: AppSpacing.md),
 
-          // Line Chart
-          SizedBox(
-            height: 190,
-            child: LineChart(
-              LineChartData(
-                minY: 0,
-                maxY: maxY,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: maxY / 4,
-                  getDrawingHorizontalLine: (value) => FlLine(
-                    color: AppColors.borderLight,
-                    strokeWidth: 1,
-                    dashArray: [4, 4],
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  show: true,
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 42,
-                      interval: maxY / 4,
-                      getTitlesWidget: (value, meta) {
-                        if (value == 0) return const SizedBox.shrink();
-                        return Text(
-                          CurrencyFormatter.formatShort(value),
-                          style: AppTypography.caption.copyWith(
-                            fontSize: 9,
-                            color: AppColors.textTertiary,
+              // Clipped Line Chart
+              ClipRect(
+                child: SizedBox(
+                  height: chartHeight,
+                  width: double.infinity,
+                  child: LineChart(
+                    LineChartData(
+                      minX: minX,
+                      maxX: maxX,
+                      minY: scale.minY,
+                      maxY: scale.maxY,
+                      clipData: const FlClipData.all(),
+                      extraLinesData: scale.minY < 0
+                          ? ExtraLinesData(
+                              horizontalLines: [
+                                HorizontalLine(
+                                  y: 0,
+                                  color: AppColors.border,
+                                  strokeWidth: 1,
+                                ),
+                              ],
+                            )
+                          : const ExtraLinesData(),
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: scale.interval,
+                        getDrawingHorizontalLine: (value) => FlLine(
+                          color: AppColors.borderLight,
+                          strokeWidth: 1,
+                          dashArray: [4, 4],
+                        ),
+                      ),
+                      titlesData: FlTitlesData(
+                        show: true,
+                        topTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: topReservedSize,
+                            getTitlesWidget: (_, _) => const SizedBox.shrink(),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 26,
-                      interval: 1,
-                      getTitlesWidget: (value, meta) {
-                        final index = value.toInt();
-                        if (index < 0 || index >= widget.trendPoints.length) {
-                          return const SizedBox.shrink();
-                        }
-                        // Skip some labels on tight screens if many points
-                        if (widget.trendPoints.length > 7 && index % 2 != 0) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            widget.trendPoints[index].label,
-                            style: AppTypography.caption.copyWith(
-                              fontSize: 10,
-                              color: AppColors.textSecondary,
+                        ),
+                        rightTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: rightReservedSize,
+                            getTitlesWidget: (_, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: leftReservedSize,
+                            interval: scale.interval,
+                            getTitlesWidget: (value, meta) {
+                              if (value < scale.minY - 0.01 ||
+                                  value > scale.maxY + 0.01) {
+                                return const SizedBox.shrink();
+                              }
+                              return SideTitleWidget(
+                                meta: meta,
+                                space: 6,
+                                child: Text(
+                                  _formatAxisValue(value),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  textAlign: TextAlign.right,
+                                  style: AppTypography.caption.copyWith(
+                                    fontSize: 9.5,
+                                    color: AppColors.textTertiary,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: bottomReservedSize,
+                            interval: 1,
+                            getTitlesWidget: (value, meta) {
+                              if ((value - value.roundToDouble()).abs() > 0.01) {
+                                return const SizedBox.shrink();
+                              }
+                              final index = value.round();
+                              if (index < 0 || index >= pointCount) {
+                                return const SizedBox.shrink();
+                              }
+                              if (!_shouldShowBottomLabel(index, pointCount, xStep)) {
+                                return const SizedBox.shrink();
+                              }
+                              return SideTitleWidget(
+                                meta: meta,
+                                space: 8,
+                                fitInside: SideTitleFitInsideData.fromTitleMeta(
+                                  meta,
+                                  enabled: true,
+                                  distanceFromEdge: 0,
+                                ),
+                                child: Text(
+                                  widget.trendPoints[index].label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: AppTypography.caption.copyWith(
+                                    fontSize: 10,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      borderData: FlBorderData(show: false),
+                      lineTouchData: LineTouchData(
+                        touchTooltipData: LineTouchTooltipData(
+                          fitInsideHorizontally: true,
+                          fitInsideVertically: true,
+                          getTooltipColor: (_) => AppColors.surface,
+                          tooltipBorder: const BorderSide(color: AppColors.borderLight),
+                          tooltipBorderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                          getTooltipItems: (touchedSpots) {
+                            return touchedSpots.map((spot) {
+                              final isRevenue = spot.barIndex == 0;
+                              final label = isRevenue ? 'Rev' : 'Profit';
+                              return LineTooltipItem(
+                                '$label: ${CurrencyFormatter.format(spot.y)}',
+                                AppTypography.captionBold.copyWith(
+                                  color: isRevenue
+                                      ? AppColors.primary
+                                      : AppColors.accentGold,
+                                  fontSize: 11,
+                                ),
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
+                      lineBarsData: [
+                        // Revenue Line
+                        LineChartBarData(
+                          spots: widget.trendPoints.asMap().entries.map((entry) {
+                            return FlSpot(entry.key.toDouble(), entry.value.revenue);
+                          }).toList(),
+                          isCurved: pointCount > 2,
+                          curveSmoothness: 0.3,
+                          preventCurveOverShooting: true,
+                          color: AppColors.primary,
+                          barWidth: 2.8,
+                          isStrokeCapRound: true,
+                          dotData: FlDotData(
+                            show: pointCount <= 8,
+                            getDotPainter: (spot, percent, barData, index) =>
+                                FlDotCirclePainter(
+                              radius: 3,
+                              color: AppColors.primary,
+                              strokeWidth: 1.5,
+                              strokeColor: Colors.white,
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                lineTouchData: LineTouchData(
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => AppColors.surface,
-                    tooltipBorder: const BorderSide(color: AppColors.borderLight),
-                    tooltipBorderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    getTooltipItems: (touchedSpots) {
-                      return touchedSpots.map((spot) {
-                        final isRevenue = spot.barIndex == 0;
-                        final label = isRevenue ? 'Rev' : 'Profit';
-                        return LineTooltipItem(
-                          '$label: ${CurrencyFormatter.format(spot.y)}',
-                          AppTypography.captionBold.copyWith(
-                            color: isRevenue ? AppColors.primary : AppColors.accentGold,
-                            fontSize: 11,
+                          belowBarData: BarAreaData(
+                            show: true,
+                            applyCutOffY: true,
+                            cutOffY: 0,
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                AppColors.primary.withAlpha(50),
+                                AppColors.primary.withAlpha(0),
+                              ],
+                            ),
                           ),
-                        );
-                      }).toList();
-                    },
+                        ),
+                        // Profit Line
+                        LineChartBarData(
+                          spots: widget.trendPoints.asMap().entries.map((entry) {
+                            return FlSpot(entry.key.toDouble(), entry.value.profit);
+                          }).toList(),
+                          isCurved: pointCount > 2,
+                          curveSmoothness: 0.3,
+                          preventCurveOverShooting: true,
+                          color: AppColors.accentGold,
+                          barWidth: 2.2,
+                          isStrokeCapRound: true,
+                          dotData: FlDotData(
+                            show: pointCount <= 8,
+                            getDotPainter: (spot, percent, barData, index) =>
+                                FlDotCirclePainter(
+                              radius: 2.5,
+                              color: AppColors.accentGold,
+                              strokeWidth: 1.2,
+                              strokeColor: Colors.white,
+                            ),
+                          ),
+                          belowBarData: BarAreaData(show: false),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                lineBarsData: [
-                  // Revenue Line
-                  LineChartBarData(
-                    spots: widget.trendPoints.asMap().entries.map((entry) {
-                      return FlSpot(entry.key.toDouble(), entry.value.revenue);
-                    }).toList(),
-                    isCurved: true,
-                    curveSmoothness: 0.35,
-                    color: AppColors.primary,
-                    barWidth: 3,
-                    isStrokeCapRound: true,
-                    dotData: FlDotData(
-                      show: widget.trendPoints.length <= 8,
-                      getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
-                        radius: 3,
-                        color: AppColors.primary,
-                        strokeWidth: 1.5,
-                        strokeColor: Colors.white,
-                      ),
-                    ),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          AppColors.primary.withAlpha(50),
-                          AppColors.primary.withAlpha(0),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Profit Line
-                  LineChartBarData(
-                    spots: widget.trendPoints.asMap().entries.map((entry) {
-                      return FlSpot(entry.key.toDouble(), entry.value.profit);
-                    }).toList(),
-                    isCurved: true,
-                    curveSmoothness: 0.35,
-                    color: AppColors.accentGold,
-                    barWidth: 2,
-                    isStrokeCapRound: true,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(show: false),
-                  ),
-                ],
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -225,7 +401,10 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
         const SizedBox(width: 4),
         Text(
           label,
-          style: AppTypography.captionBold.copyWith(color: AppColors.textSecondary, fontSize: 11),
+          style: AppTypography.captionBold.copyWith(
+            color: AppColors.textSecondary,
+            fontSize: 11,
+          ),
         ),
       ],
     );

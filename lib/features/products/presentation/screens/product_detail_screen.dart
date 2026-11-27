@@ -142,7 +142,10 @@ class ProductDetailScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Row(
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               'SKU: ${p.sku}',
@@ -151,18 +154,14 @@ class ProductDetailScreen extends ConsumerWidget {
                                 fontSize: 11,
                               ),
                             ),
-                            if (p.barcode.isNotEmpty) ...[
-                              const SizedBox(width: AppSpacing.xs),
-                              const Text('•', style: TextStyle(color: AppColors.textSecondary)),
-                              const SizedBox(width: AppSpacing.xs),
+                            if (p.barcode.isNotEmpty)
                               Text(
-                                'Barcode: ${p.barcode}',
+                                '• Barcode: ${p.barcode}',
                                 style: AppTypography.caption.copyWith(
                                   fontFamily: AppTypography.fontMono,
                                   fontSize: 11,
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ],
@@ -292,8 +291,9 @@ class ProductDetailScreen extends ConsumerWidget {
                       style: AppTypography.caption.copyWith(fontFamily: AppTypography.fontMono, fontSize: 11),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: 4,
                       children: [
                         Text(
                           'Sell: ₹${v.sellingPrice.toStringAsFixed(2)}',
@@ -356,9 +356,13 @@ class ProductDetailScreen extends ConsumerWidget {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                b.batchNumber,
-                                style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                              Expanded(
+                                child: Text(
+                                  b.batchNumber,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                                ),
                               ),
                               const SizedBox(width: AppSpacing.xs),
                               if (b.isExpired)
@@ -517,12 +521,17 @@ class ProductDetailScreen extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          m.type.toUpperCase(),
-                          style: AppTypography.captionBold.copyWith(
-                            color: isIn ? AppColors.success : AppColors.error,
+                        Expanded(
+                          child: Text(
+                            m.type.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.captionBold.copyWith(
+                              color: isIn ? AppColors.success : AppColors.error,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           '${isIn ? '+' : ''}${m.quantity.toInt()} ${p.unitName}',
                           style: AppTypography.bodySmall.copyWith(
@@ -591,7 +600,15 @@ class ProductDetailScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(ph.poNumber, style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold)),
+                  Expanded(
+                    child: Text(
+                      ph.poNumber,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Text(
                     DateFormat('dd MMM yyyy').format(ph.date),
                     style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
@@ -606,12 +623,14 @@ class ProductDetailScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildCostCol('Purchase Price', '₹${ph.unitPrice.toStringAsFixed(2)}'),
-                  _buildCostCol('Allocated Freight', '+₹${ph.allocatedCharges.toStringAsFixed(2)}'),
-                  _buildCostCol(
-                    'True Landed Cost',
-                    '₹${ph.landedCost.toStringAsFixed(2)}',
-                    isHighlight: true,
+                  Expanded(child: _buildCostCol('Purchase Price', '₹${ph.unitPrice.toStringAsFixed(2)}')),
+                  Expanded(child: _buildCostCol('Allocated Freight', '+₹${ph.allocatedCharges.toStringAsFixed(2)}')),
+                  Expanded(
+                    child: _buildCostCol(
+                      'True Landed Cost',
+                      '₹${ph.landedCost.toStringAsFixed(2)}',
+                      isHighlight: true,
+                    ),
                   ),
                 ],
               ),
@@ -626,9 +645,16 @@ class ProductDetailScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: AppTypography.caption.copyWith(fontSize: 10, color: AppColors.textSecondary)),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.caption.copyWith(fontSize: 10, color: AppColors.textSecondary),
+        ),
         Text(
           val,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: AppTypography.captionBold.copyWith(
             color: isHighlight ? AppColors.primary : AppColors.textPrimary,
             fontSize: 12,
@@ -642,10 +668,19 @@ class ProductDetailScreen extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTypography.caption.copyWith(color: AppColors.textSecondary)),
-          Text(value, style: AppTypography.captionBold),
+          Expanded(
+            child: Text(label, style: AppTypography.caption.copyWith(color: AppColors.textSecondary)),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppTypography.captionBold,
+            ),
+          ),
         ],
       ),
     );

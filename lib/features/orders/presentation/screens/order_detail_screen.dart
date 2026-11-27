@@ -115,27 +115,26 @@ class _OrderDetailBody extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     AppBadge(
                       label: order.origin,
                       type: AppBadgeType.sales,
                       showDot: false,
                     ),
-                    const SizedBox(width: 8),
                     AppBadge(
                       label: order.status.displayLabel,
                       type: orderStatusBadgeType(order.status),
                     ),
-                    if (order.hasReturn) ...[
-                      const SizedBox(width: 8),
+                    if (order.hasReturn)
                       AppBadge(
                         label: order.isPartiallyReturned
                             ? 'Partially Returned'
                             : 'Returned',
                         type: AppBadgeType.salesReturn,
                       ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -200,8 +199,14 @@ class _OrderDetailBody extends ConsumerWidget {
                     const Icon(Icons.phone_outlined,
                         size: 16, color: AppColors.textSecondary),
                     const SizedBox(width: 8),
-                    Text(order.customerPhone, style: AppTypography.monoMedium),
-                    const Spacer(),
+                    Expanded(
+                      child: Text(
+                        order.customerPhone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.monoMedium,
+                      ),
+                    ),
                     IconButton(
                       icon: const Icon(Icons.copy_rounded, size: 16),
                       tooltip: 'Copy phone',
@@ -417,13 +422,22 @@ class _OrderDetailBody extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'CGST: ${formatOrderCurrency(breakdown.cgst)}',
-                        style: AppTypography.caption,
+                      Flexible(
+                        child: Text(
+                          'CGST: ${formatOrderCurrency(breakdown.cgst)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption,
+                        ),
                       ),
-                      Text(
-                        'SGST: ${formatOrderCurrency(breakdown.sgst)}',
-                        style: AppTypography.caption,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'SGST: ${formatOrderCurrency(breakdown.sgst)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption,
+                        ),
                       ),
                     ],
                   ),
@@ -432,7 +446,8 @@ class _OrderDetailBody extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Total Payable', style: AppTypography.h4),
+                    Expanded(child: Text('Total Payable', style: AppTypography.h4)),
+                    const SizedBox(width: 8),
                     Text(
                       formatOrderCurrency(breakdown.grandTotal),
                       style: AppTypography.monoBold.copyWith(
@@ -515,7 +530,8 @@ class _OrderDetailBody extends ConsumerWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: AppTypography.bodySmall),
+        Expanded(child: Text(label, style: AppTypography.bodySmall)),
+        const SizedBox(width: 8),
         Text(
           value,
           style: AppTypography.monoMedium.copyWith(
@@ -561,10 +577,15 @@ class _OrderDetailBody extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Request #${rr.id.substring(0, rr.id.length.clamp(0, 8)).toUpperCase()}',
-                        style: AppTypography.captionBold,
+                      Expanded(
+                        child: Text(
+                          'Request #${rr.id.substring(0, rr.id.length.clamp(0, 8)).toUpperCase()}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.captionBold,
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       AppBadge(
                         label: rr.status.displayLabel,
                         type: returnStatusBadgeType(rr.status),

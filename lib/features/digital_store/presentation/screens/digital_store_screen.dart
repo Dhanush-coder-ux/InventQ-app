@@ -453,7 +453,12 @@ class _DigitalStoreScreenState extends ConsumerState<DigitalStoreScreen> {
           ],
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Failed to load Digital Store: $err')),
+        error: (err, _) => Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Text('Failed to load Digital Store: $err', textAlign: TextAlign.center),
+          ),
+        ),
       ),
     );
   }

@@ -70,18 +70,21 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Filter Stock Movements',
-                style: AppTypography.titleLarge.copyWith(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  'Filter Stock Movements',
+                  style: AppTypography.titleLarge.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               IconButton(
@@ -167,6 +170,7 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
             ],
           ),
         ],
+        ),
       ),
     );
   }

@@ -219,10 +219,12 @@ class ApiSalesRepository implements ISalesRepository {
           itemPayments[fallbackMode] = 0.0;
         }
 
-        final serialInfos = retItem.selectedSerials
-            .where((s) => s.trim().isNotEmpty)
-            .map((s) => {'id': s.trim(), 'name': s.trim()})
-            .toList();
+        final serialInfos = _buildValidatedSerialInfos(
+          serialNumbers: retItem.selectedSerials,
+          primaryIds: retItem.selectedSerialIds,
+          fallbackIds: orig?.serialIds ?? const {},
+          contextLabel: 'return item ${orig?.name ?? retItem.productId}',
+        );
 
         await _apiClient.post(
           ApiEndpoints.returns,
@@ -245,11 +247,22 @@ class ApiSalesRepository implements ISalesRepository {
         );
       }
     } else {
+      if (request.replacementItems.isEmpty) {
+        throw ArgumentError(
+          'Replacement items cannot be empty for an exchange.',
+        );
+      }
       final exchangeItems = nonZero.map((i) {
-        final serialInfos = i.selectedSerials
-            .where((s) => s.trim().isNotEmpty)
-            .map((s) => {'id': s.trim(), 'name': s.trim()})
-            .toList();
+        final orig = sale.items.cast<SaleItemModel?>().firstWhere(
+              (s) => s != null && (s.id == i.itemId || s.productId == i.productId),
+              orElse: () => null,
+            );
+        final serialInfos = _buildValidatedSerialInfos(
+          serialNumbers: i.selectedSerials,
+          primaryIds: i.selectedSerialIds,
+          fallbackIds: orig?.serialIds ?? const {},
+          contextLabel: 'exchange return item ${orig?.name ?? i.productId}',
+        );
         return {
           'order_item_id': i.itemId,
           'quantity': i.returnQty,
@@ -262,10 +275,18 @@ class ApiSalesRepository implements ISalesRepository {
       }).toList();
 
       final replacementItems = request.replacementItems.map((rep) {
-        final serialInfos = rep.serialNumbers
-            .where((s) => s.trim().isNotEmpty)
-            .map((s) => {'id': s.trim(), 'name': s.trim()})
-            .toList();
+        if (rep.isSerialTracked &&
+            rep.serialNumbers.where((s) => s.trim().isNotEmpty).length !=
+                rep.qty.round()) {
+          throw ArgumentError(
+            'Replacement item ${rep.name} requires ${rep.qty.round()} serial(s).',
+          );
+        }
+        final serialInfos = _buildValidatedSerialInfos(
+          serialNumbers: rep.serialNumbers,
+          primaryIds: rep.serialIds,
+          contextLabel: 'replacement item ${rep.name}',
+        );
         return <String, dynamic>{
           'product_id': rep.inventoryId,
           if (rep.variantId != null && rep.variantId!.isNotEmpty)
@@ -305,5 +326,26 @@ class ApiSalesRepository implements ISalesRepository {
 
     final refreshed = await getSaleById(sale.id);
     return refreshed ?? sale;
+  }
+
+  List<Map<String, dynamic>> _buildValidatedSerialInfos({
+    required List<String> serialNumbers,
+    required Map<String, String> primaryIds,
+    Map<String, String> fallbackIds = const {},
+    required String contextLabel,
+  }) {
+    final result = <Map<String, dynamic>>[];
+    for (final raw in serialNumbers) {
+      final sn = raw.trim();
+      if (sn.isEmpty) continue;
+      final realId = (primaryIds[sn] ?? fallbackIds[sn] ?? '').trim();
+      if (realId.isEmpty || realId.startsWith('ser-')) {
+        throw ArgumentError(
+          'Missing valid backend serial ID for serial "$sn" on $contextLabel.',
+        );
+      }
+      result.add({'id': realId, 'name': sn});
+    }
+    return result;
   }
 }

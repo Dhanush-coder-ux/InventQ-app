@@ -69,16 +69,22 @@ class AppButton extends StatelessWidget {
 
     final buttonStyle = _getDecoration();
 
-    Widget button = InkWell(
-      onTap: isLoading ? null : onPressed,
-      borderRadius: BorderRadius.circular(AppRadii.md),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        decoration: buttonStyle,
-        alignment: Alignment.center,
-        child: content,
+    Widget button = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: isLoading ? null : onPressed,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          constraints: BoxConstraints(minHeight: height),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: buttonStyle,
+          child: Center(
+            heightFactor: 1.0,
+            widthFactor: isFullWidth ? null : 1.0,
+            child: content,
+          ),
+        ),
       ),
     );
 
