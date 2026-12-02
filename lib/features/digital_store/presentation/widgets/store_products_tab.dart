@@ -15,96 +15,263 @@ import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/digital_store_model.dart';
 import '../../data/providers/digital_store_providers.dart';
 
-class StoreProductsTab extends ConsumerWidget {
+class StoreProductsTab extends ConsumerStatefulWidget {
   const StoreProductsTab({super.key});
 
+  @override
+  ConsumerState<StoreProductsTab> createState() => _StoreProductsTabState();
+}
+
+class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
   static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+  bool _selectionMode = false;
+  final Set<String> _selectedIds = {};
+  String _selectedCategory = 'All';
 
   Future<void> _openProductOverrideSheet(
     BuildContext context,
-    WidgetRef ref,
     StoreCatalogEntry entry,
   ) async {
     final p = entry.product;
+    final initialPrice = entry.override.onlineSellingPrice ?? p.onlineSellingPrice;
     final priceCtrl = TextEditingController(
-      text: entry.override.onlineSellingPrice?.toStringAsFixed(0) ?? '',
+      text: initialPrice != null ? initialPrice.toStringAsFixed(0) : '',
     );
+    final descCtrl = TextEditingController(
+      text: entry.override.description ?? p.description ?? '',
+    );
+    final detailCtrls = <({
+      String id,
+      TextEditingController title,
+      TextEditingController content,
+    })>[
+      for (final d in entry.override.additionalDetails.take(3))
+        (
+          id: d.id,
+          title: TextEditingController(text: d.title),
+          content: TextEditingController(text: d.content),
+        ),
+    ];
     var selectedPolicy = entry.override.returnPolicyOverride;
+    var isSaving = false;
 
-    await AppBottomSheet.show(
-      context: context,
-      title: 'Online Listing: ${p.name}',
-      child: StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Store Price: ${_inr.format(p.sellingPrice)}  ·  SKU: ${p.sku}',
-                  style: AppTypography.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text('Custom Online Price (₹)', style: AppTypography.label),
-                const SizedBox(height: AppSpacing.xs),
-                TextField(
-                  controller: priceCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    hintText: 'Leave blank to use Store Price (${p.sellingPrice.toStringAsFixed(0)})',
-                    prefixText: '₹ ',
+    try {
+      await AppBottomSheet.show(
+        context: context,
+        title: 'Online Listing: ${p.name}',
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Store Price: ${_inr.format(p.sellingPrice)}  ·  SKU: ${p.sku}',
+                    style: AppTypography.bodySmall,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text('Return Policy Override', style: AppTypography.label),
-                const SizedBox(height: AppSpacing.xs),
-                RadioGroup<ReturnPolicyPreset?>(
-                  groupValue: selectedPolicy,
-                  onChanged: (val) => setSheetState(() => selectedPolicy = val),
-                  child: Column(
+                  const SizedBox(height: AppSpacing.md),
+                  Text('Custom Online Price (₹)', style: AppTypography.label),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      hintText: 'Leave blank to use Store Price (${p.sellingPrice.toStringAsFixed(0)})',
+                      prefixText: '₹ ',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('Online Product Description', style: AppTypography.label),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      hintText: 'Describe highlights shown to online buyers...',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      RadioListTile<ReturnPolicyPreset?>(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text('Inherit Store Default Policy'),
-                        value: null,
-                      ),
-                      ...ReturnPolicyPreset.values.map(
-                        (preset) => RadioListTile<ReturnPolicyPreset?>(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(preset.title),
-                          subtitle: Text(preset.subtitle, style: AppTypography.caption),
-                          value: preset,
+                      Text('Additional Highlights (${detailCtrls.length}/3)', style: AppTypography.label),
+                      if (detailCtrls.length < 3)
+                        TextButton.icon(
+                          onPressed: () {
+                            setSheetState(() {
+                              detailCtrls.add((
+                                id: 'detail-${DateTime.now().microsecondsSinceEpoch}',
+                                title: TextEditingController(),
+                                content: TextEditingController(),
+                              ));
+                            });
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: const Text('Add Section'),
                         ),
-                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  text: 'Save Online Settings',
-                  isFullWidth: true,
-                  onPressed: () {
-                    final parsed = double.tryParse(priceCtrl.text.trim());
-                    ref.read(digitalStoreRepositoryProvider).updateProductOverride(
-                          p.id,
-                          ProductOnlineOverride(
-                            onlineSellingPrice: (parsed != null && parsed > 0) ? parsed : null,
-                            returnPolicyOverride: selectedPolicy,
+                  for (var i = 0; i < detailCtrls.length; i++) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: detailCtrls[i].title,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Heading',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
+                                onPressed: () {
+                                  setSheetState(() {
+                                    final removed = detailCtrls.removeAt(i);
+                                    removed.title.dispose();
+                                    removed.content.dispose();
+                                  });
+                                },
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: detailCtrls[i].content,
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText: 'Details',
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Text('Return Policy Override', style: AppTypography.label),
+                  const SizedBox(height: AppSpacing.xs),
+                  RadioGroup<ReturnPolicyPreset?>(
+                    groupValue: selectedPolicy,
+                    onChanged: (val) => setSheetState(() => selectedPolicy = val),
+                    child: Column(
+                      children: [
+                        RadioListTile<ReturnPolicyPreset?>(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Inherit Store Default Policy'),
+                          value: null,
+                        ),
+                        ...ReturnPolicyPreset.values.map(
+                          (preset) => RadioListTile<ReturnPolicyPreset?>(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(preset.title),
+                            subtitle: Text(preset.subtitle, style: AppTypography.caption),
+                            value: preset,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    text: 'Save Online Settings',
+                    isFullWidth: true,
+                    isLoading: isSaving,
+                    onPressed: () async {
+                      setSheetState(() => isSaving = true);
+                      try {
+                        final parsed = double.tryParse(priceCtrl.text.trim());
+                        final details = detailCtrls
+                            .where(
+                              (c) => c.title.text.trim().isNotEmpty || c.content.text.trim().isNotEmpty,
+                            )
+                            .map(
+                              (c) => StoreAdditionalDetail(
+                                id: c.id,
+                                title: c.title.text.trim(),
+                                content: c.content.text.trim(),
+                              ),
+                            )
+                            .toList();
+                        await ref.read(digitalStoreRepositoryProvider).updateProductOverride(
+                              p.id,
+                              ProductOnlineOverride(
+                                onlineSellingPrice: (parsed != null && parsed > 0) ? parsed : null,
+                                returnPolicyOverride: selectedPolicy,
+                                description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+                                additionalDetails: details,
+                                visibleOnline: p.visibleOnline,
+                              ),
+                            );
+                        ref.invalidate(productsListProvider);
+                        ref.read(digitalStoreVersionProvider.notifier).state++;
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                      } catch (e) {
+                        setSheetState(() => isSaving = false);
+                        if (!ctx.mounted) return;
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(content: Text('Failed to update product: $e'), backgroundColor: AppColors.error),
                         );
-                    ref.read(digitalStoreVersionProvider.notifier).state++;
-                    Navigator.of(ctx).pop();
-                  },
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      priceCtrl.dispose();
+      descCtrl.dispose();
+      for (final c in detailCtrls) {
+        c.title.dispose();
+        c.content.dispose();
+      }
+    }
+  }
+
+  Future<void> _runBulkToggle(bool visible) async {
+    if (_selectedIds.isEmpty) return;
+    try {
+      final result = await ref
+          .read(digitalStoreRepositoryProvider)
+          .bulkToggleProductVisibility(_selectedIds.toList(), visible);
+      ref.invalidate(productsListProvider);
+      ref.read(digitalStoreVersionProvider.notifier).state++;
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _selectionMode = false;
+      });
+      final skippedNote = result.skippedNoImage > 0
+          ? ' (${result.skippedNoImage} skipped: image required)'
+          : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${result.updated} products updated$skippedNote'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bulk update failed: $e'), backgroundColor: AppColors.error),
+      );
+    }
   }
 
   AppBadgeType _stockBadgeType(ProductModel p) {
@@ -115,61 +282,151 @@ class StoreProductsTab extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final filter = ref.watch(storeProductFilterProvider);
     final entriesAsync = ref.watch(storeCatalogEntriesProvider);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
-      children: [
-        AppSearchBar(
-          hint: 'Search online products, SKU, category...',
-          onChanged: (val) => ref.read(storeProductSearchProvider.notifier).state = val,
-          onClear: () => ref.read(storeProductSearchProvider.notifier).state = '',
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(productsListProvider);
+        ref.read(digitalStoreVersionProvider.notifier).state++;
+      },
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+        children: [
+          AppSearchBar(
+            hint: 'Search online products, SKU, category...',
+            onChanged: (val) => ref.read(storeProductSearchProvider.notifier).state = val,
+            onClear: () => ref.read(storeProductSearchProvider.notifier).state = '',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
             children: [
-              _chip('All Products', filter == StoreProductVisibilityFilter.all, () {
-                ref.read(storeProductFilterProvider.notifier).state =
-                    StoreProductVisibilityFilter.all;
-              }),
-              const SizedBox(width: AppSpacing.xs),
-              _chip('Visible Online', filter == StoreProductVisibilityFilter.visibleOnly, () {
-                ref.read(storeProductFilterProvider.notifier).state =
-                    StoreProductVisibilityFilter.visibleOnly;
-              }),
-              const SizedBox(width: AppSpacing.xs),
-              _chip('Hidden', filter == StoreProductVisibilityFilter.hiddenOnly, () {
-                ref.read(storeProductFilterProvider.notifier).state =
-                    StoreProductVisibilityFilter.hiddenOnly;
-              }),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _chip('All Products', filter == StoreProductVisibilityFilter.all, () {
+                        ref.read(storeProductFilterProvider.notifier).state =
+                            StoreProductVisibilityFilter.all;
+                      }),
+                      const SizedBox(width: AppSpacing.xs),
+                      _chip('Visible Online', filter == StoreProductVisibilityFilter.visibleOnly, () {
+                        ref.read(storeProductFilterProvider.notifier).state =
+                            StoreProductVisibilityFilter.visibleOnly;
+                      }),
+                      const SizedBox(width: AppSpacing.xs),
+                      _chip('Hidden', filter == StoreProductVisibilityFilter.hiddenOnly, () {
+                        ref.read(storeProductFilterProvider.notifier).state =
+                            StoreProductVisibilityFilter.hiddenOnly;
+                      }),
+                    ],
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _selectionMode = !_selectionMode;
+                    if (!_selectionMode) _selectedIds.clear();
+                  });
+                },
+                icon: Icon(
+                  _selectionMode ? Icons.close_rounded : Icons.checklist_rounded,
+                  size: 16,
+                ),
+                label: Text(_selectionMode ? 'Cancel' : 'Bulk'),
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        entriesAsync.when(
-          data: (entries) {
-            if (entries.isEmpty) {
-              return const AppEmptyState(
-                icon: Icons.inventory_2_outlined,
-                title: 'No matching products',
-                description: 'Adjust your search or visibility filter to inspect catalog items.',
+          if (_selectionMode && _selectedIds.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLighter,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(color: AppColors.primaryLight),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${_selectedIds.length} selected',
+                      style: AppTypography.captionBold.copyWith(color: AppColors.primaryDark),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _runBulkToggle(true),
+                    child: const Text('Publish'),
+                  ),
+                  TextButton(
+                    onPressed: () => _runBulkToggle(false),
+                    style: TextButton.styleFrom(foregroundColor: AppColors.warning),
+                    child: const Text('Hide'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          entriesAsync.when(
+            data: (entries) {
+              final categories = <String>{
+                'All',
+                ...entries
+                    .map((e) => e.product.categoryName.trim())
+                    .where((c) => c.isNotEmpty),
+              };
+              final visibleEntries = _selectedCategory == 'All'
+                  ? entries
+                  : entries
+                      .where((e) => e.product.categoryName.trim() == _selectedCategory)
+                      .toList();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (categories.length > 2) ...[
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: categories
+                            .map(
+                              (cat) => Padding(
+                                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                                child: _chip(cat, _selectedCategory == cat, () {
+                                  setState(() => _selectedCategory = cat);
+                                }),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  if (visibleEntries.isEmpty)
+                    const AppEmptyState(
+                      icon: Icons.inventory_2_outlined,
+                      title: 'No matching products',
+                      description: 'Adjust your search or visibility filter to inspect catalog items.',
+                    )
+                  else
+                    Column(
+                      children: visibleEntries.map((entry) => _buildProductCard(context, entry)).toList(),
+                    ),
+                ],
               );
-            }
-            return Column(
-              children: entries.map((entry) => _buildProductCard(context, ref, entry)).toList(),
-            );
-          },
-          loading: () => const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
+            },
+            loading: () => const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => Text('Error loading catalog: $e'),
           ),
-          error: (e, _) => Text('Error loading catalog: $e'),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -186,34 +443,80 @@ class StoreProductsTab extends ConsumerWidget {
     );
   }
 
-  Widget _buildProductCard(BuildContext context, WidgetRef ref, StoreCatalogEntry entry) {
+  Widget _buildProductCard(BuildContext context, StoreCatalogEntry entry) {
     final p = entry.product;
-    final onlinePrice = entry.override.onlineSellingPrice ?? p.sellingPrice;
+    final onlinePrice = entry.override.onlineSellingPrice ?? p.onlineSellingPrice ?? p.sellingPrice;
     final policyOverride = entry.override.returnPolicyOverride;
+    final hasImage = p.imageUrls.isNotEmpty;
+    final isSelected = _selectedIds.contains(p.id);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Opacity(
         opacity: p.visibleOnline ? 1.0 : 0.72,
         child: AppCard(
-          onTap: () => _openProductOverrideSheet(context, ref, entry),
+          borderColor: isSelected ? AppColors.primary : AppColors.border,
+          onTap: () {
+            if (_selectionMode) {
+              setState(() {
+                if (isSelected) {
+                  _selectedIds.remove(p.id);
+                } else {
+                  _selectedIds.add(p.id);
+                }
+              });
+              return;
+            }
+            _openProductOverrideSheet(context, entry);
+          },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
+                  if (_selectionMode)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.xs),
+                      child: Checkbox(
+                        value: isSelected,
+                        onChanged: (val) {
+                          setState(() {
+                            if (val == true) {
+                              _selectedIds.add(p.id);
+                            } else {
+                              _selectedIds.remove(p.id);
+                            }
+                          });
+                        },
+                      ),
+                    ),
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 44,
+                    height: 44,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: p.visibleOnline ? AppColors.primaryLighter : AppColors.surfaceMuted,
                       borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
-                    child: Icon(
-                      p.visibleOnline ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                      size: 19,
-                      color: p.visibleOnline ? AppColors.primary : AppColors.textMuted,
-                    ),
+                    child: hasImage
+                        ? Image.network(
+                            p.imageUrls.first,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Icon(
+                              p.visibleOnline
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 19,
+                              color: p.visibleOnline ? AppColors.primary : AppColors.textMuted,
+                            ),
+                          )
+                        : Icon(
+                            p.visibleOnline
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 19,
+                            color: p.visibleOnline ? AppColors.primary : AppColors.textMuted,
+                          ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
@@ -246,11 +549,32 @@ class StoreProductsTab extends ConsumerWidget {
                         value: p.visibleOnline,
                         activeTrackColor: AppColors.primary,
                         onChanged: (_) async {
-                          await ref
-                              .read(digitalStoreRepositoryProvider)
-                              .toggleProductOnlineVisibility(p.id);
-                          ref.invalidate(productsListProvider);
-                          ref.read(digitalStoreVersionProvider.notifier).state++;
+                          if (!p.visibleOnline && !hasImage) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Add at least one product image before publishing "${p.name}" online.',
+                                ),
+                                backgroundColor: AppColors.warning,
+                              ),
+                            );
+                            return;
+                          }
+                          try {
+                            await ref
+                                .read(digitalStoreRepositoryProvider)
+                                .toggleProductOnlineVisibility(p.id);
+                            ref.invalidate(productsListProvider);
+                            ref.read(digitalStoreVersionProvider.notifier).state++;
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.toString()),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
                         },
                       ),
                       Text(
@@ -274,6 +598,12 @@ class StoreProductsTab extends ConsumerWidget {
                         : 'Untracked',
                     type: _stockBadgeType(p),
                   ),
+                  if (!hasImage)
+                    const AppBadge(
+                      label: 'No Image',
+                      type: AppBadgeType.warning,
+                      showDot: false,
+                    ),
                   if (policyOverride != null)
                     AppBadge(
                       label: policyOverride.title,

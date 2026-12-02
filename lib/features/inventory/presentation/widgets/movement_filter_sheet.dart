@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:mobile_app/features/inventory/data/models/inventory_filter_model.dart';
 import 'package:mobile_app/features/inventory/data/models/stock_movement_model.dart';
 import 'package:mobile_app/core/theme/app_colors.dart';
@@ -8,11 +9,13 @@ import 'package:mobile_app/core/widgets/app_button.dart';
 class MovementFilterSheet extends StatefulWidget {
   final MovementFilterModel currentFilter;
   final ValueChanged<MovementFilterModel> onApply;
+  final List<String> availableLocations;
 
   const MovementFilterSheet({
     super.key,
     required this.currentFilter,
     required this.onApply,
+    this.availableLocations = const [],
   });
 
   @override
@@ -23,14 +26,20 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
   late MovementDirection _direction;
   late MovementType? _movementType;
   late String _location;
+  DateTime? _fromDate;
+  DateTime? _toDate;
 
-  final List<String> _locations = [
-    'All Locations',
-    'Warehouse A',
-    'Warehouse B',
-    'Cold Storage',
-    'Store Front',
-  ];
+  List<String> get _locations => <String>{
+        'All Locations',
+        if (widget.availableLocations.isEmpty) ...[
+          'Warehouse',
+          'Store Front',
+          'Supplier',
+          'Customer',
+        ] else
+          ...widget.availableLocations.where((l) => l.trim().isNotEmpty),
+        if (_location != 'All Locations') _location,
+      }.toList();
 
   @override
   void initState() {
@@ -38,6 +47,8 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
     _direction = widget.currentFilter.direction;
     _movementType = widget.currentFilter.movementType;
     _location = widget.currentFilter.location;
+    _fromDate = widget.currentFilter.fromDate;
+    _toDate = widget.currentFilter.toDate;
   }
 
   void _reset() {
@@ -45,6 +56,8 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
       _direction = MovementDirection.all;
       _movementType = null;
       _location = 'All Locations';
+      _fromDate = null;
+      _toDate = null;
     });
   }
 
@@ -54,9 +67,39 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
       movementType: _movementType,
       clearType: _movementType == null,
       location: _location,
+      fromDate: _fromDate,
+      clearFromDate: _fromDate == null,
+      toDate: _toDate,
+      clearToDate: _toDate == null,
     );
     widget.onApply(updated);
     Navigator.of(context).pop();
+  }
+
+  Future<void> _pickDate({required bool isFrom}) async {
+    final initial = isFrom
+        ? (_fromDate ?? DateTime.now())
+        : (_toDate ?? _fromDate ?? DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    setState(() {
+      if (isFrom) {
+        _fromDate = picked;
+        if (_toDate != null && _toDate!.isBefore(picked)) {
+          _toDate = picked;
+        }
+      } else {
+        _toDate = picked;
+        if (_fromDate != null && _fromDate!.isAfter(picked)) {
+          _fromDate = picked;
+        }
+      }
+    });
   }
 
   @override
@@ -143,6 +186,38 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
                       setState(() => _location = loc);
                     });
                   }).toList(),
+                ),
+                const SizedBox(height: 16),
+
+                _sectionTitle('DATE RANGE'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickDate(isFrom: true),
+                        icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                        label: Text(
+                          _fromDate != null
+                              ? DateFormat('dd MMM yyyy').format(_fromDate!)
+                              : 'From Date',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickDate(isFrom: false),
+                        icon: const Icon(Icons.event_outlined, size: 15),
+                        label: Text(
+                          _toDate != null
+                              ? DateFormat('dd MMM yyyy').format(_toDate!)
+                              : 'To Date',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

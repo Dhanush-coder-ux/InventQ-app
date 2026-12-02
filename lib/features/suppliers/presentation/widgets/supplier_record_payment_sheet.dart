@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -13,6 +15,7 @@ import '../../../purchases/data/models/purchase_model.dart';
 import '../../../purchases/data/providers/purchase_providers.dart';
 import '../../../purchases/data/providers/purchase_sync_helper.dart';
 import '../../../purchases/data/repositories/purchase_repository.dart';
+import '../../data/repositories/supplier_repository.dart';
 
 class SupplierRecordPaymentSheet extends ConsumerStatefulWidget {
   final String supplierId;
@@ -94,14 +97,51 @@ class _SupplierRecordPaymentSheetState
     });
 
     try {
-      await ref.read(purchaseRepositoryProvider).recordPayment(
-            supplierId: widget.supplierId,
-            purchaseId: selected.id,
-            amount: raw,
-            method: _method,
-            referenceNo: _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
-            notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-          );
+      final invLabel = selected.invoiceNo.isNotEmpty
+          ? selected.invoiceNo
+          : (selected.uiId.isNotEmpty ? selected.uiId : selected.id);
+      final notesText = _notesCtrl.text.trim().isNotEmpty
+          ? _notesCtrl.text.trim()
+          : 'Payment for purchase $invLabel';
+      final supplierRepo = ref.read(supplierRepositoryProvider);
+
+      if (supplierRepo is! MockSupplierRepository) {
+        await supplierRepo.updateOutstanding(
+          supplierId: widget.supplierId,
+          mode: 'DECREMENT',
+          amount: raw,
+          notes: notesText,
+          entityName: 'PURCHASE',
+          entityId: selected.id,
+          invoiceNo: invLabel,
+          paymentMethod: _method.apiValue,
+          clearedAmount: raw,
+          outstandingAmount: math.max(0.0, due - raw),
+        );
+        try {
+          await ref.read(purchaseRepositoryProvider).recordPayment(
+                supplierId: widget.supplierId,
+                purchaseId: selected.id,
+                amount: raw,
+                method: _method,
+                referenceNo:
+                    _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
+                notes: notesText,
+              );
+        } catch (_) {
+          // Matches React non-fatal purchase payment secondary call.
+        }
+      } else {
+        await ref.read(purchaseRepositoryProvider).recordPayment(
+              supplierId: widget.supplierId,
+              purchaseId: selected.id,
+              amount: raw,
+              method: _method,
+              referenceNo:
+                  _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
+              notes: notesText,
+            );
+      }
       invalidatePurchaseAndSupplierProviders(
         ref,
         supplierId: widget.supplierId,

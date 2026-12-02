@@ -36,6 +36,12 @@ abstract class IOrderRepository {
     required String code,
   });
 
+  Future<OrderModel> verifyDeliveryPublic({
+    required String shopId,
+    required String orderId,
+    required String code,
+  });
+
   Future<List<CustomerReturnRequest>> getReturnRequests({
     ReturnRequestFilterModel? filter,
   });

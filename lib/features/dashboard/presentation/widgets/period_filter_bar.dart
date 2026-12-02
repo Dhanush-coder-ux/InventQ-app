@@ -114,7 +114,9 @@ class PeriodFilterBar extends ConsumerWidget {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: DashboardPeriod.values.map((period) {
+                children: DashboardPeriod.values
+                    .where((p) => p != DashboardPeriod.week)
+                    .map((period) {
                   final isSelected = period == currentPeriod;
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),

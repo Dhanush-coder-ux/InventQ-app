@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../../data/models/product_model.dart';
 import '../../data/models/product_filter.dart';
 import '../../data/repositories/product_repository.dart';
@@ -20,6 +21,7 @@ final productDetailProvider =
 });
 
 final productCategoriesProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
   final repo = ref.watch(productRepositoryProvider);
   return repo.getCategories();
 });
@@ -30,6 +32,7 @@ final productBrandsProvider = FutureProvider<List<String>>((ref) async {
 });
 
 final productUnitsProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
   final repo = ref.watch(productRepositoryProvider);
   return repo.getUnits();
 });
@@ -120,6 +123,25 @@ class ProductActionNotifier extends StateNotifier<ProductActionState> {
     }
   }
 
+  Future<bool> bulkDeleteProducts(List<String> ids) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      await _repo.bulkDeleteProducts(ids);
+      state = state.copyWith(
+        isLoading: false,
+        successMessage: 'Deleted ${ids.length} product(s)',
+      );
+      _ref.invalidate(productsListProvider);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Bulk delete failed: $e',
+      );
+      return false;
+    }
+  }
+
   Future<ProductModel?> lookupBarcode(String barcode) async {
     try {
       return await _repo.getProductByBarcode(barcode);
@@ -130,6 +152,38 @@ class ProductActionNotifier extends StateNotifier<ProductActionState> {
 
   Future<bool> isSkuAvailable(String sku, {String? excludeProductId}) async {
     return _repo.checkSkuAvailable(sku, excludeProductId: excludeProductId);
+  }
+
+  Future<bool> isNameAvailable(String name) async {
+    try {
+      return await _repo.checkProductNameAvailable(name);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<List<String>> uploadProductImages(
+    String productId,
+    List<String> filePaths,
+  ) async {
+    final urls = await _repo.uploadProductImages(productId, filePaths);
+    _ref.invalidate(productDetailProvider(productId));
+    _ref.invalidate(productsListProvider);
+    return urls;
+  }
+
+  Future<void> deleteProductImages(String productId, List<String> urls) async {
+    await _repo.deleteProductImages(productId, urls);
+    _ref.invalidate(productDetailProvider(productId));
+    _ref.invalidate(productsListProvider);
+  }
+
+  Future<void> saveCustomFieldValues(
+    String productId,
+    Map<String, String> values,
+  ) async {
+    await _repo.upsertProductCustomFieldValues(productId, values);
+    _ref.invalidate(productDetailProvider(productId));
   }
 }
 

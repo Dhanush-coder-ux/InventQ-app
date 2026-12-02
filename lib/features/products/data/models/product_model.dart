@@ -348,11 +348,13 @@ class ProductModel {
   // Pricing & Tax
   final double? mrp;
   final double sellingPrice; // ALWAYS Inclusive of GST
+  final double? onlineSellingPrice;
   final double costPrice;
   final bool buyPriceTaxInclusive;
   final double gstRate; // 0, 5, 12, 18, 28
 
   // Discounts
+  final String discountType; // 'percent' | 'price'
   final double discountPercent;
   final double discountAmount;
   final DateTime? offerValidUntil;
@@ -379,6 +381,7 @@ class ProductModel {
   final List<StockMovementModel> stockMovements;
   final List<PurchaseHistoryItem> purchaseHistory;
   final List<String> imageUrls;
+  final Map<String, String> customFieldValues;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -396,9 +399,11 @@ class ProductModel {
     this.hsnCode,
     this.mrp,
     required this.sellingPrice,
+    this.onlineSellingPrice,
     required this.costPrice,
     this.buyPriceTaxInclusive = false,
     this.gstRate = 0.0,
+    this.discountType = 'percent',
     this.discountPercent = 0.0,
     this.discountAmount = 0.0,
     this.offerValidUntil,
@@ -419,6 +424,7 @@ class ProductModel {
     this.stockMovements = const [],
     this.purchaseHistory = const [],
     this.imageUrls = const [],
+    this.customFieldValues = const {},
     required this.createdAt,
     required this.updatedAt,
   });
@@ -459,7 +465,9 @@ class ProductModel {
       mrp: mrp,
       sellingPrice: sellingPrice,
       gstRate: gstRate,
+      discountType: discountType,
       discountPercent: discountPercent,
+      discountAmount: discountAmount,
       offerValidUntil: offerValidUntil,
       costPrice: costPrice,
       costGstInclusive: buyPriceTaxInclusive,
@@ -484,9 +492,11 @@ class ProductModel {
     String? hsnCode,
     double? mrp,
     double? sellingPrice,
+    double? onlineSellingPrice,
     double? costPrice,
     bool? buyPriceTaxInclusive,
     double? gstRate,
+    String? discountType,
     double? discountPercent,
     double? discountAmount,
     DateTime? offerValidUntil,
@@ -507,6 +517,7 @@ class ProductModel {
     List<StockMovementModel>? stockMovements,
     List<PurchaseHistoryItem>? purchaseHistory,
     List<String>? imageUrls,
+    Map<String, String>? customFieldValues,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -524,9 +535,11 @@ class ProductModel {
       hsnCode: hsnCode ?? this.hsnCode,
       mrp: mrp ?? this.mrp,
       sellingPrice: sellingPrice ?? this.sellingPrice,
+      onlineSellingPrice: onlineSellingPrice ?? this.onlineSellingPrice,
       costPrice: costPrice ?? this.costPrice,
       buyPriceTaxInclusive: buyPriceTaxInclusive ?? this.buyPriceTaxInclusive,
       gstRate: gstRate ?? this.gstRate,
+      discountType: discountType ?? this.discountType,
       discountPercent: discountPercent ?? this.discountPercent,
       discountAmount: discountAmount ?? this.discountAmount,
       offerValidUntil: offerValidUntil ?? this.offerValidUntil,
@@ -547,6 +560,7 @@ class ProductModel {
       stockMovements: stockMovements ?? this.stockMovements,
       purchaseHistory: purchaseHistory ?? this.purchaseHistory,
       imageUrls: imageUrls ?? this.imageUrls,
+      customFieldValues: customFieldValues ?? this.customFieldValues,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -566,9 +580,11 @@ class ProductModel {
         'hsnCode': hsnCode,
         'mrp': mrp,
         'sellingPrice': sellingPrice,
+        if (onlineSellingPrice != null) 'onlineSellingPrice': onlineSellingPrice,
         'costPrice': costPrice,
         'buyPriceTaxInclusive': buyPriceTaxInclusive,
         'gstRate': gstRate,
+        'discountType': discountType,
         'discountPercent': discountPercent,
         'discountAmount': discountAmount,
         'offerValidUntil': offerValidUntil?.toIso8601String(),
@@ -589,6 +605,7 @@ class ProductModel {
         'stockMovements': stockMovements.map((m) => m.toJson()).toList(),
         'purchaseHistory': purchaseHistory.map((p) => p.toJson()).toList(),
         'imageUrls': imageUrls,
+        'customFieldValues': customFieldValues,
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
       };
@@ -608,9 +625,13 @@ class ProductModel {
       hsnCode: json['hsnCode'] as String?,
       mrp: json['mrp'] != null ? (json['mrp'] as num).toDouble() : null,
       sellingPrice: (json['sellingPrice'] as num).toDouble(),
+      onlineSellingPrice: json['onlineSellingPrice'] != null
+          ? (json['onlineSellingPrice'] as num).toDouble()
+          : null,
       costPrice: (json['costPrice'] as num).toDouble(),
       buyPriceTaxInclusive: json['buyPriceTaxInclusive'] as bool? ?? false,
       gstRate: (json['gstRate'] as num?)?.toDouble() ?? 0.0,
+      discountType: json['discountType'] as String? ?? 'percent',
       discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0.0,
       discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
       offerValidUntil: json['offerValidUntil'] != null
@@ -656,6 +677,9 @@ class ProductModel {
               ?.map((e) => e as String)
               .toList() ??
           const [],
+      customFieldValues: (json['customFieldValues'] as Map?)
+              ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
+          const {},
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
     );

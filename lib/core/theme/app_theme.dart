@@ -21,6 +21,8 @@ class AppTheme {
         onPrimary: Colors.white,
         secondary: AppColors.accentGold,
         onSecondary: Colors.white,
+        secondaryContainer: AppColors.chipSelectedBg,
+        onSecondaryContainer: AppColors.chipSelectedText,
         error: AppColors.error,
         onError: Colors.white,
         surface: AppColors.surface,
@@ -94,6 +96,68 @@ class AppTheme {
         modalBackgroundColor: Colors.white,
         elevation: 16,
         shape: RoundedRectangleBorder(borderRadius: AppRadii.roundedSheet),
+      ),
+
+      // ─── Chips (Unified Forest-Green Glassmorphism) ────────────────
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.chipUnselectedBg,
+        selectedColor: AppColors.chipSelectedBg.withValues(alpha: 0.92),
+        secondarySelectedColor: AppColors.chipSelectedBg.withValues(alpha: 0.92),
+        disabledColor: AppColors.surfaceMuted,
+        deleteIconColor: AppColors.chipUnselectedText,
+        checkmarkColor: AppColors.chipSelectedPrimary,
+        iconTheme: const IconThemeData(
+          color: AppColors.chipSelectedPrimary,
+          size: 16,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+        labelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          final isDisabled = states.contains(WidgetState.disabled);
+          return TextStyle(
+            fontFamily: AppTypography.caption.fontFamily,
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isDisabled
+                ? AppColors.textMuted
+                : (isSelected
+                    ? AppColors.chipSelectedText
+                    : AppColors.chipUnselectedText),
+          );
+        }),
+        secondaryLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontFamily: AppTypography.caption.fontFamily,
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isSelected
+                ? AppColors.chipSelectedText
+                : AppColors.chipUnselectedText,
+          );
+        }),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          final isDisabled = states.contains(WidgetState.disabled);
+          if (isDisabled) {
+            return const BorderSide(color: AppColors.borderLight, width: 1);
+          }
+          return BorderSide(
+            color: isSelected
+                ? AppColors.chipSelectedBorder
+                : AppColors.chipUnselectedBorder,
+            width: isSelected ? 1.2 : 1.0,
+          );
+        }),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.full),
+        ),
+        elevation: 0,
+        pressElevation: 1,
+        shadowColor: AppColors.chipSelectedPrimary.withValues(alpha: 0.12),
+        surfaceTintColor: Colors.transparent,
+        showCheckmark: true,
       ),
 
       // ─── Divider ──────────────────────────────────────────────────

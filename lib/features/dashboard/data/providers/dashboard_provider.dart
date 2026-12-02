@@ -33,7 +33,7 @@ final dashboardRepositoryProvider = Provider<IDashboardRepository>((ref) {
 });
 
 final dashboardPeriodProvider = StateProvider<DashboardPeriod>((ref) {
-  return DashboardPeriod.today;
+  return DashboardPeriod.month;
 });
 
 final dashboardCustomRangeProvider = StateProvider<DateTimeRange?>((ref) => null);
@@ -54,7 +54,7 @@ class DashboardController extends StateNotifier<AsyncValue<DashboardData>> {
     final gstin =
         _ref.read(authControllerProvider.select((s) => s.currentShop?.gstin));
     if (gstin != null && gstin.trim().isNotEmpty) return true;
-    return true;
+    return false;
   }
 
   Future<void> loadData({bool isRefresh = false}) async {

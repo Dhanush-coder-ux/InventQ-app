@@ -11,6 +11,9 @@ class ProductCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onToggleSelect;
 
   const ProductCard({
     super.key,
@@ -18,12 +21,15 @@ class ProductCard extends StatelessWidget {
     required this.onTap,
     this.onEdit,
     this.onDelete,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
   });
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      onTap: onTap,
+      onTap: selectionMode ? (onToggleSelect ?? onTap) : onTap,
       padding: const EdgeInsets.all(AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -32,6 +38,14 @@ class ProductCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (selectionMode) ...[
+                Checkbox(
+                  value: selected,
+                  onChanged: (_) => onToggleSelect?.call(),
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(width: 4),
+              ],
               Expanded(
                 child: Wrap(
                   spacing: AppSpacing.xs,

@@ -672,6 +672,7 @@ class PurchaseDtoMapper {
       'status': purchase.status == PurchaseStatus.draft ? 'DRAFT' : 'COMPLETED',
       'calculation_infos': {
         'distribute_by': chargeMethodApiValue(purchase.chargeAllocationMethod),
+        'divided_by': _dividedByApiValue(purchase.chargeAllocationMethod),
         'gst_type': purchase.gstMode == GstPricingMode.inclusive
             ? 'inclusive'
             : 'exclusive',
@@ -693,6 +694,138 @@ class PurchaseDtoMapper {
       if (purchase.notes != null && purchase.notes!.trim().isNotEmpty)
         'notes': purchase.notes!.trim(),
       'custom_fields': customFieldsPayload,
+    };
+  }
+
+  static String _dividedByApiValue(ChargeAllocationMethod method) {
+    switch (method) {
+      case ChargeAllocationMethod.byValue:
+        return 'BY_VALUE';
+      case ChargeAllocationMethod.byUnit:
+        return 'BY_QUANTITY';
+      case ChargeAllocationMethod.equally:
+        return 'BY_EQUAL';
+      case ChargeAllocationMethod.none:
+        return 'NONE';
+    }
+  }
+
+  /// Serializes a Production Entry payload (`type: "PRODUCTION"`) matching React `ProductionForm.tsx`.
+  static Map<String, dynamic> toProductionPayload(
+    PurchaseModel production, {
+    required String shopId,
+    required String location,
+    required String supervisor,
+    required String referenceNo,
+    required String batchNo,
+    required String productionStatus,
+    required Map<String, double> productionCosts,
+  }) {
+    final totalProdCosts = productionCosts.values.fold<double>(0.0, (a, b) => a + b);
+    final totalExtraCharges =
+        totalProdCosts + production.transportCharge + production.otherCharge;
+    final totalQty = production.items.fold<double>(0.0, (a, i) => a + i.quantity);
+    final totalBaseVal = production.items.fold<double>(
+      0.0,
+      (a, i) => a + (i.quantity * i.buyPrice),
+    );
+
+    final products = production.items.map((item) {
+      double allocPerUnit = 0.0;
+      if (totalExtraCharges > 0 && item.quantity > 0) {
+        switch (production.chargeAllocationMethod) {
+          case ChargeAllocationMethod.byValue:
+            if (totalBaseVal > 0) {
+              final share = ((item.quantity * item.buyPrice) / totalBaseVal) * totalExtraCharges;
+              allocPerUnit = share / item.quantity;
+            }
+            break;
+          case ChargeAllocationMethod.byUnit:
+            if (totalQty > 0) {
+              allocPerUnit = totalExtraCharges / totalQty;
+            }
+            break;
+          case ChargeAllocationMethod.equally:
+            if (production.items.isNotEmpty) {
+              allocPerUnit = (totalExtraCharges / production.items.length) / item.quantity;
+            }
+            break;
+          case ChargeAllocationMethod.none:
+            allocPerUnit = 0.0;
+            break;
+        }
+      }
+      final netCost = _round2(item.buyPrice + allocPerUnit);
+      return <String, dynamic>{
+        'inventory_id': item.productId,
+        'product_id': item.productId,
+        if (item.variantId != null && item.variantId!.isNotEmpty)
+          'variant_id': item.variantId,
+        'name': item.name,
+        if (item.barcode.isNotEmpty) 'barcode': item.barcode,
+        'quantity': item.quantity,
+        'received_qty': item.quantity,
+        'buy_price': _round2(item.buyPrice),
+        'net_cost': netCost,
+        'sell_price': _round2(item.sellingPrice),
+        if (item.mrp != null) 'mrp': item.mrp,
+        'unit': item.unit,
+        'gst': '${item.gstRate.toStringAsFixed(item.gstRate % 1 == 0 ? 0 : 2)}%',
+        'batch_tracking': item.batchTracking,
+        'serial_tracking': item.serialTracking,
+        if (item.batchNumber != null && item.batchNumber!.isNotEmpty)
+          'batch_number': item.batchNumber,
+        if (item.mfgDate != null) 'manufacturing_date': _formatYmd(item.mfgDate!),
+        if (item.expDate != null) 'expiry_date': _formatYmd(item.expDate!),
+        if (item.serialNumbers.isNotEmpty)
+          'serial_numbers': item.serialNumbers.map((s) => {'name': s}).toList(),
+        if (item.storageLocation != null && item.storageLocation!.isNotEmpty)
+          'storage_location': item.storageLocation,
+        if (item.reorderPoint != null) 'reorder_point': item.reorderPoint,
+      };
+    }).toList();
+
+    return <String, dynamic>{
+      'shop_id': shopId,
+      'type': 'PRODUCTION',
+      'supplier_id': 'INTERNAL_PRODUCTION',
+      'status': production.status == PurchaseStatus.draft ? 'DRAFT' : 'COMPLETED',
+      'calculation_infos': {
+        'distribute_by': chargeMethodApiValue(production.chargeAllocationMethod),
+        'divided_by': _dividedByApiValue(production.chargeAllocationMethod),
+        'gst_type': production.gstMode == GstPricingMode.inclusive
+            ? 'inclusive'
+            : 'exclusive',
+      },
+      'charges_infos': {
+        'transport_charge': production.transportCharge,
+        'other_charge': production.otherCharge,
+      },
+      'paid_amount': _round2(production.paidAmount),
+      'purchase_date': _formatYmd(production.purchaseDate),
+      'datas': {
+        'supplier_name': 'Internal Workshop',
+        'productionDetails': {
+          'location': location.trim(),
+          'supervisor': supervisor.trim(),
+          'date': _formatYmd(production.purchaseDate),
+          'referenceNo': referenceNo.trim(),
+          'batchNo': batchNo.trim(),
+          'status': productionStatus,
+          'notes': production.notes ?? '',
+        },
+        'productionCosts': productionCosts,
+        'charges': {
+          'transport': production.transportCharge,
+          'other': production.otherCharge,
+        },
+        'payment': {
+          'method': production.paymentMethod.label,
+          'amountPaid': _round2(production.paidAmount),
+        },
+        if (location.trim().isNotEmpty) 'storage_location': location.trim(),
+      },
+      'products': products,
     };
   }
 }

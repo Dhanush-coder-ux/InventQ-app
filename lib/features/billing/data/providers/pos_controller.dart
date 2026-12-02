@@ -516,19 +516,32 @@ class PosController extends StateNotifier<PosState> {
     state = state.copyWith(payments: next, clearError: true);
   }
 
-  Future<SaleRecordModel?> checkoutBill() async {
-    return _performCheckout(billingType: 'BILL');
+  Future<SaleRecordModel?> checkoutBill({
+    Map<String, String> documentCustomFields = const {},
+  }) async {
+    return _performCheckout(
+      billingType: 'BILL',
+      documentCustomFields: documentCustomFields,
+    );
   }
 
-  Future<SaleRecordModel?> checkoutInvoice() async {
+  Future<SaleRecordModel?> checkoutInvoice({
+    Map<String, String> documentCustomFields = const {},
+  }) async {
     if (state.customer.isWalkIn) {
       state = state.copyWith(errorMessage: 'Tax Invoices require an attached registered customer.');
       return null;
     }
-    return _performCheckout(billingType: 'INVOICE');
+    return _performCheckout(
+      billingType: 'INVOICE',
+      documentCustomFields: documentCustomFields,
+    );
   }
 
-  Future<SaleRecordModel?> _performCheckout({required String billingType}) async {
+  Future<SaleRecordModel?> _performCheckout({
+    required String billingType,
+    Map<String, String> documentCustomFields = const {},
+  }) async {
     if (_isCheckingOut) return null;
     if (_checkedOutSessionKey != null && state.lastConfirmedSale != null) {
       state = state.copyWith(
@@ -560,7 +573,7 @@ class PosController extends StateNotifier<PosState> {
       }
 
       final activeSessionKey = state.sessionId ?? 'session-fallback';
-      final sale = await _repo.confirmOrder(
+      var sale = await _repo.confirmOrder(
         sessionId: activeSessionKey,
         items: state.items,
         billTotals: state.billTotals,
@@ -569,6 +582,12 @@ class PosController extends StateNotifier<PosState> {
         billingType: billingType,
         includeGst: state.includeGst,
       );
+
+      if (documentCustomFields.isNotEmpty) {
+        final mergedInfos = Map<String, dynamic>.from(sale.additionalInfos);
+        mergedInfos['custom_field_values'] = documentCustomFields;
+        sale = sale.copyWith(additionalInfos: mergedInfos);
+      }
 
       _checkedOutSessionKey = activeSessionKey;
       if (!mounted) return sale;

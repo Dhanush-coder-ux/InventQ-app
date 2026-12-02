@@ -146,17 +146,23 @@ class SettingsDtoMapper {
     }
     if (profile.logoUrl != null && profile.logoUrl!.trim().isNotEmpty) {
       addInfos['logo_url'] = profile.logoUrl!.trim();
+    } else {
+      addInfos.remove('logo_url');
     }
     if (profile.bannerUrl != null && profile.bannerUrl!.trim().isNotEmpty) {
       addInfos['banner_url'] = profile.bannerUrl!.trim();
+    } else {
+      addInfos.remove('banner_url');
     }
 
     final bizInfos = Map<String, dynamic>.from(profile.rawBusinessInfos);
     bizInfos['type'] = profile.businessType;
-    final gstInfos = _asMap(bizInfos['gst_infos']);
+    final gstInfos = Map<String, dynamic>.from(_asMap(bizInfos['gst_infos']));
     gstInfos['registered'] = profile.isGstRegistered;
     if (profile.isGstRegistered && profile.gstin.trim().isNotEmpty) {
       gstInfos['number'] = profile.gstin.trim().toUpperCase();
+    } else if (!profile.isGstRegistered) {
+      gstInfos.remove('number');
     }
     gstInfos['default_gst_rate'] = profile.defaultGstRate;
     gstInfos['include_on_invoices'] =
@@ -168,10 +174,13 @@ class SettingsDtoMapper {
       'name': profile.name.trim(),
       'description': profile.description.trim(),
       if (profile.categories.isNotEmpty) 'categories': profile.categories,
-      if (profile.logoUrl != null && profile.logoUrl!.trim().isNotEmpty)
-        'logo_url': profile.logoUrl!.trim(),
-      if (profile.bannerUrl != null && profile.bannerUrl!.trim().isNotEmpty)
-        'banner_url': profile.bannerUrl!.trim(),
+      'logo_url': (profile.logoUrl != null && profile.logoUrl!.trim().isNotEmpty)
+          ? profile.logoUrl!.trim()
+          : null,
+      'banner_url':
+          (profile.bannerUrl != null && profile.bannerUrl!.trim().isNotEmpty)
+              ? profile.bannerUrl!.trim()
+              : null,
       'visible_online': profile.visibleOnline,
       'address': addr,
       'additional_infos': addInfos,
@@ -741,12 +750,22 @@ class SettingsDtoMapper {
     dynamic raw, {
     Map<String, String> idLookup = const {},
   }) {
-    if (raw == null) return '—';
-    final str = raw.toString().trim();
-    if (str.isEmpty || str == 'None' || str == 'null') return '—';
+    if (raw == null) return '— not set —';
+    if (raw is bool) return raw ? 'Yes' : 'No';
+    var str = raw.toString().trim();
+    if (str.isEmpty || str == 'None' || str == 'null') return '— not set —';
+    if (str == 'True' || str == 'true') return 'Yes';
+    if (str == 'False' || str == 'false') return 'No';
     if (idLookup.containsKey(str)) return idLookup[str]!;
-    // Handle simple Python-style single-quoted dict strings
-    if (str.startsWith('{') && str.endsWith('}')) {
+
+    // Strip Python enum prefixes like CustomFieldType.TEXT -> TEXT
+    if (RegExp(r'^[A-Za-z_][A-Za-z0-9_]*\.[A-Z0-9_]+$').hasMatch(str)) {
+      str = str.split('.').last;
+    }
+
+    // Handle Python-style dict / list literals
+    if ((str.startsWith('{') && str.endsWith('}')) ||
+        (str.startsWith('[') && str.endsWith(']'))) {
       try {
         final normalized = str
             .replaceAll(': None', ': null')
@@ -757,11 +776,58 @@ class SettingsDtoMapper {
         if (decoded is Map) {
           if (decoded['name'] != null) return decoded['name'].toString();
           if (decoded['number'] != null) return decoded['number'].toString();
-          return decoded.entries.map((e) => '${e.key}: ${e.value}').join(', ');
+          if (decoded['label_name'] != null) {
+            return decoded['label_name'].toString();
+          }
+          return decoded.entries
+              .map(
+                (e) =>
+                    '${e.key}: ${_cleanLiteralValue(e.value, idLookup: idLookup)}',
+              )
+              .join(', ');
+        }
+        if (decoded is List) {
+          if (decoded.isEmpty) return '— none —';
+          return decoded
+              .map((e) => _cleanLiteralValue(e, idLookup: idLookup))
+              .join(', ');
         }
       } catch (_) {}
     }
     return str;
+  }
+
+  static dynamic _tryDecodeStructured(dynamic raw) {
+    if (raw is Map || raw is List) return raw;
+    if (raw is String) {
+      final t = raw.trim();
+      if ((t.startsWith('{') && t.endsWith('}')) ||
+          (t.startsWith('[') && t.endsWith(']'))) {
+        try {
+          return jsonDecode(
+            t
+                .replaceAll(': None', ': null')
+                .replaceAll(': True', ': true')
+                .replaceAll(': False', ': false')
+                .replaceAll("'", '"'),
+          );
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  static String _humanFieldLabel(
+    String rawKey, {
+    Map<String, String> idLookup = const {},
+  }) {
+    if (idLookup.containsKey(rawKey)) return idLookup[rawKey]!;
+    return rawKey
+        .replaceAll('_', ' ')
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .map((w) => w[0].toUpperCase() + w.substring(1))
+        .join(' ');
   }
 
   static AuditModule auditModuleFromService(String? service) {
@@ -774,7 +840,7 @@ class SettingsDtoMapper {
     }
     if (s.contains('PURCHASE')) return AuditModule.purchase;
     if (s.contains('EMP')) return AuditModule.employee;
-    if (s.contains('CUST')) return AuditModule.customer;
+    if (s.contains('CUST') || s.contains('SUPP')) return AuditModule.customer;
     return AuditModule.settings;
   }
 
@@ -798,20 +864,93 @@ class SettingsDtoMapper {
       } catch (_) {}
     }
 
-    final changes = _asList(rawChanges).where((c) {
-      final f = (c['field'] ?? '').toString().trim().toLowerCase();
-      return f.isNotEmpty &&
-          !const {'id', 'shop_id', 'user_id', 'cur_user_id', 'updated_at', 'created_at'}
-              .contains(f);
-    }).map((c) {
+    const ignoredFields = {
+      'id',
+      'shop_id',
+      'user_id',
+      'cur_user_id',
+      'updated_at',
+      'created_at',
+    };
+    const unpackContainers = {
+      'contact_infos',
+      'credit_infos',
+      'custom_fields',
+      'additional_infos',
+    };
+
+    final changes = <AuditFieldDiff>[];
+    final detailLines = <String>[];
+
+    for (final c in _asList(rawChanges)) {
+      final rawField = (c['field'] ?? '').toString().trim();
+      final lowerField = rawField.toLowerCase();
+      if (lowerField.isEmpty || ignoredFields.contains(lowerField)) continue;
+
       final beforeRaw = c['before'] ?? c['old_value'];
       final afterRaw = c['after'] ?? c['new_value'];
-      return AuditFieldDiff(
-        field: (c['field'] ?? '').toString(),
-        beforeValue: _cleanLiteralValue(beforeRaw, idLookup: idLookup),
-        afterValue: _cleanLiteralValue(afterRaw, idLookup: idLookup),
-      );
-    }).where((d) => d.beforeValue != d.afterValue).toList();
+
+      if (lowerField == 'lines' || lowerField == 'items') {
+        final lineSource = _tryDecodeStructured(afterRaw ?? beforeRaw);
+        if (lineSource is List) {
+          for (final item in lineSource.whereType<Map>()) {
+            final itemName = (item['name'] ?? item['product_name'] ?? 'Item').toString();
+            final qty = item['quantity'] ?? item['qty'] ?? '';
+            final total = item['total'] ?? item['final_inclusive'] ?? item['amount'] ?? '';
+            detailLines.add('$itemName × $qty${total.toString().isNotEmpty ? ' (₹$total)' : ''}');
+          }
+          continue;
+        }
+      }
+
+      if (unpackContainers.contains(lowerField)) {
+        final bMap = _tryDecodeStructured(beforeRaw);
+        final aMap = _tryDecodeStructured(afterRaw);
+        if (bMap is Map || aMap is Map) {
+          final keys = <String>{
+            if (bMap is Map) ...bMap.keys.map((k) => k.toString()),
+            if (aMap is Map) ...aMap.keys.map((k) => k.toString()),
+          };
+          for (final k in keys) {
+            final bVal = _cleanLiteralValue(bMap is Map ? bMap[k] : null, idLookup: idLookup);
+            final aVal = _cleanLiteralValue(aMap is Map ? aMap[k] : null, idLookup: idLookup);
+            if (bVal != aVal) {
+              changes.add(
+                AuditFieldDiff(
+                  field: _humanFieldLabel(k, idLookup: idLookup),
+                  beforeValue: bVal,
+                  afterValue: aVal,
+                ),
+              );
+            }
+          }
+          continue;
+        }
+      }
+
+      final bVal = _cleanLiteralValue(beforeRaw, idLookup: idLookup);
+      final aVal = _cleanLiteralValue(afterRaw, idLookup: idLookup);
+      if (bVal != aVal) {
+        changes.add(
+          AuditFieldDiff(
+            field: _humanFieldLabel(rawField, idLookup: idLookup),
+            beforeValue: bVal,
+            afterValue: aVal,
+          ),
+        );
+      }
+    }
+
+    final metadata = _asMap(json['metadata'] ?? json['meta']);
+    final metaLines = _tryDecodeStructured(metadata['lines'] ?? metadata['items']);
+    if (detailLines.isEmpty && metaLines is List) {
+      for (final item in metaLines.whereType<Map>()) {
+        final itemName = (item['name'] ?? item['product_name'] ?? 'Item').toString();
+        final qty = item['quantity'] ?? item['qty'] ?? '';
+        final total = item['total'] ?? item['final_inclusive'] ?? item['amount'] ?? '';
+        detailLines.add('$itemName × $qty${total.toString().isNotEmpty ? ' (₹$total)' : ''}');
+      }
+    }
 
     final service = (json['service'] ?? 'SETTINGS').toString();
     final rawAction = (json['action'] ?? 'UPDATED').toString();
@@ -819,6 +958,10 @@ class SettingsDtoMapper {
     final entityType = (json['entity_type'] ?? '').toString().trim();
     final rawEntityName = (json['entity_name'] ?? '').toString().trim();
     final entityName = idLookup[rawEntityName] ?? rawEntityName;
+    final recordUiId = _cleanStr(json['ui_id'] ?? metadata['ui_id']);
+    final customerName = _cleanStr(json['customer_name'] ?? metadata['customer_name']);
+    final paymentSummary = _cleanStr(json['payment_mode'] ?? metadata['payment_mode']);
+
     final entityUpper = entityType.toUpperCase();
     final serviceLower = service.trim().toLowerCase();
     final isSalesEvent = normAction == 'create' &&
@@ -831,6 +974,13 @@ class SettingsDtoMapper {
         ? '$rawAction · $entityName'
         : '$rawAction ($service)';
 
+    final rawSummary = (json['description'] ?? '').toString().trim();
+    final computedSummary = rawSummary.isNotEmpty
+        ? rawSummary
+        : (changes.isNotEmpty
+            ? 'Updated ${changes.map((c) => c.field).take(4).join(', ')}'
+            : actionTitle);
+
     return AuditLogEntry(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
       actorName: isSystem ? 'System' : actorName,
@@ -839,14 +989,18 @@ class SettingsDtoMapper {
       action: normAction,
       entityType: entityType,
       entityName: entityName,
+      recordUiId: recordUiId,
+      customerName: customerName,
+      paymentSummary: paymentSummary,
       isSalesEvent: isSalesEvent,
       actionTitle: actionTitle,
-      summary: (json['description'] ?? '').toString(),
+      summary: computedSummary,
       timestamp: DateTime.tryParse(
             (json['created_at'] ?? json['timestamp'] ?? '').toString(),
           ) ??
           DateTime.now(),
       diffs: changes,
+      detailLines: detailLines,
     );
   }
 }

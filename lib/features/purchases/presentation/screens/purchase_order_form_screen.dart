@@ -38,6 +38,7 @@ class _PurchaseOrderFormScreenState
 
   SupplierModel? _supplier;
   DateTime _poDate = DateTime.now();
+  GstPricingMode _gstMode = GstPricingMode.inclusive;
   ChargeAllocationMethod _allocationMethod = ChargeAllocationMethod.byValue;
   PurchasePaymentMethod _paymentMethod = PurchasePaymentMethod.cash;
   List<PurchaseItemModel> _items = [];
@@ -67,6 +68,7 @@ class _PurchaseOrderFormScreenState
           _supplier = sup;
           _invoiceCtrl.text = po.invoiceNo;
           _poDate = po.purchaseDate;
+          _gstMode = po.gstMode;
           _allocationMethod = po.chargeAllocationMethod;
           _transportCtrl.text = po.transportCharge > 0 ? po.transportCharge.toStringAsFixed(2) : '';
           _otherChargeCtrl.text = po.otherCharge > 0 ? po.otherCharge.toStringAsFixed(2) : '';
@@ -122,7 +124,7 @@ class _PurchaseOrderFormScreenState
       transportCharge: double.tryParse(_transportCtrl.text.trim()) ?? 0.0,
       otherCharge: double.tryParse(_otherChargeCtrl.text.trim()) ?? 0.0,
       allocationMethod: _allocationMethod,
-      gstMode: GstPricingMode.exclusive,
+      gstMode: _gstMode,
       isGstRegistered: settings.isGstRegistered,
       paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
       includeChargesInGrandTotal: true,
@@ -141,7 +143,7 @@ class _PurchaseOrderFormScreenState
         supplierName: _supplier!.name,
         invoiceNo: _invoiceCtrl.text.trim(),
         purchaseDate: _poDate,
-        gstMode: GstPricingMode.exclusive,
+        gstMode: _gstMode,
         isGstRegistered: settings.isGstRegistered,
         chargeAllocationMethod: _allocationMethod,
         transportCharge: double.tryParse(_transportCtrl.text.trim()) ?? 0.0,
@@ -175,6 +177,52 @@ class _PurchaseOrderFormScreenState
     }
   }
 
+  Future<void> _saveDraftPo() async {
+    final summary = PurchaseCalculator.calculateSummary(
+      items: _items,
+      transportCharge: double.tryParse(_transportCtrl.text.trim()) ?? 0.0,
+      otherCharge: double.tryParse(_otherChargeCtrl.text.trim()) ?? 0.0,
+      allocationMethod: _allocationMethod,
+      gstMode: _gstMode,
+      isGstRegistered: ref.read(purchaseSettingsProvider).isGstRegistered,
+      paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
+      includeChargesInGrandTotal: true,
+    );
+    final now = DateTime.now();
+    final draft = PurchaseLocalDraft(
+      id: 'po-draft-${now.microsecondsSinceEpoch}',
+      displayName: _supplier?.name ?? 'Draft PO (${_items.length} items)',
+      savedAt: now,
+      purchase: PurchaseModel(
+        id: '',
+        type: PurchaseRecordType.poCreate,
+        status: PurchaseStatus.draft,
+        supplierId: _supplier?.id ?? '',
+        supplierName: _supplier?.name ?? 'Draft Supplier',
+        invoiceNo: _invoiceCtrl.text.trim(),
+        purchaseDate: _poDate,
+        gstMode: _gstMode,
+        chargeAllocationMethod: _allocationMethod,
+        transportCharge: double.tryParse(_transportCtrl.text.trim()) ?? 0.0,
+        otherCharge: double.tryParse(_otherChargeCtrl.text.trim()) ?? 0.0,
+        subtotal: summary.subtotal,
+        totalGst: summary.totalGst,
+        grandTotal: summary.grandTotal,
+        paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
+        notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+        items: _items,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await ref.read(purchaseRepositoryProvider).saveLocalDraft(draft);
+    ref.invalidate(purchaseDraftsProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('PO saved as local draft.')),
+    );
+  }
+
   void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg), backgroundColor: AppColors.error),
@@ -193,7 +241,7 @@ class _PurchaseOrderFormScreenState
       transportCharge: double.tryParse(_transportCtrl.text.trim()) ?? 0.0,
       otherCharge: double.tryParse(_otherChargeCtrl.text.trim()) ?? 0.0,
       allocationMethod: _allocationMethod,
-      gstMode: GstPricingMode.exclusive,
+      gstMode: _gstMode,
       isGstRegistered: settings.isGstRegistered,
       paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
       includeChargesInGrandTotal: true,
@@ -201,7 +249,16 @@ class _PurchaseOrderFormScreenState
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text(_isEdit ? 'Edit Purchase Order' : 'New Purchase Order (PO)')),
+      appBar: AppBar(
+        title: Text(_isEdit ? 'Edit Purchase Order' : 'New Purchase Order (PO)'),
+        actions: [
+          TextButton.icon(
+            onPressed: _saveDraftPo,
+            icon: const Icon(Icons.save_outlined, size: 17),
+            label: const Text('Draft'),
+          ),
+        ],
+      ),
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -382,6 +439,35 @@ class _PurchaseOrderFormScreenState
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                Text('Charge Allocation', style: AppTypography.label),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: ChargeAllocationMethod.values.map((m) {
+                    return ChoiceChip(
+                      label: Text(m.label),
+                      selected: _allocationMethod == m,
+                      selectedColor: AppColors.primaryLighter,
+                      onSelected: (_) => setState(() => _allocationMethod = m),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                Text('GST Mode', style: AppTypography.label),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: GstPricingMode.values.map((mode) {
+                    return ChoiceChip(
+                      label: Text(mode.label),
+                      selected: _gstMode == mode,
+                      selectedColor: AppColors.primaryLighter,
+                      onSelected: (_) => setState(() => _gstMode = mode),
+                    );
+                  }).toList(),
                 ),
                 const Divider(height: 20),
                 Row(

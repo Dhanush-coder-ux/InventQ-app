@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../customers/data/models/custom_field.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../models/purchase_model.dart';
 import '../repositories/purchase_repository.dart';
 
@@ -28,7 +29,12 @@ class PurchaseSettingsState {
 }
 
 final purchaseSettingsProvider =
-    StateProvider<PurchaseSettingsState>((ref) => const PurchaseSettingsState());
+    StateProvider<PurchaseSettingsState>((ref) {
+  final gst = ref.watch(gstConfigProvider).valueOrNull;
+  return PurchaseSettingsState(
+    isGstRegistered: gst?.isGstRegistered ?? true,
+  );
+});
 
 final purchaseFilterProvider = StateProvider<PurchaseFilterModel>((ref) {
   return const PurchaseFilterModel();
@@ -116,6 +122,7 @@ final purchasesBySupplierProvider =
 
 final purchaseCustomFieldsProvider =
     FutureProvider<List<CustomFieldDefinition>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
   final repo = ref.watch(purchaseRepositoryProvider);
   return repo.getPurchaseCustomFields();
 });

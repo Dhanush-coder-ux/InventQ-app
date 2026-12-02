@@ -10,6 +10,9 @@ class ProductDtoMapper {
     Map<String, dynamic> raw, {
     Map<String, String> categoryNamesById = const {},
     Map<String, String> unitNamesById = const {},
+    List<StockMovementModel> stockMovements = const [],
+    List<PurchaseHistoryItem> purchaseHistory = const [],
+    Map<String, String> customFieldValues = const {},
   }) {
     final pricingInfos = _asMap(raw['pricing_infos'] ?? raw['price_infos']);
     final stockInfos = _asMap(raw['stock_infos'] ?? raw['stocks_infos']);
@@ -85,6 +88,11 @@ class ProductDtoMapper {
               customFields['sell_price'],
         ) ??
         0.0;
+    final onlineSellingPrice = _toDoubleOrNull(
+      raw['online_sell_price'] ??
+          pricingInfos['online_sell_price'] ??
+          customFields['online_sell_price'],
+    );
     final costPrice = _toDoubleOrNull(
           raw['buy_price'] ??
               pricingInfos['buy_price'] ??
@@ -105,6 +113,14 @@ class ProductDtoMapper {
       raw['gst'] ?? pricingInfos['gst'] ?? customFields['gst'] ?? '0%',
     );
 
+    final rawDiscountType = (_firstNonEmpty([
+              raw['discount_type'],
+              pricingInfos['discount_type'],
+              customFields['discount_type'],
+            ]) ??
+            'percent')
+        .toLowerCase();
+    final discountType = rawDiscountType == 'price' ? 'price' : 'percent';
     final discountPercent = _toDoubleOrNull(
           raw['discount_percent'] ??
               pricingInfos['discount_percent'] ??
@@ -112,7 +128,9 @@ class ProductDtoMapper {
         ) ??
         0.0;
     final discountAmount = _toDoubleOrNull(
-          raw['discount_amount'] ?? pricingInfos['discount_amount'],
+          raw['discount_amount'] ??
+              pricingInfos['discount_amount'] ??
+              customFields['discount_amount'],
         ) ??
         0.0;
     final offerValidUntil = _toDateTimeOrNull(
@@ -167,11 +185,53 @@ class ProductDtoMapper {
       locationInfos['name'],
       raw['storage_location'],
     ]);
-    final visibleOnline = _toBool(raw['visible_online']) ?? true;
+    final visibleOnline = _toBool(raw['visible_online']) ?? false;
 
-    final images = _parseStringList(
-      raw['images'] ?? customFields['images'] ?? additionalInfos['images'],
-    );
+    final imageSet = <String>{};
+    void addImageSource(dynamic src) {
+      if (src == null) return;
+      if (src is List) {
+        for (final item in src) {
+          addImageSource(item);
+        }
+        return;
+      }
+      final str = src.toString().trim();
+      if (str.isEmpty || str == 'null' || str == 'undefined') return;
+      if (str.startsWith('[') && str.endsWith(']')) {
+        final inner = str.substring(1, str.length - 1).trim();
+        if (inner.isNotEmpty) {
+          for (final part in inner.split(',')) {
+            final cleanPart = part.trim().replaceAll('"', '').replaceAll("'", '');
+            if (cleanPart.isNotEmpty &&
+                !cleanPart.toLowerCase().contains('placehold.co') &&
+                !cleanPart.toLowerCase().contains('placeholder')) {
+              imageSet.add(cleanPart);
+            }
+          }
+        }
+        return;
+      }
+      if (!str.toLowerCase().contains('placehold.co') &&
+          !str.toLowerCase().contains('placeholder')) {
+        imageSet.add(str);
+      }
+    }
+
+    for (final src in [
+      raw['images'],
+      raw['image_url'],
+      raw['image_urls'],
+      raw['image'],
+      customFields['images'],
+      customFields['image_url'],
+      additionalInfos['images'],
+      additionalInfos['image_url'],
+      additionalInfos['image'],
+    ]) {
+      addImageSource(src);
+    }
+    final images = imageSet.toList();
 
     final createdAt = _toDateTimeOrNull(raw['created_at']) ?? DateTime.now();
     final updatedAt = _toDateTimeOrNull(raw['updated_at']) ?? createdAt;
@@ -190,9 +250,11 @@ class ProductDtoMapper {
       hsnCode: hsnCode,
       mrp: mrp,
       sellingPrice: sellingPrice,
+      onlineSellingPrice: onlineSellingPrice,
       costPrice: costPrice,
       buyPriceTaxInclusive: buyPriceTaxInclusive,
       gstRate: gstRate,
+      discountType: discountType,
       discountPercent: discountPercent,
       discountAmount: discountAmount,
       offerValidUntil: offerValidUntil,
@@ -210,7 +272,10 @@ class ProductDtoMapper {
       variants: variants,
       batches: batches,
       serials: serials,
+      stockMovements: stockMovements,
+      purchaseHistory: purchaseHistory,
       imageUrls: images,
+      customFieldValues: customFieldValues,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
@@ -235,7 +300,16 @@ class ProductDtoMapper {
         ? p.description!.trim()
         : p.name.trim();
     base['sku'] = p.sku.trim();
-    base['is_initial_stock'] = p.trackStock && p.openingStock > 0;
+    final hasInitialStock = p.trackStock && p.openingStock > 0;
+    base['is_initial_stock'] = hasInitialStock;
+    if (!hasInitialStock) {
+      base['is_active'] = false;
+      final cf = base['custom_fields'];
+      if (cf is Map<String, dynamic>) {
+        cf['is_active'] = false;
+        cf.remove('opening_stock');
+      }
+    }
 
     if (p.hasVariants && p.variants.isNotEmpty) {
       base['variant_types'] = _extractVariantTypes(p.variants);
@@ -296,6 +370,19 @@ class ProductDtoMapper {
     required String unitId,
   }) {
     final gstStr = '${p.gstRate.toStringAsFixed(p.gstRate == p.gstRate.roundToDouble() ? 0 : 1)}%';
+    final baseSell = p.sellingPrice;
+    final resolvedDiscountType = p.discountType == 'price' ? 'price' : 'percent';
+    final resolvedDiscountAmount = resolvedDiscountType == 'price'
+        ? double.parse(p.discountAmount.toStringAsFixed(2))
+        : (baseSell > 0 && p.discountPercent > 0
+            ? double.parse(((baseSell * p.discountPercent) / 100.0).toStringAsFixed(2))
+            : 0.0);
+    final resolvedDiscountPercent = resolvedDiscountType == 'percent'
+        ? double.parse(p.discountPercent.toStringAsFixed(2))
+        : (baseSell > 0 && p.discountAmount > 0
+            ? double.parse(((p.discountAmount / baseSell) * 100.0).toStringAsFixed(2))
+            : 0.0);
+    final resolvedOnlineSell = p.onlineSellingPrice ?? p.sellingPrice;
     return {
       'shop_id': shopId,
       'category_id': categoryId,
@@ -311,10 +398,14 @@ class ProductDtoMapper {
       'have_tracking': p.trackStock,
       'storage_location': (p.location ?? '').trim().isNotEmpty ? p.location!.trim() : null,
       'buy_price': p.costPrice,
-      'sell_price': p.sellingPrice,
-      'online_sell_price': p.sellingPrice,
+      'buy_price_tax_inclusive': p.buyPriceTaxInclusive,
+      'cost_price_tax_inclusive': p.buyPriceTaxInclusive,
+      'sell_price': (p.trackStock && p.sellingPrice <= 0) ? null : p.sellingPrice,
+      'online_sell_price': resolvedOnlineSell,
       'mrp': (p.mrp != null && p.mrp! > 0) ? p.mrp : null,
-      'discount_percent': p.discountPercent,
+      'discount_type': resolvedDiscountType,
+      'discount_amount': resolvedDiscountAmount,
+      'discount_percent': resolvedDiscountPercent,
       'offer_valid_until':
           p.offerValidUntil != null ? _dateOnly(p.offerValidUntil!) : null,
       'gst': gstStr,
@@ -327,15 +418,17 @@ class ProductDtoMapper {
           'hsn': p.hsnCode!.trim(),
         if (p.mrp != null && p.mrp! > 0) 'mrp': p.mrp,
         if (p.maxStock != null) 'max_stock': p.maxStock,
-        'sell_price': p.sellingPrice,
+        'sell_price': (p.trackStock && p.sellingPrice <= 0) ? null : p.sellingPrice,
+        'online_sell_price': resolvedOnlineSell,
         'buy_price': p.costPrice,
         'cost_to_make': p.costPrice,
         'buy_price_tax_inclusive': p.buyPriceTaxInclusive,
         'cost_price_tax_inclusive': p.buyPriceTaxInclusive,
         'cost_tax_type': p.buyPriceTaxInclusive ? 'inclusive' : 'exclusive',
-        'opening_stock': p.openingStock,
-        'discount_percent': p.discountPercent,
-        if (p.imageUrls.isNotEmpty) 'images': p.imageUrls,
+        if (p.openingStock > 0) 'opening_stock': p.openingStock,
+        'discount_type': resolvedDiscountType,
+        'discount_amount': resolvedDiscountAmount,
+        'discount_percent': resolvedDiscountPercent,
       },
     };
   }
@@ -717,13 +810,208 @@ class ProductDtoMapper {
     return DateTime.tryParse(val.toString().trim());
   }
 
-  static List<String> _parseStringList(dynamic val) {
-    if (val is! List) return const [];
-    return val
-        .map((e) => e?.toString().trim() ?? '')
-        .where((s) => s.isNotEmpty)
-        .toList();
+  static String _dateOnly(DateTime dt) => dt.toIso8601String().split('T').first;
+
+  /// Parses `GET /stockmovadj/by/product/{shop_id}/{id}` into [StockMovementModel]
+  /// entries for [ProductDetailScreen] matching React `StockMovement.tsx`.
+  static List<StockMovementModel> stockMovementsFromProductHistory(
+    List<Map<String, dynamic>> rawDocs, {
+    String? productId,
+    String? productName,
+  }) {
+    final rows = <StockMovementModel>[];
+    for (final doc in rawDocs) {
+      final rawType =
+          (doc['movement_type'] ?? doc['type'] ?? 'ADJUSTMENT').toString().toUpperCase();
+      final displayType = rawType
+          .split('_')
+          .where((w) => w.isNotEmpty)
+          .map((w) => w == 'PO' ? 'PO' : '${w[0]}${w.substring(1).toLowerCase()}')
+          .join(' ')
+          .replaceFirst(RegExp(r'^Offline\s+', caseSensitive: false), '');
+      final id =
+          _firstNonEmpty([doc['stock_movement_id'], doc['id'], doc['_id']]) ??
+              'mov-${rows.length}';
+      final uiId = _firstNonEmpty([doc['ui_id']]);
+      final ref = uiId ??
+          (id.length >= 8 ? id.substring(0, 8).toUpperCase() : id);
+      final ts = _toDateTimeOrNull(
+            doc['adjusted_date'] ?? doc['created_at'] ?? doc['date'],
+          ) ??
+          DateTime.now();
+      final baseNote = _firstNonEmpty([doc['description'], doc['notes']]);
+      final rawProducts = doc['products'] ?? doc['items'];
+
+      if (rawProducts is List && rawProducts.isNotEmpty) {
+        var addedForDoc = 0;
+        for (final entry in rawProducts.whereType<Map>()) {
+          final prod = Map<String, dynamic>.from(entry);
+          final pName = _firstNonEmpty([prod['name'], prod['product_name']]);
+          final pid = _firstNonEmpty([prod['product_id'], prod['inventory_id'], prod['id']]);
+          if (productId != null && pid != null && pid != productId) {
+            continue;
+          }
+          if (productId == null &&
+              productName != null &&
+              pName != null &&
+              pName.trim().toLowerCase() != productName.trim().toLowerCase()) {
+            continue;
+          }
+          final stockInfos = _asMap(prod['stock_infos'] ?? prod['stocks_infos']);
+          final dir = (prod['type'] ?? '').toString().toUpperCase();
+          final rawQty = _toDoubleOrNull(
+                stockInfos['stocks'] ??
+                    prod['stocks_adjusted'] ??
+                    prod['stocks'] ??
+                    prod['qty'],
+              ) ??
+              0.0;
+          final isDecrement =
+              dir == 'DECREMENT' || (dir.isEmpty && rawType.contains('SALES'));
+          final signedQty = isDecrement ? -rawQty.abs() : rawQty.abs();
+          rows.add(
+            StockMovementModel(
+              id: addedForDoc == 0 ? id : '${id}_$addedForDoc',
+              type: displayType.isEmpty ? 'Adjustment' : displayType,
+              quantity: signedQty,
+              referenceNo: ref,
+              timestamp: ts,
+              note: baseNote,
+            ),
+          );
+          addedForDoc++;
+        }
+        if (addedForDoc > 0) continue;
+      }
+
+      final docQty = _toDoubleOrNull(doc['qty'] ?? doc['stocks']) ?? 0.0;
+      rows.add(
+        StockMovementModel(
+          id: id,
+          type: displayType.isEmpty ? 'Adjustment' : displayType,
+          quantity: rawType.contains('SALES') ? -docQty.abs() : docQty,
+          referenceNo: ref,
+          timestamp: ts,
+          note: baseNote,
+        ),
+      );
+    }
+    rows.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return rows;
   }
 
-  static String _dateOnly(DateTime dt) => dt.toIso8601String().split('T').first;
+  /// Parses `GET /purchases/by/product/{shop_id}/{id}` into [PurchaseHistoryItem]
+  /// entries using React's `extractProductLandedCost` (`ProductDetail.tsx:47-143`).
+  static List<PurchaseHistoryItem> purchaseHistoryFromProductPurchases(
+    List<Map<String, dynamic>> rawPurchases, {
+    required String productId,
+    double fallbackCost = 0.0,
+  }) {
+    final rows = <PurchaseHistoryItem>[];
+    for (final p in rawPurchases) {
+      final status = (p['status'] ?? '').toString().trim().toUpperCase();
+      if (status == 'CANCELED' || status == 'CANCELLED' || status == 'DRAFT') {
+        continue;
+      }
+
+      final calcInfos = _asMap(p['calculations'] ?? p['calculation_infos']);
+      final distributeBy =
+          (calcInfos['distribute_by'] ?? 'BY_VALUE').toString().toUpperCase();
+      final charges = _asMap(p['charges_infos'] ?? p['charges']);
+      final totalCharges =
+          (_toDoubleOrNull(charges['transport_charge']) ?? 0.0) +
+              (_toDoubleOrNull(charges['other_charge']) ?? 0.0);
+
+      final items = _normalizeCollection(p['items'] ?? p['products']);
+      var totalQty = 0.0;
+      var totalSubtotal = 0.0;
+      for (final it in items) {
+        final sInfo = _asMap(it['stocks_infos'] ?? it['stock_infos']);
+        final pInfo = _asMap(it['pricing_infos'] ?? it['price_infos']);
+        final q = _toDoubleOrNull(
+              sInfo['stocks'] ?? it['stocks'] ?? it['quantity'],
+            ) ??
+            0.0;
+        final bp = _toDoubleOrNull(pInfo['buy_price'] ?? it['buy_price']) ?? 0.0;
+        totalQty += q;
+        totalSubtotal += q * bp;
+      }
+
+      final pid = _firstNonEmpty([p['id'], p['_id']]) ?? 'pur-${rows.length}';
+      final poNo = _firstNonEmpty([
+            p['ui_id'],
+            p['po_number'],
+            p['invoice_no'],
+            p['bill_no'],
+            if (pid.length >= 8) pid.substring(0, 8).toUpperCase(),
+          ]) ??
+          pid;
+      final supplierInfos = _asMap(p['supplier_infos'] ?? p['supplier']);
+      final vendor = _firstNonEmpty([
+            supplierInfos['name'],
+            supplierInfos['business_name'],
+            p['supplier_name'],
+            p['vendor_name'],
+          ]) ??
+          'Supplier';
+      final date = _toDateTimeOrNull(
+            p['purchase_date'] ?? p['order_date'] ?? p['created_at'],
+          ) ??
+          DateTime.now();
+
+      for (final it in items) {
+        final itPid = _firstNonEmpty([
+          it['product_id'],
+          it['inventory_id'],
+          it['id'],
+        ]);
+        if (itPid != null && itPid != productId) continue;
+
+        final sInfo = _asMap(it['stocks_infos'] ?? it['stock_infos']);
+        final pInfo = _asMap(it['pricing_infos'] ?? it['price_infos']);
+        final qty = _toDoubleOrNull(
+              sInfo['stocks'] ?? it['stocks'] ?? it['quantity'],
+            ) ??
+            0.0;
+        var baseBuyPrice =
+            _toDoubleOrNull(pInfo['buy_price'] ?? it['buy_price']) ?? 0.0;
+        if (baseBuyPrice <= 0 && qty > 0) {
+          baseBuyPrice = (_toDoubleOrNull(it['total_amount']) ?? 0.0) / qty;
+        }
+        if (baseBuyPrice <= 0) baseBuyPrice = fallbackCost;
+
+        var allocatedPerUnit = 0.0;
+        if (totalCharges > 0) {
+          if (distributeBy.contains('UNIT') && totalQty > 0) {
+            allocatedPerUnit = totalCharges / totalQty;
+          } else if (distributeBy.contains('EQUAL') && items.isNotEmpty) {
+            allocatedPerUnit =
+                (totalCharges / items.length) / (qty > 0 ? qty : 1.0);
+          } else if (totalSubtotal > 0) {
+            allocatedPerUnit = (baseBuyPrice / totalSubtotal) * totalCharges;
+          } else if (totalQty > 0) {
+            allocatedPerUnit = totalCharges / totalQty;
+          }
+        }
+
+        double round2(double v) => (v * 100).round() / 100.0;
+        final unitRounded = round2(baseBuyPrice);
+        final allocRounded = round2(allocatedPerUnit);
+        rows.add(
+          PurchaseHistoryItem(
+            id: '$pid-${rows.length}',
+            poNumber: poNo,
+            vendorName: vendor,
+            date: date,
+            unitPrice: unitRounded,
+            allocatedCharges: allocRounded,
+            landedCost: round2(unitRounded + allocRounded),
+            qty: qty,
+          ),
+        );
+      }
+    }
+    rows.sort((a, b) => b.date.compareTo(a.date));
+    return rows;
+  }
 }

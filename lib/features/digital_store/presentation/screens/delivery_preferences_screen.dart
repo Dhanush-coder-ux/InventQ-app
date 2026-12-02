@@ -28,6 +28,15 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
   final _minOrderCtrl = TextEditingController();
   final _speedCtrl = TextEditingController();
   final _pickupSpeedCtrl = TextEditingController();
+  final _pickupRadiusCtrl = TextEditingController();
+
+  static const _speedPresets = [
+    'Within 30 mins',
+    'Within 1 hour',
+    'Within 2 hours',
+    'Same Day',
+    'Next Day',
+  ];
 
   bool _initialized = false;
   bool _pickupEnabled = true;
@@ -49,6 +58,7 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
     _minOrderCtrl.dispose();
     _speedCtrl.dispose();
     _pickupSpeedCtrl.dispose();
+    _pickupRadiusCtrl.dispose();
     super.dispose();
   }
 
@@ -68,12 +78,14 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
     _minOrderCtrl.text = cfg.minOrderAmount.toStringAsFixed(0);
     _speedCtrl.text = cfg.estimatedSpeed;
     _pickupSpeedCtrl.text = cfg.pickupSpeed;
+    _pickupRadiusCtrl.text = cfg.pickupRadiusKm.toStringAsFixed(0);
   }
 
   StoreDeliveryConfig _buildDraftConfig() {
     return StoreDeliveryConfig(
       pickupEnabled: _pickupEnabled,
       pickupSpeed: _pickupSpeedCtrl.text.trim().isEmpty ? 'Same Day' : _pickupSpeedCtrl.text.trim(),
+      pickupRadiusKm: double.tryParse(_pickupRadiusCtrl.text.trim()) ?? 5,
       deliveryEnabled: _deliveryEnabled,
       pricingModel: _pricingModel,
       baseCharge: double.tryParse(_baseChargeCtrl.text.trim()) ?? 0,
@@ -155,12 +167,29 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                       ),
                       if (_pickupEnabled) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        TextFormField(
-                          controller: _pickupSpeedCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Ready Time for Pickup',
-                            hintText: 'e.g. Ready in 30 mins',
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: TextFormField(
+                                controller: _pickupSpeedCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Ready Time for Pickup',
+                                  hintText: 'e.g. Ready in 30 mins',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _pickupRadiusCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Pickup Radius (km)',
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ],
@@ -296,9 +325,24 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                           ],
                         ),
                         const SizedBox(height: AppSpacing.md),
+                        Text('Estimated Delivery Time', style: AppTypography.label),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: _speedPresets.map((preset) {
+                            return ChoiceChip(
+                              label: Text(preset),
+                              selected: _speedCtrl.text.trim() == preset,
+                              selectedColor: AppColors.primaryLighter,
+                              onSelected: (_) => setState(() => _speedCtrl.text = preset),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _speedCtrl,
-                          decoration: const InputDecoration(labelText: 'Estimated Delivery Time'),
+                          decoration: const InputDecoration(labelText: 'Custom Estimated Time'),
                         ),
                         const SizedBox(height: AppSpacing.md),
                         Text('Fulfillment By', style: AppTypography.label),

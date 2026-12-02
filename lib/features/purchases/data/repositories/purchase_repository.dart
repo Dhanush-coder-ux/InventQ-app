@@ -30,6 +30,15 @@ abstract class IPurchaseRepository {
 
   Future<PurchaseModel> createPurchaseOrder(PurchaseModel po);
   Future<PurchaseModel> updatePurchaseOrder(PurchaseModel po);
+  Future<PurchaseModel> createProductionEntry(
+    PurchaseModel production, {
+    required String location,
+    required String supervisor,
+    required String referenceNo,
+    required String batchNo,
+    required String productionStatus,
+    required Map<String, double> productionCosts,
+  });
   Future<PurchaseModel> receiveGoodsReceipt({
     required String poId,
     required GrnReceiptLogModel receipt,
@@ -739,6 +748,38 @@ class MockPurchaseRepository implements IPurchaseRepository {
     }
 
     return result.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+
+  @override
+  Future<PurchaseModel> createProductionEntry(
+    PurchaseModel production, {
+    required String location,
+    required String supervisor,
+    required String referenceNo,
+    required String batchNo,
+    required String productionStatus,
+    required Map<String, double> productionCosts,
+  }) async {
+    if (production.items.isEmpty) {
+      throw ArgumentError('Add at least one finished product.');
+    }
+    if (batchNo.trim().isEmpty) {
+      throw ArgumentError('Production batch number is required.');
+    }
+    final now = DateTime.now();
+    final created = production.copyWith(
+      id: _genId('prd'),
+      uiId: 'PRD-${now.year}-${_purchases.length + 101}',
+      type: PurchaseRecordType.production,
+      supplierId: 'INTERNAL_PRODUCTION',
+      supplierName: 'Internal Workshop',
+      status: PurchaseStatus.completed,
+      paymentStatus: PurchasePaymentStatus.paid,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _purchases.insert(0, created);
+    return created;
   }
 
   @override

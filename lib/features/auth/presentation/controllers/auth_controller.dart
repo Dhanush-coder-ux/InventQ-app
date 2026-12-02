@@ -19,6 +19,7 @@ class AuthState {
   final BrowserAuthTicket? browserTicket;
   final bool isPollingBrowserAuth;
   final String? browserStatusMessage;
+  final bool sessionExpiredPrompt;
 
   const AuthState({
     this.user,
@@ -30,6 +31,7 @@ class AuthState {
     this.browserTicket,
     this.isPollingBrowserAuth = false,
     this.browserStatusMessage,
+    this.sessionExpiredPrompt = false,
   });
 
   bool get isAuthenticated => user != null;
@@ -49,6 +51,7 @@ class AuthState {
     bool? isPollingBrowserAuth,
     String? browserStatusMessage,
     bool clearBrowserStatusMessage = false,
+    bool? sessionExpiredPrompt,
   }) {
     return AuthState(
       user: clearUser ? null : (user ?? this.user),
@@ -63,6 +66,7 @@ class AuthState {
       browserStatusMessage: clearBrowserStatusMessage
           ? null
           : (browserStatusMessage ?? this.browserStatusMessage),
+      sessionExpiredPrompt: sessionExpiredPrompt ?? this.sessionExpiredPrompt,
     );
   }
 }
@@ -364,6 +368,9 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<bool> handleDeepLinkCallback({
     String? tokenId,
+    String? accessToken,
+    String? refreshToken,
+    String? sessionId,
     String? errorMessage,
   }) async {
     _stopPolling();
@@ -377,13 +384,27 @@ class AuthController extends StateNotifier<AuthState> {
       return false;
     }
 
-    if (tokenId == null || tokenId.trim().isEmpty) {
+    final hasTokenId = tokenId != null && tokenId.trim().isNotEmpty;
+    final hasAccessToken = accessToken != null && accessToken.trim().isNotEmpty;
+    if (!hasTokenId && !hasAccessToken) {
       return state.isAuthenticated;
     }
 
-    state = state.copyWith(isLoading: true, clearError: true);
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      sessionExpiredPrompt: false,
+    );
     try {
-      await _repository.completeBrowserCallback(tokenId: tokenId.trim());
+      if (hasAccessToken) {
+        await _repository.completeDirectTokens(
+          accessToken: accessToken.trim(),
+          refreshToken: refreshToken?.trim(),
+          sessionId: sessionId?.trim(),
+        );
+      } else {
+        await _repository.completeBrowserCallback(tokenId: (tokenId ?? '').trim());
+      }
       if (!mounted) return false;
       await initialize();
       if (!mounted) return false;
@@ -391,6 +412,7 @@ class AuthController extends StateNotifier<AuthState> {
         clearBrowserTicket: true,
         isPollingBrowserAuth: false,
         clearBrowserStatusMessage: true,
+        sessionExpiredPrompt: false,
       );
       _onShopScopeChanged?.call();
       return state.isAuthenticated;
@@ -493,17 +515,29 @@ class AuthController extends StateNotifier<AuthState> {
     _stopPolling();
     await _repository.signOut();
     if (!mounted) return;
-    state = const AuthState(hasInitialized: true);
+    state = const AuthState(hasInitialized: true, sessionExpiredPrompt: false);
     _onShopScopeChanged?.call();
   }
 
   void forceSessionExpired() {
     _stopPolling();
+    if (state.isAuthenticated) {
+      state = state.copyWith(
+        sessionExpiredPrompt: true,
+        error: 'Your session expired. Please sign in again.',
+      );
+      return;
+    }
     state = const AuthState(
       hasInitialized: true,
+      sessionExpiredPrompt: true,
       error: 'Your session expired. Please sign in again.',
     );
     _onShopScopeChanged?.call();
+  }
+
+  Future<void> restartExpiredSession() async {
+    await logout();
   }
 
   void _stopPolling() {

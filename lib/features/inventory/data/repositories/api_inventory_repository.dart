@@ -2,6 +2,7 @@ import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
+import '../../../products/data/models/product_filter.dart';
 import '../../../products/data/models/product_model.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../../utils/stock_calculator.dart';
@@ -40,8 +41,17 @@ class ApiInventoryRepository implements IInventoryRepository {
 
   @override
   Future<List<StockItemModel>> getStockItems({StockFilterModel? filter}) async {
-    final products = await _productRepository.getProducts();
+    final excludeNonTracked = filter?.stockStatus != StockStatusType.notTracked;
+    final products = await _productRepository.getProducts(
+      filter: ProductFilter(
+        activeOnly: true,
+        excludeNonTracking: excludeNonTracked,
+      ),
+    );
     var items = products.map(InventoryDtoMapper.stockItemFromProduct).toList();
+    if (excludeNonTracked) {
+      items = items.where((item) => item.haveTracking).toList();
+    }
 
     if (filter != null) {
       items = items.where((item) {
@@ -103,6 +113,37 @@ class ApiInventoryRepository implements IInventoryRepository {
     return product == null ? null : InventoryDtoMapper.stockItemFromProduct(product);
   }
 
+  String _movementTypeToApi(MovementType type) {
+    switch (type) {
+      case MovementType.opening:
+        return 'OPENING';
+      case MovementType.purchase:
+        return 'PURCHASE';
+      case MovementType.poPurchase:
+        return 'PO_PURCHASE';
+      case MovementType.purchaseUpdate:
+        return 'PURCHASE_UPDATE';
+      case MovementType.purchaseCancel:
+        return 'PURCHASE_CANCEL';
+      case MovementType.sales:
+        return 'SALES';
+      case MovementType.saleReturn:
+        return 'SALE_RETURN';
+      case MovementType.transfer:
+        return 'TRANSFER';
+      case MovementType.stockAdjustment:
+        return 'ADJUSTMENT';
+      case MovementType.production:
+        return 'PRODUCTION';
+    }
+  }
+
+  String _formatYmd(DateTime d) {
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$m-$day';
+  }
+
   @override
   Future<List<StockMovementRecord>> getStockMovements({
     MovementFilterModel? filter,
@@ -116,6 +157,11 @@ class ApiInventoryRepository implements IInventoryRepository {
         'limit': '100',
         'offset': '1',
         if (q.isNotEmpty) 'q': q,
+        if (filter?.movementType != null)
+          'type': _movementTypeToApi(filter!.movementType!),
+        if (filter?.fromDate != null)
+          'from_date': _formatYmd(filter!.fromDate!),
+        if (filter?.toDate != null) 'to_date': _formatYmd(filter!.toDate!),
       },
     );
 
@@ -158,11 +204,14 @@ class ApiInventoryRepository implements IInventoryRepository {
   @override
   Future<Map<String, int>> getInventorySummaryMetrics() async {
     final items = await getStockItems();
+    var totalTracked = 0;
     var inStock = 0;
     var lowStock = 0;
     var outOfStock = 0;
 
     for (final item in items) {
+      if (!item.haveTracking) continue;
+      totalTracked++;
       switch (item.stockStatus) {
         case StockStatusType.inStock:
           inStock++;
@@ -179,7 +228,8 @@ class ApiInventoryRepository implements IInventoryRepository {
     }
 
     return {
-      'totalSkus': items.length,
+      'totalSkus': totalTracked,
+      'available': totalTracked,
       'inStock': inStock,
       'lowStock': lowStock,
       'outOfStock': outOfStock,
@@ -213,17 +263,33 @@ class ApiInventoryRepository implements IInventoryRepository {
       for (final item in adjustment.items) {
         List<Map<String, dynamic>>? serialInfos;
         if (item.serialNumbers.isNotEmpty) {
-          final product = await _productRepository.getProductById(item.productId);
-          serialInfos = item.serialNumbers.map((sn) {
-            final match = product?.serials.cast<ProductSerialModel?>().firstWhere(
-                  (s) => s?.serialNumber == sn,
-                  orElse: () => null,
-                );
-            return {
-              'id': match?.id ?? '',
-              'name': sn,
-            };
-          }).toList();
+          if (item.type == StockAdjustmentType.increment) {
+            serialInfos = item.serialNumbers
+                .map((sn) => <String, dynamic>{'name': sn})
+                .toList();
+          } else {
+            final product = await _productRepository.getProductById(item.productId);
+            serialInfos = item.serialNumbers.map((sn) {
+              final scopedMatch = product?.serials
+                  .cast<ProductSerialModel?>()
+                  .firstWhere(
+                    (s) =>
+                        s?.serialNumber == sn &&
+                        (item.variantId == null || s?.variantId == item.variantId) &&
+                        (item.batchId == null || s?.batchId == item.batchId),
+                    orElse: () => null,
+                  );
+              final match = scopedMatch ??
+                  product?.serials.cast<ProductSerialModel?>().firstWhere(
+                        (s) => s?.serialNumber == sn,
+                        orElse: () => null,
+                      );
+              return <String, dynamic>{
+                if (match != null && match.id.isNotEmpty) 'id': match.id,
+                'name': sn,
+              };
+            }).toList();
+          }
         }
 
         await _apiClient.post(

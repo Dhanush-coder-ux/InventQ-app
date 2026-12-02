@@ -584,6 +584,10 @@ class _SubscriptionPlansScreenState
                     '${_inr.format(price)} / ${_selectedCycle.shortUnit}',
                     style: AppTypography.h2.copyWith(color: AppColors.primary),
                   ),
+                  Text(
+                    price > 0 ? '+ 18% GST applicable at checkout' : 'No tax required',
+                    style: AppTypography.caption,
+                  ),
                   if (canCheckout && dueToday != price) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -639,6 +643,19 @@ class _SubscriptionPlansScreenState
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
+        Row(
+          children: [
+            _historyStatCard('Active Plan', sub.planName),
+            const SizedBox(width: 8),
+            _historyStatCard(
+              'Next Renewal',
+              DateFormat('dd MMM yy').format(sub.nextBillingDate),
+            ),
+            const SizedBox(width: 8),
+            _historyStatCard('Invoices', '${sub.transactions.length}'),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -700,6 +717,27 @@ class _SubscriptionPlansScreenState
             ),
           ),
       ],
+    );
+  }
+
+  Widget _historyStatCard(String label, String value) {
+    return Expanded(
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: AppTypography.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: AppTypography.h4.copyWith(color: AppColors.primaryDark),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
     );
   }
 

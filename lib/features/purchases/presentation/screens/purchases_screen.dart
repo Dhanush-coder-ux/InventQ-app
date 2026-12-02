@@ -25,89 +25,54 @@ class PurchasesScreen extends ConsumerStatefulWidget {
   ConsumerState<PurchasesScreen> createState() => _PurchasesScreenState();
 }
 
-class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
   final Set<String> _selectedIds = {};
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() => _selectedIds.clear());
-    });
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(purchaseSettingsProvider);
     final filter = ref.watch(purchaseFilterProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Purchases & POs'),
+        title: const Text('Purchases'),
         actions: [
-          if (_tabController.index == 0)
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.tune_rounded),
-                  tooltip: 'Filter Purchases',
-                  onPressed: () => _openPurchaseFilters(context),
-                ),
-                if (filter.activeFilterCount > 0)
-                  Positioned(
-                    right: 8,
-                    top: 8,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '${filter.activeFilterCount}',
-                        style: AppTypography.caption.copyWith(color: Colors.white, fontSize: 9),
-                      ),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.tune_rounded),
+                tooltip: 'Filter Purchases',
+                onPressed: () => _openPurchaseFilters(context),
+              ),
+              if (filter.activeFilterCount > 0)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${filter.activeFilterCount}',
+                      style: AppTypography.caption.copyWith(color: Colors.white, fontSize: 9),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
+          ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textSecondary,
-          indicatorColor: AppColors.primary,
-          tabs: const [
-            Tab(text: 'Invoices'),
-            Tab(text: 'PO & GRN'),
-          ],
-        ),
       ),
       floatingActionButton: _selectedIds.length > 1
           ? null
           : FloatingActionButton.extended(
-              onPressed: () {
-                if (_tabController.index == 1 && settings.poGrn) {
-                  context.push('/purchases/po/add');
-                } else {
-                  context.push('/purchases/add');
-                }
-              },
+              onPressed: () => context.push('/purchases/add'),
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add_rounded),
-              label: Text(_tabController.index == 1 ? 'New PO' : 'Add Purchase'),
+              label: const Text('Add Purchase'),
             ),
       bottomNavigationBar: _selectedIds.length > 1
           ? SafeArea(
@@ -141,23 +106,17 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
               ),
             )
           : null,
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _InvoicesTab(
-            selectedIds: _selectedIds,
-            onToggleSelect: (id) {
-              setState(() {
-                if (_selectedIds.contains(id)) {
-                  _selectedIds.remove(id);
-                } else {
-                  _selectedIds.add(id);
-                }
-              });
-            },
-          ),
-          const _PoGrnTab(),
-        ],
+      body: _InvoicesTab(
+        selectedIds: _selectedIds,
+        onToggleSelect: (id) {
+          setState(() {
+            if (_selectedIds.contains(id)) {
+              _selectedIds.remove(id);
+            } else {
+              _selectedIds.add(id);
+            }
+          });
+        },
       ),
     );
   }
@@ -426,7 +385,7 @@ class _InvoicesTab extends ConsumerWidget {
           const SizedBox(height: AppSpacing.md),
 
           AppSearchBar(
-            hint: 'Search invoice #, PO #, supplier or product...',
+            hint: 'Search invoice #, supplier or product...',
             onChanged: (q) => ref.read(purchaseFilterProvider.notifier).state =
                 filter.copyWith(searchQuery: q),
             onClear: () => ref.read(purchaseFilterProvider.notifier).state =
@@ -597,206 +556,5 @@ class _InvoicesTab extends ConsumerWidget {
       default:
         return const AppBadge(label: 'Pending Pay', type: AppBadgeType.error);
     }
-  }
-}
-
-class _PoGrnTab extends ConsumerWidget {
-  const _PoGrnTab();
-
-  static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final posAsync = ref.watch(purchaseOrderListProvider);
-    final statsAsync = ref.watch(grnStatsProvider);
-    final statusFilter = ref.watch(poStatusFilterProvider);
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(purchaseOrderListProvider);
-        ref.invalidate(grnStatsProvider);
-      },
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-        children: [
-          statsAsync.when(
-            data: (st) => LayoutBuilder(
-              builder: (context, constraints) {
-                final cards = [
-                  StatCard(
-                    title: 'Total POs',
-                    value: '${st.totalOrders}',
-                    icon: Icons.assignment_outlined,
-                    subtitle: _inr.format(st.totalOrderValue),
-                  ),
-                  StatCard(
-                    title: 'Pending',
-                    value: '${st.pendingCount}',
-                    icon: Icons.schedule_rounded,
-                    iconColor: AppColors.warning,
-                    iconBgColor: AppColors.warningBg,
-                    onTap: () => ref.read(poStatusFilterProvider.notifier).state =
-                        statusFilter == PurchaseStatus.pending ? null : PurchaseStatus.pending,
-                  ),
-                  StatCard(
-                    title: 'Partial',
-                    value: '${st.partialCount}',
-                    icon: Icons.local_shipping_outlined,
-                    iconColor: AppColors.info,
-                    iconBgColor: AppColors.infoBg,
-                    onTap: () => ref.read(poStatusFilterProvider.notifier).state =
-                        statusFilter == PurchaseStatus.partial ? null : PurchaseStatus.partial,
-                  ),
-                ];
-
-                if (constraints.maxWidth < 360) {
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        SizedBox(width: 140, child: cards[0]),
-                        const SizedBox(width: 8),
-                        SizedBox(width: 126, child: cards[1]),
-                        const SizedBox(width: 8),
-                        SizedBox(width: 126, child: cards[2]),
-                      ],
-                    ),
-                  );
-                }
-
-                return Row(
-                  children: [
-                    Expanded(child: cards[0]),
-                    const SizedBox(width: 8),
-                    Expanded(child: cards[1]),
-                    const SizedBox(width: 8),
-                    Expanded(child: cards[2]),
-                  ],
-                );
-              },
-            ),
-            loading: () => const SizedBox(height: 92),
-            error: (_, _) => const SizedBox.shrink(),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          AppSearchBar(
-            hint: 'Search PO reference, supplier or product...',
-            onChanged: (q) => ref.read(poSearchQueryProvider.notifier).state = q,
-            onClear: () => ref.read(poSearchQueryProvider.notifier).state = '',
-          ),
-          const SizedBox(height: AppSpacing.sm),
-
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('All'),
-                  selected: statusFilter == null,
-                  selectedColor: AppColors.primaryLighter,
-                  onSelected: (_) => ref.read(poStatusFilterProvider.notifier).state = null,
-                ),
-                const SizedBox(width: 8),
-                ...[
-                  PurchaseStatus.pending,
-                  PurchaseStatus.partial,
-                  PurchaseStatus.completed,
-                ].map((s) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(s.label),
-                      selected: statusFilter == s,
-                      selectedColor: AppColors.primaryLighter,
-                      onSelected: (_) => ref.read(poStatusFilterProvider.notifier).state = s,
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          posAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (e, _) => Center(child: Text('Error: $e')),
-            data: (pos) {
-              if (pos.isEmpty) {
-                return AppEmptyState(
-                  icon: Icons.assignment_outlined,
-                  title: 'No Purchase Orders found',
-                  description: 'Create a Purchase Order to receive goods via GRN.',
-                  actionText: 'New Purchase Order',
-                  onActionPressed: () => context.push('/purchases/po/add'),
-                );
-              }
-
-              return Column(
-                children: pos.map((po) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: AppCard(
-                      onTap: () => context.push('/purchases/${po.id}'),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(po.poReference ?? po.uiId, style: AppTypography.monoBold),
-                              ),
-                              AppBadge(
-                                label: po.status.label,
-                                type: po.status == PurchaseStatus.completed
-                                    ? AppBadgeType.success
-                                    : (po.status == PurchaseStatus.partial
-                                        ? AppBadgeType.info
-                                        : AppBadgeType.warning),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(po.supplierName, style: AppTypography.h4),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Ordered: ${po.totalOrderedQty.toStringAsFixed(0)} · Received: ${po.totalReceivedQty.toStringAsFixed(0)} · Left: ${po.totalRemainingQty.toStringAsFixed(0)}',
-                            style: AppTypography.caption,
-                          ),
-                          const Divider(height: 16),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Order Value', style: AppTypography.caption),
-                                    Text(_inr.format(po.grandTotal), style: AppTypography.monoBold),
-                                  ],
-                                ),
-                              ),
-                              if (po.canReceiveGoods)
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(backgroundColor: AppColors.bluePrimary),
-                                  onPressed: () => context.push('/purchases/grn/receive/${po.id}'),
-                                  icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                                  label: Text(po.status == PurchaseStatus.partial ? 'Continue GRN' : 'Receive Goods'),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-        ],
-      ),
-    );
   }
 }

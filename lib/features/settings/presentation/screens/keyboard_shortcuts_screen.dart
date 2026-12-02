@@ -62,8 +62,8 @@ class _KeyboardShortcutsScreenState
                 if (conflict.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Conflicts with "${conflict.first.label}".',
-                    style: AppTypography.caption.copyWith(color: AppColors.warning),
+                    'Conflicts with "${conflict.first.label}". Choose a unique combo.',
+                    style: AppTypography.caption.copyWith(color: AppColors.error),
                   ),
                 ],
               ],
@@ -74,13 +74,15 @@ class _KeyboardShortcutsScreenState
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () {
-                  if (ctrl.text.trim().isEmpty) {
-                    setDialogState(() => errText = 'Key combo required');
-                    return;
-                  }
-                  Navigator.of(ctx).pop(ctrl.text.trim().toLowerCase());
-                },
+                onPressed: conflict.isNotEmpty
+                    ? null
+                    : () {
+                        if (ctrl.text.trim().isEmpty) {
+                          setDialogState(() => errText = 'Key combo required');
+                          return;
+                        }
+                        Navigator.of(ctx).pop(ctrl.text.trim().toLowerCase());
+                      },
                 child: const Text('Save Key'),
               ),
             ],

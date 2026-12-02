@@ -95,4 +95,13 @@ class AppColors {
   static const Color txAdjustmentBorder = Color(0xFFFACC5F);
   static const Color txAdjustmentText = Color(0xFF78430A);
   static const Color txAdjustmentDot = Color(0xFFF0A414);
+
+  // ─── Global Green Glassmorphism Chips ─────────────────────────────
+  static const Color chipSelectedPrimary = Color(0xFF246B45);
+  static const Color chipSelectedBg = Color(0xFFE8F2EB);
+  static const Color chipSelectedBorder = Color(0x52246B45);
+  static const Color chipSelectedText = Color(0xFF164A2E);
+  static const Color chipUnselectedBg = Color(0xFFF6F9F7);
+  static const Color chipUnselectedBorder = Color(0xFFD5E1D9);
+  static const Color chipUnselectedText = Color(0xFF43554B);
 }

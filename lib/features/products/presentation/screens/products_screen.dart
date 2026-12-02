@@ -6,11 +6,14 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/widgets/bulk_selection_bar.dart';
+import '../../../../core/widgets/excel_import_sheet.dart';
 import '../../data/models/product_filter.dart';
 import '../../data/models/product_model.dart';
 import '../controllers/product_controller.dart';
 import '../widgets/barcode_scanner_sheet.dart';
 import '../widgets/product_card.dart';
+import '../widgets/product_export_sheet.dart';
 import '../widgets/product_filter_sheet.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
@@ -22,6 +25,42 @@ class ProductsScreen extends ConsumerStatefulWidget {
 
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  bool _selectionMode = false;
+  bool _bulkDeleting = false;
+  final Set<String> _selectedIds = {};
+
+  Future<void> _deleteSelectedProducts() async {
+    if (_selectedIds.isEmpty) return;
+    final confirmed = await confirmBulkDeleteDialog(
+      context,
+      count: _selectedIds.length,
+      entityLabel: 'products',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _bulkDeleting = true);
+    final ok = await ref
+        .read(productActionControllerProvider.notifier)
+        .bulkDeleteProducts(_selectedIds.toList());
+    if (!mounted) return;
+    setState(() {
+      _bulkDeleting = false;
+      if (ok) {
+        _selectedIds.clear();
+        _selectionMode = false;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Selected products deleted successfully'
+              : (ref.read(productActionControllerProvider).errorMessage ??
+                  'Bulk delete failed'),
+        ),
+        backgroundColor: ok ? AppColors.primary : AppColors.error,
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -131,6 +170,57 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ),
             tooltip: 'Filter Products',
             onPressed: () => _openFilterSheet(categories, brands),
+          ),
+          IconButton(
+            icon: Icon(
+              _selectionMode
+                  ? Icons.close_rounded
+                  : Icons.checklist_rtl_rounded,
+            ),
+            tooltip: _selectionMode ? 'Cancel Selection' : 'Bulk Select',
+            onPressed: () => setState(() {
+              _selectionMode = !_selectionMode;
+              if (!_selectionMode) _selectedIds.clear();
+            }),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'More Actions',
+            onSelected: (value) {
+              if (value == 'export') {
+                ProductExportSheet.show(
+                  context,
+                  activeFilter: filter,
+                  visibleProducts: productsAsync.valueOrNull ?? const [],
+                );
+              } else if (value == 'import') {
+                ExcelImportSheet.show(
+                  context,
+                  entityType: ImportEntityType.products,
+                );
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'export',
+                child: Row(
+                  children: [
+                    Icon(Icons.download_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('Export Catalog (.xlsx / .csv)'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'import',
+                child: Row(
+                  children: [
+                    Icon(Icons.upload_file_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('Bulk Import (.xlsx / .csv)'),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -253,6 +343,28 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               ),
             ),
 
+          if (_selectionMode)
+            BulkSelectionBar(
+              selectedCount: _selectedIds.length,
+              totalCount: (productsAsync.valueOrNull ?? const []).length,
+              entityPluralLabel: 'products',
+              isDeleting: _bulkDeleting,
+              onSelectAll: () {
+                final all = productsAsync.valueOrNull ?? const <ProductModel>[];
+                setState(() {
+                  _selectedIds
+                    ..clear()
+                    ..addAll(all.map((p) => p.id));
+                });
+              },
+              onClearSelection: () => setState(() => _selectedIds.clear()),
+              onDeleteSelected: _deleteSelectedProducts,
+              onExitSelectionMode: () => setState(() {
+                _selectionMode = false;
+                _selectedIds.clear();
+              }),
+            ),
+
           // Products List View
           Expanded(
             child: productsAsync.when(
@@ -303,8 +415,18 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.sm),
                     itemBuilder: (context, index) {
                       final product = products[index];
+                      final isSelected = _selectedIds.contains(product.id);
                       return ProductCard(
                         product: product,
+                        selectionMode: _selectionMode,
+                        selected: isSelected,
+                        onToggleSelect: () => setState(() {
+                          if (isSelected) {
+                            _selectedIds.remove(product.id);
+                          } else {
+                            _selectedIds.add(product.id);
+                          }
+                        }),
                         onTap: () => context.push('/products/${product.id}'),
                         onEdit: () => context.push('/products/${product.id}/edit'),
                         onDelete: () => _confirmDelete(product),
@@ -327,20 +449,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         label: Text(label),
         selected: isSelected,
         onSelected: (_) => onTap(),
-        selectedColor: AppColors.primary,
-        backgroundColor: AppColors.surface,
-        labelStyle: TextStyle(
-          fontSize: 11,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-          color: isSelected ? Colors.white : AppColors.textPrimary,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-          side: BorderSide(
-            color: isSelected ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );

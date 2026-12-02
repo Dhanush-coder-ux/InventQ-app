@@ -154,25 +154,40 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     String? searchQuery,
     PurchaseStatus? status,
   }) async {
-    final all = await getPurchases();
-    Iterable<PurchaseModel> result = all.where(
-      (p) =>
-          p.type == PurchaseRecordType.poCreate ||
-          p.type == PurchaseRecordType.poUpdate,
+    final shopId = _requireShopId();
+    final q = searchQuery?.trim() ?? '';
+    final raw = await _apiClient.get(
+      '${ApiEndpoints.purchases}/by/shop/$shopId',
+      queryParameters: {
+        'view': 'PO_VIEW',
+        'limit': 200,
+        'offset': 1,
+        if (q.isNotEmpty) 'q': q,
+        if (status != null) 'status': _statusApi(status),
+      },
     );
+    Iterable<PurchaseModel> result = ApiResponseParser.extractList(raw)
+        .map((e) => PurchaseDtoMapper.fromBackendJson(e))
+        .where(
+          (p) =>
+              p.type == PurchaseRecordType.poCreate ||
+              p.type == PurchaseRecordType.poUpdate,
+        );
     if (status != null) {
       result = result.where((p) => p.status == status);
     }
-    final q = searchQuery?.trim().toLowerCase() ?? '';
-    if (q.isNotEmpty) {
+    final lowerQ = q.toLowerCase();
+    if (lowerQ.isNotEmpty) {
       result = result.where(
         (p) =>
-            p.uiId.toLowerCase().contains(q) ||
-            p.invoiceNo.toLowerCase().contains(q) ||
-            p.supplierName.toLowerCase().contains(q),
+            p.uiId.toLowerCase().contains(lowerQ) ||
+            p.invoiceNo.toLowerCase().contains(lowerQ) ||
+            p.supplierName.toLowerCase().contains(lowerQ) ||
+            p.items.any((i) => i.name.toLowerCase().contains(lowerQ)),
       );
     }
-    return result.toList();
+    return result.toList()
+      ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
   }
 
   @override
@@ -373,6 +388,46 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     await _apiClient.put(ApiEndpoints.purchases, data: payload);
     final refreshed = await getPurchaseById(po.id);
     return refreshed ?? po.copyWith(updatedAt: DateTime.now());
+  }
+
+  @override
+  Future<PurchaseModel> createProductionEntry(
+    PurchaseModel production, {
+    required String location,
+    required String supervisor,
+    required String referenceNo,
+    required String batchNo,
+    required String productionStatus,
+    required Map<String, double> productionCosts,
+  }) async {
+    if (production.items.isEmpty) {
+      throw ArgumentError('Add at least one finished product.');
+    }
+    if (batchNo.trim().isEmpty) {
+      throw ArgumentError('Production batch number is required.');
+    }
+    final shopId = _requireShopId();
+    final payload = PurchaseDtoMapper.toProductionPayload(
+      production,
+      shopId: shopId,
+      location: location,
+      supervisor: supervisor,
+      referenceNo: referenceNo,
+      batchNo: batchNo,
+      productionStatus: productionStatus,
+      productionCosts: productionCosts,
+    );
+    final raw = await _apiClient.post(ApiEndpoints.purchases, data: payload);
+    final map = ApiResponseParser.extractMap(raw);
+    if (map != null && map['id'] != null) {
+      return PurchaseDtoMapper.fromBackendJson(map);
+    }
+    return production.copyWith(
+      type: PurchaseRecordType.production,
+      supplierId: 'INTERNAL_PRODUCTION',
+      supplierName: 'Internal Workshop',
+      updatedAt: DateTime.now(),
+    );
   }
 
   @override

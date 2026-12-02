@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_search_bar.dart';
 import '../../data/providers/sales_list_controller.dart';
 import '../widgets/sales_kpi_carousel.dart';
 import '../widgets/sale_card.dart';
+import '../widgets/sales_export_sheet.dart';
 import '../widgets/sales_filter_sheet.dart';
 
 class SalesScreen extends ConsumerWidget {
@@ -27,6 +28,17 @@ class SalesScreen extends ConsumerWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.download_outlined, color: AppColors.textSecondary),
+            tooltip: 'Export Sales',
+            onPressed: () {
+              SalesExportSheet.show(
+                context,
+                activeFilter: filters,
+                visibleSales: salesAsync.valueOrNull ?? const [],
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh, color: AppColors.textSecondary),
             onPressed: () {

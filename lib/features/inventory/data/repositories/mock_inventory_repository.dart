@@ -518,6 +518,7 @@ class MockInventoryRepository implements IInventoryRepository {
 
     return {
       'available': available,
+      'totalSkus': available,
       'lowStock': lowStock,
       'outOfStock': outOfStock,
     };

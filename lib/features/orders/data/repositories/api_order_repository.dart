@@ -284,6 +284,59 @@ class ApiOrderRepository implements IOrderRepository {
   }
 
   @override
+  Future<OrderModel> verifyDeliveryPublic({
+    required String shopId,
+    required String orderId,
+    required String code,
+  }) async {
+    final cleanShop = shopId.trim();
+    final cleanOrder = orderId.trim();
+    final cleanCode = code.trim();
+    if (cleanShop.isEmpty || cleanOrder.isEmpty) {
+      throw ArgumentError('Shop ID and Order ID are required.');
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(cleanCode)) {
+      throw ArgumentError('Please enter a valid 6-digit delivery OTP code.');
+    }
+
+    final raw = await _apiClient.post(
+      '${ApiEndpoints.orders}/verify-delivery',
+      data: {
+        'shop_id': cleanShop,
+        'order_id': cleanOrder,
+        'code': cleanCode,
+      },
+    );
+
+    final map = ApiResponseParser.extractMap(raw);
+    if (map != null && (map['order'] is Map || map['id'] != null)) {
+      final orderMap = map['order'] is Map
+          ? Map<String, dynamic>.from(map['order'] as Map)
+          : map;
+      return OnlineOrderDtoMapper.orderFromBackendJson(orderMap);
+    }
+
+    return OrderModel(
+      id: cleanOrder,
+      uiId: cleanOrder,
+      customerId: '',
+      customerName: 'Customer',
+      customerPhone: '',
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+      status: OrderStatus.delivered,
+      items: const [],
+      subtotal: 0,
+      gstAmount: 0,
+      gstPercentLabel: '0%',
+      cgst: 0,
+      sgst: 0,
+      grandTotal: 0,
+      paymentMethod: '',
+    );
+  }
+
+  @override
   Future<List<CustomerReturnRequest>> getReturnRequests({
     ReturnRequestFilterModel? filter,
   }) async {

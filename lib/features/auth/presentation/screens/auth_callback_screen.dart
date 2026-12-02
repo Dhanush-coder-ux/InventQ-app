@@ -11,11 +11,17 @@ import '../controllers/auth_controller.dart';
 /// external browser after DAuth verification completes.
 class AuthCallbackScreen extends ConsumerStatefulWidget {
   final String? tokenId;
+  final String? accessToken;
+  final String? refreshToken;
+  final String? sessionId;
   final String? error;
 
   const AuthCallbackScreen({
     super.key,
     this.tokenId,
+    this.accessToken,
+    this.refreshToken,
+    this.sessionId,
     this.error,
   });
 
@@ -34,6 +40,9 @@ class _AuthCallbackScreenState extends ConsumerState<AuthCallbackScreen> {
     final notifier = ref.read(authControllerProvider.notifier);
     final success = await notifier.handleDeepLinkCallback(
       tokenId: widget.tokenId,
+      accessToken: widget.accessToken,
+      refreshToken: widget.refreshToken,
+      sessionId: widget.sessionId,
       errorMessage: widget.error,
     );
     if (!mounted) return;

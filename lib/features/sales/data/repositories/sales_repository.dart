@@ -9,7 +9,10 @@ import 'api_sales_repository.dart';
 import 'mock_sales_repository.dart';
 
 abstract class ISalesRepository {
-  Future<List<SaleRecordModel>> getSales({SalesFilterModel? filters});
+  Future<List<SaleRecordModel>> getSales({
+    SalesFilterModel? filters,
+    int limit = 200,
+  });
   Future<SaleRecordModel?> getSaleById(String id);
   Future<Map<String, dynamic>> getSalesKpis();
   Future<SaleRecordModel> processReturn(ReturnRequestModel request);

@@ -42,6 +42,13 @@ class _NoopAuthRepo implements IAuthRepository {
   Future<UserModel> completeBrowserCallback({required String tokenId}) =>
       throw UnimplementedError();
   @override
+  Future<UserModel> completeDirectTokens({
+    required String accessToken,
+    String? refreshToken,
+    String? sessionId,
+  }) =>
+      throw UnimplementedError();
+  @override
   Future<void> requestOtp(String identifier, {bool isSignUp = false}) async {}
   @override
   Future<UserModel> signInWithPhone(String phone, String otp) =>

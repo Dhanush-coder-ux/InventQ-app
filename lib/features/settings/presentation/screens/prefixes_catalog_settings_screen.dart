@@ -6,6 +6,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/settings_model.dart';
 import '../../data/providers/settings_providers.dart';
 
@@ -246,10 +247,10 @@ class _PrefixesCatalogSettingsScreenState
       await ref
           .read(settingsRepositoryProvider)
           .updateCategoryItem(id: item.id, name: nextName);
-      ref.read(settingsDataVersionProvider.notifier).state++;
+      _notifyCatalogChanged();
       _showMsg('Category renamed to $nextName.');
     } catch (e) {
-      _showMsg(e.toString().replaceFirst('Invalid argument(s): ', ''), isError: true);
+      _showMsg(_friendlyError(e), isError: true);
     }
   }
 
@@ -282,61 +283,183 @@ class _PrefixesCatalogSettingsScreenState
     if (ok != true || !mounted) return;
     try {
       await ref.read(settingsRepositoryProvider).deleteCategoryItem(item.id);
-      ref.read(settingsDataVersionProvider.notifier).state++;
+      _notifyCatalogChanged();
       _showMsg('Category deleted.');
     } catch (e) {
-      _showMsg(e.toString().replaceFirst('Invalid argument(s): ', ''), isError: true);
+      _showMsg(_friendlyError(e), isError: true);
     }
   }
+
+  void _notifyCatalogChanged() {
+    ref.read(settingsDataVersionProvider.notifier).state++;
+    ref.invalidate(categoryItemsProvider);
+    ref.invalidate(customCategoriesProvider);
+    ref.invalidate(unitItemsProvider);
+    ref.invalidate(customUnitsProvider);
+    ref.invalidate(productCategoriesProvider);
+    ref.invalidate(productUnitsProvider);
+  }
+
+  String _friendlyError(Object e) => e
+      .toString()
+      .replaceFirst('Invalid argument(s): ', '')
+      .replaceFirst('Bad state: ', '');
 
   Future<void> _editUnitDialog(CatalogUnitItem item) async {
     final nameCtrl = TextEditingController(text: item.name);
     final shortCtrl = TextEditingController(text: item.shortName);
+    final subPairs = item.subUnits
+        .map(
+          (s) => (
+            name: TextEditingController(text: s.name),
+            factor: TextEditingController(text: '${s.factor}'),
+          ),
+        )
+        .toList();
+    String? errMsg;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Unit'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Unit Name *'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Edit Unit & Sub-Units'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (errMsg != null) ...[
+                  Text(
+                    errMsg!,
+                    style: AppTypography.caption.copyWith(color: AppColors.error),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Unit Name *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: shortCtrl,
+                  decoration: const InputDecoration(labelText: 'Short Name *'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Sub-Units', style: AppTypography.captionBold),
+                    TextButton.icon(
+                      onPressed: () => setDialogState(() {
+                        subPairs.add((
+                          name: TextEditingController(),
+                          factor: TextEditingController(),
+                        ));
+                      }),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add'),
+                    ),
+                  ],
+                ),
+                ...List.generate(subPairs.length, (i) {
+                  final p = subPairs[i];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: p.name,
+                            decoration: const InputDecoration(hintText: 'Name'),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 84,
+                          child: TextField(
+                            controller: p.factor,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(hintText: 'Factor'),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setDialogState(() {
+                            p.name.dispose();
+                            p.factor.dispose();
+                            subPairs.removeAt(i);
+                          }),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: shortCtrl,
-              decoration: const InputDecoration(labelText: 'Short Name *'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().isEmpty ||
+                    shortCtrl.text.trim().isEmpty) {
+                  setDialogState(
+                    () => errMsg = 'Unit name and short name are required.',
+                  );
+                  return;
+                }
+                for (final p in subPairs) {
+                  final hasName = p.name.text.trim().isNotEmpty;
+                  final factor = double.tryParse(p.factor.text.trim()) ?? 0;
+                  if (hasName && factor <= 0) {
+                    setDialogState(
+                      () => errMsg = 'Each sub-unit needs a positive conversion factor.',
+                    );
+                    return;
+                  }
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
     final nextName = nameCtrl.text.trim();
     final nextShort = shortCtrl.text.trim();
+    final nextSubs = subPairs
+        .map(
+          (p) => (
+            name: p.name.text.trim(),
+            factor: double.tryParse(p.factor.text.trim()) ?? 0,
+          ),
+        )
+        .where((s) => s.name.isNotEmpty && s.factor > 0)
+        .map((s) => CatalogUnitSubUnit(name: s.name, factor: s.factor))
+        .toList();
     nameCtrl.dispose();
     shortCtrl.dispose();
+    for (final p in subPairs) {
+      p.name.dispose();
+      p.factor.dispose();
+    }
     if (ok != true || nextName.isEmpty || !mounted) return;
     try {
       await ref.read(settingsRepositoryProvider).updateUnitItem(
             id: item.id,
             name: nextName,
             shortName: nextShort,
+            subUnits: nextSubs,
           );
-      ref.read(settingsDataVersionProvider.notifier).state++;
+      _notifyCatalogChanged();
       _showMsg('Unit updated.');
     } catch (e) {
-      _showMsg(e.toString().replaceFirst('Invalid argument(s): ', ''), isError: true);
+      _showMsg(_friendlyError(e), isError: true);
     }
   }
 
@@ -369,21 +492,54 @@ class _PrefixesCatalogSettingsScreenState
     if (ok != true || !mounted) return;
     try {
       await ref.read(settingsRepositoryProvider).deleteUnitItem(item.id);
-      ref.read(settingsDataVersionProvider.notifier).state++;
+      _notifyCatalogChanged();
       _showMsg('Unit deleted.');
     } catch (e) {
-      _showMsg(e.toString().replaceFirst('Invalid argument(s): ', ''), isError: true);
+      _showMsg(_friendlyError(e), isError: true);
     }
   }
 
   Widget _buildListsTab() {
     final catsAsync = ref.watch(categoryItemsProvider);
     final unitsAsync = ref.watch(unitItemsProvider);
+    final shopProfileAsync = ref.watch(shopProfileProvider);
+    final businessCategories =
+        shopProfileAsync.valueOrNull?.categories ?? const <String>[];
     final q = _searchQuery.trim().toLowerCase();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
+        if (businessCategories.isNotEmpty) ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Business Categories', style: AppTypography.h4),
+                const SizedBox(height: 4),
+                Text(
+                  'Storefront categories configured on your shop profile.',
+                  style: AppTypography.caption,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(businessCategories.length, (i) {
+                    return AppBadge(
+                      label: i == 0
+                          ? '${businessCategories[i]} · PRIMARY'
+                          : businessCategories[i],
+                      type: i == 0 ? AppBadgeType.success : AppBadgeType.neutral,
+                      showDot: false,
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         TextField(
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.search_rounded),
@@ -419,13 +575,10 @@ class _PrefixesCatalogSettingsScreenState
                             );
                         _newCatCtrl.clear();
                         _newCatDescCtrl.clear();
-                        ref.read(settingsDataVersionProvider.notifier).state++;
+                        _notifyCatalogChanged();
                         _showMsg('Category added.');
                       } catch (e) {
-                        _showMsg(
-                          e.toString().replaceFirst('Invalid argument(s): ', ''),
-                          isError: true,
-                        );
+                        _showMsg(_friendlyError(e), isError: true);
                       }
                     },
                   ),
@@ -623,13 +776,10 @@ class _PrefixesCatalogSettingsScreenState
                       s.factor.dispose();
                     }
                     _subUnitCtrls.clear();
-                    ref.read(settingsDataVersionProvider.notifier).state++;
+                    _notifyCatalogChanged();
                     _showMsg('Unit added.');
                   } catch (e) {
-                    _showMsg(
-                      e.toString().replaceFirst('Invalid argument(s): ', ''),
-                      isError: true,
-                    );
+                    _showMsg(_friendlyError(e), isError: true);
                   }
                 },
               ),

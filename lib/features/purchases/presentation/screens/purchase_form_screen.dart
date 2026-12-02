@@ -267,7 +267,26 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
     setState(() => _submitting = true);
 
     try {
-      final defs = ref.read(purchaseCustomFieldsProvider).valueOrNull ?? const <CustomFieldDefinition>[];
+      final defs = await ref.read(purchaseCustomFieldsProvider.future);
+      for (final d in defs) {
+        if (d.type == CustomFieldType.boolean) {
+          _customFieldValues.putIfAbsent(
+            d.id,
+            () => d.defaultValue.trim().isNotEmpty ? d.defaultValue.trim() : 'false',
+          );
+        }
+        final v = (_customFieldValues[d.id] ?? d.defaultValue).trim();
+        if (!asDraft && d.required && v.isEmpty) {
+          if (mounted) {
+            setState(() => _submitting = false);
+            _showError('${d.labelName} is required.');
+          }
+          return;
+        }
+        if (v.isNotEmpty) {
+          _customFieldValues[d.id] = v;
+        }
+      }
       final cfValues = defs
           .where((d) => (_customFieldValues[d.id]?.trim() ?? '').isNotEmpty)
           .map((d) => CustomFieldValue(fieldId: d.id, label: d.labelName, value: _customFieldValues[d.id]!.trim()))
@@ -681,6 +700,10 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
 
+          // 3b. Custom Fields (Configured in Settings)
+          _buildCustomFieldsCard(),
+          const SizedBox(height: AppSpacing.md),
+
           // 4. Summary & Payment
           AppCard(
             child: Column(
@@ -757,6 +780,120 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCustomFieldsCard() {
+    final defsAsync = ref.watch(purchaseCustomFieldsProvider);
+    final defs = defsAsync.valueOrNull ?? const <CustomFieldDefinition>[];
+    if (defs.isEmpty) return const SizedBox.shrink();
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Custom Fields (${defs.length})',
+                  style: AppTypography.h4,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => context.push('/settings/custom-fields'),
+                icon: const Icon(Icons.settings_outlined, size: 16),
+                label: const Text('Manage'),
+              ),
+            ],
+          ),
+          ...defs.map((def) {
+            final currentVal = _customFieldValues[def.id] ?? def.defaultValue;
+            final label = def.required ? '${def.labelName} *' : def.labelName;
+
+            if (def.type == CustomFieldType.boolean) {
+              return SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(label, style: AppTypography.bodyMedium),
+                activeTrackColor: AppColors.primary,
+                value: currentVal.toLowerCase() == 'true',
+                onChanged: (v) => setState(
+                  () => _customFieldValues[def.id] = v ? 'true' : 'false',
+                ),
+              );
+            }
+            if (def.type == CustomFieldType.select && def.options.isNotEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: DropdownButtonFormField<String>(
+                  initialValue:
+                      def.options.contains(currentVal) ? currentVal : null,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: label),
+                  items: def.options
+                      .map((o) => DropdownMenuItem(value: o, child: Text(o)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() => _customFieldValues[def.id] = v);
+                    }
+                  },
+                ),
+              );
+            }
+            if (def.type == CustomFieldType.date) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: InkWell(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate:
+                          DateTime.tryParse(currentVal) ?? DateTime.now(),
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked != null && mounted) {
+                      setState(
+                        () => _customFieldValues[def.id] =
+                            DateFormat('yyyy-MM-dd').format(picked),
+                      );
+                    }
+                  },
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: label,
+                      suffixIcon: const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 18,
+                      ),
+                    ),
+                    child: Text(
+                      currentVal.isEmpty ? 'Select date' : currentVal,
+                      style: AppTypography.bodyMedium,
+                    ),
+                  ),
+                ),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: TextFormField(
+                key: ValueKey('po_cf_${def.id}_$currentVal'),
+                initialValue: currentVal,
+                keyboardType: def.type == CustomFieldType.number
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : TextInputType.text,
+                decoration: InputDecoration(
+                  labelText: label,
+                  hintText: 'Enter ${def.labelName}',
+                ),
+                onChanged: (v) => _customFieldValues[def.id] = v,
+              ),
+            );
+          }),
         ],
       ),
     );

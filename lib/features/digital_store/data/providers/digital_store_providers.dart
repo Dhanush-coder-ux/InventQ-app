@@ -22,6 +22,7 @@ final digitalStoreRepositoryProvider = Provider<IDigitalStoreRepository>((ref) {
     apiClient: ref.watch(apiClientProvider),
     productRepository: ref.watch(productRepositoryProvider),
     shopIdGetter: () => ref.read(activeShopIdProvider),
+    userIdGetter: () => ref.read(authControllerProvider).user?.id,
   );
 });
 
@@ -73,6 +74,7 @@ final storeProductSearchProvider = StateProvider<String>((ref) => '');
 
 final storeCatalogEntriesProvider = FutureProvider<List<StoreCatalogEntry>>((ref) async {
   ref.watch(digitalStoreVersionProvider);
+  ref.watch(activeShopIdProvider);
   final productRepo = ref.watch(productRepositoryProvider);
   final storeRepo = ref.watch(digitalStoreRepositoryProvider);
   final filter = ref.watch(storeProductFilterProvider);

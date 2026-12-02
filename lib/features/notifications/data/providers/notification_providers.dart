@@ -62,19 +62,31 @@ final notificationRepositoryProvider = Provider<INotificationRepository?>((ref) 
   );
 });
 
+final wsConnectedProvider = StateProvider<bool>((ref) => false);
+
+final latestIncomingNotificationProvider =
+    StateProvider<AppNotificationItem?>((ref) => null);
+
 class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   final INotificationRepository? _repository;
   final String? _userId;
   final String? _shopId;
   final Future<String?> Function()? _tokenGetter;
   final void Function()? _onAnalyticsSync;
+  final void Function(bool connected)? _onConnectionChanged;
+  final void Function(AppNotificationItem item)? _onIncomingNotification;
+  final Duration _pollInterval;
 
   NotificationSocketSession? _socket;
   StreamSubscription<dynamic>? _socketSub;
   Timer? _heartbeatTimer;
   Timer? _reconnectTimer;
+  Timer? _pollingTimer;
   int _reconnectAttempts = 0;
+  bool _isConnected = false;
   bool _disposed = false;
+
+  bool get isConnected => _isConnected;
 
   NotificationsNotifier({
     INotificationRepository? repository,
@@ -82,17 +94,34 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
     String? shopId,
     Future<String?> Function()? tokenGetter,
     void Function()? onAnalyticsSync,
+    void Function(bool connected)? onConnectionChanged,
+    void Function(AppNotificationItem item)? onIncomingNotification,
+    Duration pollInterval = const Duration(seconds: 15),
     bool autoStart = true,
   })  : _repository = repository,
         _userId = userId,
         _shopId = shopId,
         _tokenGetter = tokenGetter,
         _onAnalyticsSync = onAnalyticsSync,
+        _onConnectionChanged = onConnectionChanged,
+        _onIncomingNotification = onIncomingNotification,
+        _pollInterval = pollInterval,
         super(repository == null ? _seedNotifications() : const []) {
     if (_repository != null && autoStart) {
       unawaited(refresh());
       unawaited(connectWebSocket());
+      _pollingTimer = Timer.periodic(_pollInterval, (_) {
+        if (!_disposed && !_isConnected) {
+          unawaited(refresh());
+        }
+      });
     }
+  }
+
+  void _setConnected(bool value) {
+    if (_disposed || _isConnected == value) return;
+    _isConnected = value;
+    _onConnectionChanged?.call(value);
   }
 
   static List<AppNotificationItem> _seedNotifications() {
@@ -182,6 +211,7 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
       }
       _socket = session;
       _reconnectAttempts = 0;
+      _setConnected(true);
 
       _heartbeatTimer?.cancel();
       _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -192,11 +222,18 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
 
       _socketSub = session.stream.listen(
         (frame) => _handleIncomingSocketFrame(frame),
-        onError: (_) => _scheduleReconnect(),
-        onDone: _scheduleReconnect,
+        onError: (_) {
+          _setConnected(false);
+          _scheduleReconnect();
+        },
+        onDone: () {
+          _setConnected(false);
+          _scheduleReconnect();
+        },
         cancelOnError: true,
       );
     } catch (_) {
+      _setConnected(false);
       _scheduleReconnect();
     }
   }
@@ -210,6 +247,7 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
 
       if (!state.any((existing) => existing.id == parsed.id)) {
         state = [parsed, ...state];
+        _onIncomingNotification?.call(parsed);
       }
 
       try {
@@ -238,6 +276,7 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   }
 
   Future<void> _closeSocketOnly() async {
+    _setConnected(false);
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     await _socketSub?.cancel();
@@ -264,6 +303,7 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
       origin: 'ONLINE',
     );
     state = [item, ...state];
+    _onIncomingNotification?.call(item);
   }
 
   Future<void> markAsRead(String id) async {
@@ -314,6 +354,8 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   @override
   void dispose() {
     _disposed = true;
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
     _reconnectTimer?.cancel();
     _heartbeatTimer?.cancel();
     unawaited(_closeSocketOnly());
@@ -326,7 +368,13 @@ final notificationsProvider =
   (ref) {
     final repo = ref.watch(notificationRepositoryProvider);
     if (repo == null) {
-      return NotificationsNotifier();
+      return NotificationsNotifier(
+        onIncomingNotification: (item) {
+          Future.microtask(() {
+            ref.read(latestIncomingNotificationProvider.notifier).state = item;
+          });
+        },
+      );
     }
     final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
     final shopId = ref.watch(activeShopIdProvider);
@@ -338,6 +386,16 @@ final notificationsProvider =
       shopId: shopId,
       tokenGetter: () async => (await storage.readSession()).accessToken,
       onAnalyticsSync: () => ref.invalidate(dashboardControllerProvider),
+      onConnectionChanged: (connected) {
+        Future.microtask(() {
+          ref.read(wsConnectedProvider.notifier).state = connected;
+        });
+      },
+      onIncomingNotification: (item) {
+        Future.microtask(() {
+          ref.read(latestIncomingNotificationProvider.notifier).state = item;
+        });
+      },
     );
   },
 );

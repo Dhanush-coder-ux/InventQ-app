@@ -50,6 +50,16 @@ class DashboardKpis {
   final double grossProfit;
   final double totalPurchaseAmount;
   final int totalPurchaseCount;
+  final int totalPurchaseStocks;
+  final double totalPurchaseReturns;
+  final int totalPurchaseReturnsCount;
+  final double purchasePaidAmount;
+  final double supplierPayables;
+  final double customerReceivables;
+  final double receivedAmount;
+  final double salesReturnedProfit;
+  final int partiallyReturnedOrdersCount;
+  final int fullyReturnedOrdersCount;
   final int exchangedOrdersCount;
   final int returnedOrdersCount;
 
@@ -78,9 +88,38 @@ class DashboardKpis {
     this.grossProfit = 0.0,
     this.totalPurchaseAmount = 0.0,
     this.totalPurchaseCount = 0,
+    this.totalPurchaseStocks = 0,
+    this.totalPurchaseReturns = 0.0,
+    this.totalPurchaseReturnsCount = 0,
+    this.purchasePaidAmount = 0.0,
+    this.supplierPayables = 0.0,
+    this.customerReceivables = 0.0,
+    this.receivedAmount = 0.0,
+    this.salesReturnedProfit = 0.0,
+    this.partiallyReturnedOrdersCount = 0,
+    this.fullyReturnedOrdersCount = 0,
     this.exchangedOrdersCount = 0,
     this.returnedOrdersCount = 0,
   });
+
+  /// Net purchase spend matching React `AnalyticDashboard.tsx` (`displayedPurchase`).
+  /// `totalPurchaseAmount` is already GST-excluded when `isGstRegistered` is true.
+  double get displayedPurchase => totalPurchaseAmount;
+
+  /// Net revenue matching React `AnalyticDashboard.tsx` (`displayedRevenue`).
+  double get displayedRevenue {
+    if (!isGstRegistered) return netRevenue;
+    if (salesTaxableRevenue > 0) return salesTaxableRevenue;
+    final net = netRevenue - outputGstAmount;
+    return net > 0 ? net : 0.0;
+  }
+
+  /// Profit margin percentage matching React `AnalyticDashboard.tsx`.
+  double get profitMarginPct {
+    final rev = displayedRevenue;
+    if (rev <= 0) return 0.0;
+    return (totalProfit / rev) * 100.0;
+  }
 }
 
 @immutable

@@ -98,17 +98,32 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                   value: draft.toLowerCase() == 'true',
                   onChanged: (val) => setDialogState(() => draft = val ? 'true' : 'false'),
                 )
-              : TextField(
-                  controller: controller,
-                  keyboardType: def.type == CustomFieldType.number
-                      ? TextInputType.number
-                      : TextInputType.text,
-                  decoration: InputDecoration(
-                    labelText: def.labelName,
-                    border: const OutlineInputBorder(),
-                  ),
-                  onChanged: (v) => draft = v,
-                ),
+              : (def.type == CustomFieldType.select && def.options.isNotEmpty)
+                  ? DropdownButtonFormField<String>(
+                      initialValue: def.options.contains(draft) ? draft : null,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: def.labelName,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: def.options
+                          .map((o) => DropdownMenuItem(value: o, child: Text(o)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => draft = v);
+                      },
+                    )
+                  : TextField(
+                      controller: controller,
+                      keyboardType: def.type == CustomFieldType.number
+                          ? TextInputType.number
+                          : TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: def.labelName,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (v) => draft = v,
+                    ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -117,7 +132,11 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
             ElevatedButton(
               onPressed: () => Navigator.pop(
                 ctx,
-                def.type == CustomFieldType.boolean ? draft : controller.text.trim(),
+                (def.type == CustomFieldType.boolean ||
+                        (def.type == CustomFieldType.select &&
+                            def.options.isNotEmpty))
+                    ? draft
+                    : controller.text.trim(),
               ),
               child: const Text('Save'),
             ),

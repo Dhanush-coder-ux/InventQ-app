@@ -73,6 +73,7 @@ abstract class ISettingsRepository {
     required String id,
     required String name,
     required String shortName,
+    List<CatalogUnitSubUnit>? subUnits,
   });
   Future<List<CatalogUnitItem>> deleteUnitItem(String id);
 
@@ -859,6 +860,12 @@ class MockSettingsRepository implements ISettingsRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
+    final duplicate = _categoryItems.any(
+      (c) => c.id != id && c.name.toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      throw ArgumentError('Category "$trimmed" already exists.');
+    }
     final idx = _categoryItems.indexWhere((c) => c.id == id);
     if (idx == -1) throw StateError('Category not found.');
     _categoryItems[idx] = _categoryItems[idx].copyWith(name: trimmed);
@@ -937,14 +944,22 @@ class MockSettingsRepository implements ISettingsRepository {
     required String id,
     required String name,
     required String shortName,
+    List<CatalogUnitSubUnit>? subUnits,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
+    final duplicate = _unitItems.any(
+      (u) => u.id != id && u.name.toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      throw ArgumentError('Unit "$trimmed" already exists.');
+    }
     final idx = _unitItems.indexWhere((u) => u.id == id);
     if (idx == -1) throw StateError('Unit not found.');
     _unitItems[idx] = _unitItems[idx].copyWith(
       name: trimmed,
       shortName: shortName.trim().isEmpty ? trimmed : shortName.trim(),
+      subUnits: subUnits,
     );
     return List.unmodifiable(_unitItems);
   }
@@ -995,18 +1010,29 @@ class MockSettingsRepository implements ISettingsRepository {
     CustomFieldScope scope,
     CustomFieldDefinition field,
   ) async {
-    if (field.labelName.trim().isEmpty) {
+    final label = field.labelName.trim();
+    if (label.isEmpty) {
       throw ArgumentError('Field label is required.');
     }
     if (field.type == 'select' && field.options.isEmpty) {
       throw ArgumentError('Provide at least one option for dropdown fields.');
     }
     final list = _customFieldsByScope.putIfAbsent(scope, () => []);
+    final slug = field.fieldName.trim().isEmpty
+        ? CustomFieldDefinition.toSnakeCase(label)
+        : field.fieldName.trim();
+    final duplicate = list.any(
+      (f) =>
+          f.labelName.trim().toLowerCase() == label.toLowerCase() ||
+          f.fieldName.trim().toLowerCase() == slug.toLowerCase(),
+    );
+    if (duplicate) {
+      throw ArgumentError('Custom field "$label" ($slug) already exists.');
+    }
     final created = field.copyWith(
       id: 'cf_${_nextSeq++}',
-      fieldName: field.fieldName.trim().isEmpty
-          ? CustomFieldDefinition.toSnakeCase(field.labelName)
-          : field.fieldName.trim(),
+      fieldName: slug,
+      labelName: label,
     );
     list.add(created);
     return created;
@@ -1031,12 +1057,6 @@ class MockSettingsRepository implements ISettingsRepository {
   @override
   Future<void> deleteCustomField(CustomFieldScope scope, String fieldId) async {
     final list = _customFieldsByScope[scope] ?? [];
-    final existing = list.where((f) => f.id == fieldId).firstOrNull;
-    if (existing != null && existing.isInUse) {
-      throw ArgumentError(
-        'Cannot delete "${existing.labelName}" because it is in use.',
-      );
-    }
     list.removeWhere((f) => f.id == fieldId);
   }
 
@@ -1067,6 +1087,15 @@ class MockSettingsRepository implements ISettingsRepository {
   ) async {
     final trimmed = combo.trim().toLowerCase();
     if (trimmed.isEmpty) throw ArgumentError('Shortcut key cannot be empty.');
+    final all = await getKeyboardShortcuts();
+    final conflict = all.where(
+      (s) => s.id != id && s.currentKey.trim().toLowerCase() == trimmed,
+    );
+    if (conflict.isNotEmpty) {
+      throw ArgumentError(
+        'Key combination "$trimmed" conflicts with "${conflict.first.label}".',
+      );
+    }
     final current = Map<String, String>.from(
       await _printerStore.loadShortcutOverrides(),
     );

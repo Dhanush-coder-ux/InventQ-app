@@ -1,9 +1,10 @@
-/// Supported custom field types matching the React customer custom fields API.
+/// Supported custom field types matching the React customer/supplier/purchase custom fields API.
 enum CustomFieldType {
   text,
   number,
   date,
-  boolean;
+  boolean,
+  select;
 
   static CustomFieldType fromString(String? raw) {
     switch (raw?.trim().toLowerCase()) {
@@ -16,6 +17,9 @@ enum CustomFieldType {
       case 'bool':
       case 'checkbox':
         return CustomFieldType.boolean;
+      case 'select':
+      case 'dropdown':
+        return CustomFieldType.select;
       default:
         return CustomFieldType.text;
     }
@@ -24,7 +28,7 @@ enum CustomFieldType {
   String get apiValue => name;
 }
 
-/// Definition of a shop-level custom field for customers.
+/// Definition of a shop-level custom field for customers, suppliers, or purchases.
 class CustomFieldDefinition {
   final String id;
   final String fieldName;
@@ -33,6 +37,8 @@ class CustomFieldDefinition {
   final bool required;
   final bool visibleOnline;
   final bool hasValues;
+  final List<String> options;
+  final String defaultValue;
 
   const CustomFieldDefinition({
     required this.id,
@@ -42,6 +48,8 @@ class CustomFieldDefinition {
     this.required = false,
     this.visibleOnline = false,
     this.hasValues = false,
+    this.options = const [],
+    this.defaultValue = '',
   });
 
   CustomFieldDefinition copyWith({
@@ -52,6 +60,8 @@ class CustomFieldDefinition {
     bool? required,
     bool? visibleOnline,
     bool? hasValues,
+    List<String>? options,
+    String? defaultValue,
   }) {
     return CustomFieldDefinition(
       id: id ?? this.id,
@@ -61,10 +71,18 @@ class CustomFieldDefinition {
       required: required ?? this.required,
       visibleOnline: visibleOnline ?? this.visibleOnline,
       hasValues: hasValues ?? this.hasValues,
+      options: options ?? this.options,
+      defaultValue: defaultValue ?? this.defaultValue,
     );
   }
 
   factory CustomFieldDefinition.fromJson(Map<String, dynamic> json) {
+    final rawOpts = json['options'];
+    final parsedOpts = rawOpts is List
+        ? rawOpts.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList()
+        : (rawOpts is String
+            ? rawOpts.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()
+            : const <String>[]);
     return CustomFieldDefinition(
       id: json['id'] as String? ?? '',
       fieldName: (json['field_name'] ?? json['fieldName'] ?? '') as String,
@@ -73,6 +91,8 @@ class CustomFieldDefinition {
       required: json['required'] as bool? ?? false,
       visibleOnline: (json['visible_online'] ?? json['visibleOnline']) as bool? ?? false,
       hasValues: (json['has_values'] ?? json['hasValues']) as bool? ?? false,
+      options: parsedOpts,
+      defaultValue: (json['default_value'] ?? json['defaultValue'] ?? '').toString(),
     );
   }
 
@@ -84,6 +104,8 @@ class CustomFieldDefinition {
         'required': required,
         'visible_online': visibleOnline,
         'has_values': hasValues,
+        if (options.isNotEmpty) 'options': options,
+        if (defaultValue.trim().isNotEmpty) 'default_value': defaultValue.trim(),
       };
 }
 

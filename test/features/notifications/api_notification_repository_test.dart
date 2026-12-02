@@ -80,7 +80,7 @@ ApiNotificationRepository _buildRepo(
 
 void main() {
   group('ApiNotificationRepository & NotificationsNotifier', () {
-    test('getNotifications sends user_id/shop_id/environment and filters in production', () async {
+    test('getNotifications sends user_id/shop_id/environment without hiding non-digital-store alerts in production', () async {
       RequestOptions? captured;
       final sampleItems = [
         {
@@ -127,8 +127,8 @@ void main() {
         userId: 'usr_1',
         shopId: 'shop_1',
       );
-      expect(prodList, hasLength(1));
-      expect(prodList.single.id, 'n1');
+      expect(prodList, hasLength(2));
+      expect(prodList.map((e) => e.id), containsAll(['n1', 'n2']));
     });
 
     test('markAsRead, markAllAsRead, deleteNotification, clearAll hit REST endpoints', () async {

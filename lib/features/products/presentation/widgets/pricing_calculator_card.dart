@@ -12,7 +12,9 @@ class PricingCalculatorCard extends StatelessWidget {
   final double costPrice;
   final double gstRate;
   final bool costGstInclusive;
+  final String discountType;
   final double discountPercent;
+  final double discountAmount;
   final DateTime? offerValidUntil;
 
   const PricingCalculatorCard({
@@ -22,7 +24,9 @@ class PricingCalculatorCard extends StatelessWidget {
     required this.costPrice,
     required this.gstRate,
     this.costGstInclusive = false,
+    this.discountType = 'percent',
     this.discountPercent = 0.0,
+    this.discountAmount = 0.0,
     this.offerValidUntil,
   });
 
@@ -32,7 +36,9 @@ class PricingCalculatorCard extends StatelessWidget {
       mrp: mrp,
       sellingPrice: sellingPrice,
       gstRate: gstRate,
+      discountType: discountType,
       discountPercent: discountPercent,
+      discountAmount: discountAmount,
       offerValidUntil: offerValidUntil,
       costPrice: costPrice > 0 ? costPrice : null,
       costGstInclusive: costGstInclusive,
@@ -42,205 +48,282 @@ class PricingCalculatorCard extends StatelessWidget {
     final mrpValidationError =
         PricingCalculator.validateSellingPriceVsMrp(mrp, sellingPrice);
 
+    final marginPct = pricing.marginPercent;
+    final profit = pricing.profit;
+    final profitColor = (profit ?? 0) >= 0 ? AppColors.primary : AppColors.error;
+
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header
           Row(
             children: [
-              const Icon(
-                Icons.calculate_outlined,
-                size: 20,
-                color: AppColors.primary,
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLighter,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                ),
+                child: const Icon(
+                  Icons.calculate_outlined,
+                  size: 18,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Live Pricing & Margin',
+                      style: AppTypography.titleSmall.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Selling price is GST-inclusive; margins use pre-tax base',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'Live Pricing & Margin Breakdown',
-                  style: AppTypography.titleSmall.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
+              AppBadge(
+                label: 'GST ${pricing.tax.gstRate.toStringAsFixed(pricing.tax.gstRate % 1 == 0 ? 0 : 1)}%',
+                variant: BadgeVariant.info,
+                showDot: false,
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Rule: Selling price is GST-inclusive. Margins use pre-tax base values.',
-            style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const Divider(),
-          const SizedBox(height: AppSpacing.xs),
 
-          // MRP Violation Warning (Rule 2)
           if (mrpValidationError != null) ...[
+            const SizedBox(height: AppSpacing.sm),
             Container(
-              padding: const EdgeInsets.all(AppSpacing.xs),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: AppColors.errorBg,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                border: Border.all(color: AppColors.error),
+                border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded,
-                      color: AppColors.error, size: 18),
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    color: AppColors.error,
+                    size: 18,
+                  ),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
                       mrpValidationError,
                       style: AppTypography.caption.copyWith(
                         color: AppColors.error,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
           ],
 
-          // Breakdown Grid
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final col1 = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildRow('Selling Price (Incl.):', '₹${pricing.sellingPrice.toStringAsFixed(2)}'),
-                  if (pricing.discountAmount > 0)
-                    _buildRow('Discount Off:', '-₹${pricing.discountAmount.toStringAsFixed(2)}',
-                        color: AppColors.primary),
-                  _buildRow('Taxable Base Price:', '₹${pricing.tax.taxableValue.toStringAsFixed(2)}',
-                      isBold: true),
-                  _buildRow(
-                    'GST (${pricing.tax.gstRate.toInt()}%):',
-                    '₹${pricing.tax.gstAmount.toStringAsFixed(2)}',
-                    subtext:
-                        'CGST: ₹${pricing.tax.cgst.toStringAsFixed(2)} | SGST: ₹${pricing.tax.sgst.toStringAsFixed(2)}',
-                  ),
-                ],
-              );
+          const SizedBox(height: AppSpacing.md),
 
-              final col2 = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          // Highlight Strip: Selling Price vs Profit & Margin
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.sm + 2),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
                 children: [
-                  _buildRow(
-                    'Base Cost Price:',
-                    pricing.baseCostPrice != null
-                        ? '₹${pricing.baseCostPrice!.toStringAsFixed(2)}'
-                        : 'Not set',
-                  ),
-                  _buildRow(
-                    'Unit Profit:',
-                    pricing.profit != null
-                        ? '₹${pricing.profit!.toStringAsFixed(2)}'
-                        : '--',
-                    color: (pricing.profit ?? 0) >= 0
-                        ? AppColors.primary
-                        : AppColors.error,
-                    isBold: true,
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      Text('Margin:', style: AppTypography.caption),
-                      if (pricing.marginPercent != null)
-                        AppBadge(
-                          label: '${pricing.marginPercent!.toStringAsFixed(1)}%',
-                          variant: pricing.marginPercent! >= 20
-                              ? BadgeVariant.success
-                              : pricing.marginPercent! >= 10
-                                  ? BadgeVariant.warning
-                                  : BadgeVariant.error,
-                        )
-                      else
-                        Text('--', style: AppTypography.caption),
-                    ],
-                  ),
-                  if (pricing.customerSaving > 0) ...[
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      'Save ₹${pricing.customerSaving.toStringAsFixed(2)} (${pricing.offMrpPercent}%) off MRP',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Effective Selling',
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '₹${pricing.sellingPrice.toStringAsFixed(2)}',
+                          style: AppTypography.h4.copyWith(
+                            fontFamily: AppTypography.fontMono,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        if (mrp != null && mrp! > 0)
+                          Text(
+                            'MRP ₹${mrp!.toStringAsFixed(2)}',
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
+                  VerticalDivider(
+                    width: AppSpacing.lg,
+                    color: AppColors.border,
+                    thickness: 1,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Unit Profit',
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              profit != null
+                                  ? '₹${profit.toStringAsFixed(2)}'
+                                  : '--',
+                              style: AppTypography.h4.copyWith(
+                                fontFamily: AppTypography.fontMono,
+                                color: profit != null
+                                    ? profitColor
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                            if (marginPct != null)
+                              AppBadge(
+                                label: '${marginPct.toStringAsFixed(1)}%',
+                                variant: marginPct >= 20
+                                    ? BadgeVariant.success
+                                    : marginPct >= 10
+                                        ? BadgeVariant.warning
+                                        : BadgeVariant.error,
+                                showDot: false,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-              );
-
-              if (constraints.maxWidth < 310) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    col1,
-                    const Divider(height: AppSpacing.md),
-                    col2,
-                  ],
-                );
-              }
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: col1),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(child: col2),
-                ],
-              );
-            },
+              ),
+            ),
           ),
+
+          const SizedBox(height: AppSpacing.md),
+
+          // Full-width Key/Value Breakdown Rows
+          _buildRow(
+            'Taxable Base Price',
+            '₹${pricing.tax.taxableValue.toStringAsFixed(2)}',
+            isBold: true,
+          ),
+          _divider(),
+          _buildRow(
+            'GST (${pricing.tax.gstRate.toStringAsFixed(pricing.tax.gstRate % 1 == 0 ? 0 : 1)}%)',
+            '₹${pricing.tax.gstAmount.toStringAsFixed(2)}',
+            subtext:
+                'CGST ₹${pricing.tax.cgst.toStringAsFixed(2)} + SGST ₹${pricing.tax.sgst.toStringAsFixed(2)}',
+          ),
+          _divider(),
+          _buildRow(
+            'Base Cost Price',
+            pricing.baseCostPrice != null
+                ? '₹${pricing.baseCostPrice!.toStringAsFixed(2)}'
+                : 'Not set',
+            subtext: costPrice > 0
+                ? (costGstInclusive ? 'Entered GST-inclusive' : 'Entered GST-exclusive')
+                : null,
+          ),
+          if (pricing.discountAmount > 0) ...[
+            _divider(),
+            _buildRow(
+              'Discount Applied',
+              '-₹${pricing.discountAmount.toStringAsFixed(2)}',
+              color: AppColors.primary,
+            ),
+          ],
+          if (pricing.customerSaving > 0) ...[
+            _divider(),
+            _buildRow(
+              'Customer Savings vs MRP',
+              '₹${pricing.customerSaving.toStringAsFixed(2)} (${pricing.offMrpPercent}% off)',
+              color: AppColors.accent,
+              isBold: true,
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildRow(String label, String value,
-      {bool isBold = false, Color? color, String? subtext}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _divider() => const Divider(height: 16, color: AppColors.borderLight);
+
+  Widget _buildRow(
+    String label,
+    String value, {
+    bool isBold = false,
+    Color? color,
+    String? subtext,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
-                child: Text(
-                  label,
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
               Text(
-                value,
-                style: AppTypography.caption.copyWith(
-                  fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-                  color: color ?? AppColors.textPrimary,
+                label,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
                 ),
               ),
+              if (subtext != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtext,
+                  style: AppTypography.caption.copyWith(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
             ],
           ),
-          if (subtext != null)
-            Text(
-              subtext,
-              style: AppTypography.caption.copyWith(
-                fontSize: 10,
-                color: AppColors.textSecondary,
-              ),
-            ),
-        ],
-      ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          value,
+          textAlign: TextAlign.right,
+          style: AppTypography.bodySmall.copyWith(
+            fontFamily: AppTypography.fontMono,
+            fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
+            color: color ?? AppColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }

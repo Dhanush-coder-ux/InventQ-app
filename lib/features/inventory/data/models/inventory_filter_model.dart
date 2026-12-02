@@ -103,15 +103,17 @@ class MovementFilterModel {
     bool clearType = false,
     String? location,
     DateTime? fromDate,
+    bool clearFromDate = false,
     DateTime? toDate,
+    bool clearToDate = false,
   }) {
     return MovementFilterModel(
       searchQuery: searchQuery ?? this.searchQuery,
       direction: direction ?? this.direction,
       movementType: clearType ? null : (movementType ?? this.movementType),
       location: location ?? this.location,
-      fromDate: fromDate ?? this.fromDate,
-      toDate: toDate ?? this.toDate,
+      fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
+      toDate: clearToDate ? null : (toDate ?? this.toDate),
     );
   }
 }

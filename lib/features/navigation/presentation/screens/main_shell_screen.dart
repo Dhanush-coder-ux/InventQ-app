@@ -28,6 +28,7 @@ class MainShellScreen extends ConsumerWidget {
     final currentIndex = navigationShell.currentIndex;
     final pendingOrdersCount = ref.watch(pendingOrdersCountProvider);
     final unreadNotifCount = ref.watch(unreadNotificationsCountProvider);
+    final incomingNotif = ref.watch(latestIncomingNotificationProvider);
     final subState = ref.watch(subscriptionStateProvider).valueOrNull;
     final isExpired = subState?.status == SubscriptionStatus.expired;
 
@@ -100,6 +101,73 @@ class MainShellScreen extends ConsumerWidget {
           : Column(
               children: [
                 const SubscriptionAlertBanner(),
+                if (incomingNotif != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLighter,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.notifications_active_rounded,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () {
+                              final target = incomingNotif.orderId != null
+                                  ? '/orders/${incomingNotif.orderId}'
+                                  : '/notifications';
+                              ref
+                                  .read(
+                                    latestIncomingNotificationProvider.notifier,
+                                  )
+                                  .state = null;
+                              context.push(target);
+                            },
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  incomingNotif.title,
+                                  style: AppTypography.bodySmall.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  incomingNotif.message,
+                                  style: AppTypography.caption,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () => ref
+                              .read(latestIncomingNotificationProvider.notifier)
+                              .state = null,
+                        ),
+                      ],
+                    ),
+                  ),
                 Expanded(child: navigationShell),
               ],
             ),

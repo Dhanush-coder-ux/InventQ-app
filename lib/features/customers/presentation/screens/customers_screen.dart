@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -8,25 +9,126 @@ import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
+import '../../../../core/widgets/bulk_selection_bar.dart';
+import '../../../../core/widgets/excel_import_sheet.dart';
 import '../../../../core/widgets/stat_card.dart';
 import '../../data/models/customer_ledger_model.dart';
 import '../../data/models/customer_model.dart';
 import '../../data/providers/customer_providers.dart';
+import '../../data/repositories/customer_repository.dart';
 
-class CustomersScreen extends ConsumerWidget {
+class CustomersScreen extends ConsumerStatefulWidget {
   const CustomersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CustomersScreen> createState() => _CustomersScreenState();
+}
+
+class _CustomersScreenState extends ConsumerState<CustomersScreen> {
+  static final _dateFmt = DateFormat('dd MMM yyyy');
+  bool _selectionMode = false;
+  bool _bulkDeleting = false;
+  final Set<String> _selectedIds = {};
+
+  Future<void> _pickDate({required bool isFrom}) async {
+    final now = DateTime.now();
+    final initial = isFrom
+        ? (ref.read(customerFromDateProvider) ?? now)
+        : (ref.read(customerToDateProvider) ?? now);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (picked == null || !mounted) return;
+    if (isFrom) {
+      ref.read(customerFromDateProvider.notifier).state = picked;
+    } else {
+      ref.read(customerToDateProvider.notifier).state = picked;
+    }
+  }
+
+  Future<void> _deleteSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final confirmed = await confirmBulkDeleteDialog(
+      context,
+      count: _selectedIds.length,
+      entityLabel: 'customers',
+      note:
+          'Customers with pending outstanding dues cannot be deleted until settled.',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _bulkDeleting = true);
+    try {
+      await ref
+          .read(customerRepositoryProvider)
+          .bulkDeleteCustomers(_selectedIds.toList());
+      ref.invalidate(customersListProvider);
+      ref.invalidate(customerDirectoryStatsProvider);
+      if (mounted) {
+        final count = _selectedIds.length;
+        setState(() {
+          _selectedIds.clear();
+          _selectionMode = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Deleted $count customer(s).')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Bulk delete failed: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _bulkDeleting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final customersAsync = ref.watch(customersListProvider);
     final statsAsync = ref.watch(customerDirectoryStatsProvider);
     final activeFilter = ref.watch(customerListFilterProvider);
+    final fromDate = ref.watch(customerFromDateProvider);
+    final toDate = ref.watch(customerToDateProvider);
+    final currentCustomers = customersAsync.valueOrNull ?? const <CustomerModel>[];
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Customers & Khata'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.account_balance_outlined),
+            tooltip: 'Balance Summary',
+            onPressed: () => context.push('/customers-summary'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.upload_file_outlined),
+            tooltip: 'Bulk Import',
+            onPressed: () => ExcelImportSheet.show(
+              context,
+              entityType: ImportEntityType.customers,
+            ),
+          ),
+          IconButton(
+            icon: Icon(
+              _selectionMode
+                  ? Icons.close_rounded
+                  : Icons.checklist_rtl_rounded,
+            ),
+            tooltip: _selectionMode ? 'Cancel Selection' : 'Bulk Select',
+            onPressed: () => setState(() {
+              _selectionMode = !_selectionMode;
+              if (!_selectionMode) _selectedIds.clear();
+            }),
+          ),
           IconButton(
             icon: const Icon(Icons.person_add_alt_1_rounded),
             tooltip: 'Add Customer',
@@ -126,10 +228,70 @@ class CustomersScreen extends ConsumerWidget {
                         }).toList(),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.xs),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.date_range_outlined, size: 16),
+                            label: Text(
+                              fromDate == null
+                                  ? 'From Date'
+                                  : 'From: ${_dateFmt.format(fromDate)}',
+                            ),
+                            onPressed: () => _pickDate(isFrom: true),
+                          ),
+                          const SizedBox(width: 8),
+                          ActionChip(
+                            avatar: const Icon(Icons.event_outlined, size: 16),
+                            label: Text(
+                              toDate == null
+                                  ? 'To Date'
+                                  : 'To: ${_dateFmt.format(toDate)}',
+                            ),
+                            onPressed: () => _pickDate(isFrom: false),
+                          ),
+                          if (fromDate != null || toDate != null) ...[
+                            const SizedBox(width: 6),
+                            TextButton(
+                              onPressed: () {
+                                ref.read(customerFromDateProvider.notifier).state =
+                                    null;
+                                ref.read(customerToDateProvider.notifier).state =
+                                    null;
+                              },
+                              child: const Text('Clear Dates'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
+
+            if (_selectionMode)
+              SliverToBoxAdapter(
+                child: BulkSelectionBar(
+                  selectedCount: _selectedIds.length,
+                  totalCount: currentCustomers.length,
+                  entityPluralLabel: 'customers',
+                  isDeleting: _bulkDeleting,
+                  onSelectAll: () => setState(() {
+                    _selectedIds
+                      ..clear()
+                      ..addAll(currentCustomers.map((c) => c.id));
+                  }),
+                  onClearSelection: () => setState(() => _selectedIds.clear()),
+                  onDeleteSelected: _deleteSelected,
+                  onExitSelectionMode: () => setState(() {
+                    _selectionMode = false;
+                    _selectedIds.clear();
+                  }),
+                ),
+              ),
 
             // Customer List
             customersAsync.when(
@@ -166,8 +328,22 @@ class CustomersScreen extends ConsumerWidget {
                   sliver: SliverList.separated(
                     itemCount: customers.length,
                     separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) =>
-                        _CustomerListCard(customer: customers[index]),
+                    itemBuilder: (context, index) {
+                      final customer = customers[index];
+                      final isSelected = _selectedIds.contains(customer.id);
+                      return _CustomerListCard(
+                        customer: customer,
+                        selectionMode: _selectionMode,
+                        selected: isSelected,
+                        onToggleSelect: () => setState(() {
+                          if (isSelected) {
+                            _selectedIds.remove(customer.id);
+                          } else {
+                            _selectedIds.add(customer.id);
+                          }
+                        }),
+                      );
+                    },
                   ),
                 );
               },
@@ -181,15 +357,32 @@ class CustomersScreen extends ConsumerWidget {
 
 class _CustomerListCard extends StatelessWidget {
   final CustomerModel customer;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onToggleSelect;
 
-  const _CustomerListCard({required this.customer});
+  const _CustomerListCard({
+    required this.customer,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      onTap: () => context.push('/customers/${customer.id}'),
+      onTap: selectionMode
+          ? onToggleSelect
+          : () => context.push('/customers/${customer.id}'),
       child: Row(
         children: [
+          if (selectionMode) ...[
+            Checkbox(
+              value: selected,
+              onChanged: (_) => onToggleSelect?.call(),
+            ),
+            const SizedBox(width: 4),
+          ],
           CircleAvatar(
             radius: 22,
             backgroundColor: AppColors.primaryLighter,

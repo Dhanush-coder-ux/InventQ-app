@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -8,6 +12,7 @@ import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../billing/data/services/document_field_resolver.dart';
 import '../../../billing/data/services/receipt_print_service.dart';
 import '../../../sales/data/models/sale_record_model.dart';
 import '../../data/models/settings_model.dart';
@@ -26,6 +31,7 @@ class _InvoiceTemplateSettingsScreenState
   int _selectedTab = 0; // 0: Details & Fields, 1: Templates & Paper
   InvoiceTemplateSettingsData? _draft;
   bool _saving = false;
+  final _picker = ImagePicker();
 
   void _ensureDraft(InvoiceTemplateSettingsData loaded) {
     _draft ??= loaded;
@@ -75,31 +81,21 @@ class _InvoiceTemplateSettingsScreenState
     }
   }
 
-  Future<void> _printSampleInvoice() async {
-    final cfg = _draft;
-    if (cfg == null) return;
-    final shop = ref.read(authControllerProvider.select((s) => s.currentShop));
-    final gst = ref.read(gstConfigProvider).valueOrNull;
-    final shopInfo = ShopPrintMetadata.resolve(shop: shop, gstConfig: gst);
-    final tpl = ReceiptTemplateConfig(
-      paperWidth: cfg.paperSize == InvoicePaperSize.a5
-          ? PaperWidth.a5
-          : PaperWidth.a4,
-      orientation: cfg.orientation.name,
-      showGstin: gst?.isGstRegistered ?? true,
-      showStoreQr: cfg.showStoreQr,
-      footerNote: cfg.footerThanks,
-    );
-    final sample = SaleRecordModel(
+  SaleRecordModel _buildSampleSale({Map<String, String> customValues = const {}}) {
+    return SaleRecordModel(
       id: 'inv-sample',
       uiId: 'INV-PREVIEW-001',
       date: DateTime.now(),
-      items: const [
+      items: [
         SaleItemModel(
           id: '1',
           productId: 'p1',
-          name: 'Sample Hardware Device',
+          name: 'Smart POS Terminal',
           barcode: 'SMPL001',
+          hsnCode: '84705010',
+          mrp: 1399.0,
+          batchName: 'B26-01',
+          expiryDate: DateTime(2027, 12, 31),
           quantity: 1,
           unitPrice: 1180.0,
           finalInclusive: 1180.0,
@@ -120,22 +116,101 @@ class _InvoiceTemplateSettingsScreenState
         gross: 1180,
         roundOff: 0,
         payable: 1180,
-        totalMrp: 1180,
+        totalMrp: 1399,
         totalSavings: 0,
         totalQty: 1,
+        taxGroups: [
+          TaxGroupBreakdown(
+            rate: 18.0,
+            taxable: 1000.0,
+            gstAmount: 180.0,
+            cgst: 90.0,
+            sgst: 90.0,
+          ),
+        ],
       ),
       paymentInfos: const {'UPI': 1180.0},
+      additionalInfos: customValues.isNotEmpty
+          ? {'custom_field_values': customValues}
+          : const {},
+    );
+  }
+
+  Future<void> _printSampleInvoice() async {
+    final cfg = _draft;
+    if (cfg == null) return;
+    final answers = await promptDocumentCustomFields(
+      context,
+      fields: cfg.fields,
+      title: 'Test Invoice Details',
+    );
+    if (answers == null || !mounted) return;
+
+    final shop = ref.read(authControllerProvider.select((s) => s.currentShop));
+    final gst = ref.read(gstConfigProvider).valueOrNull;
+    final shopInfo = ShopPrintMetadata.resolve(shop: shop, gstConfig: gst);
+    final tpl = ReceiptTemplateConfig(
+      paperWidth: cfg.paperSize == InvoicePaperSize.a5
+          ? PaperWidth.a5
+          : PaperWidth.a4,
+      orientation: cfg.orientation.name,
+      showGstin: gst?.isGstRegistered ?? true,
+      showStoreQr: cfg.showStoreQr,
+      storeUrl: cfg.storeQrUrl,
+      storeCaption: cfg.storeQrCaption,
+      showUpiQr: cfg.showUpiQr,
+      upiId: cfg.upiId,
+      upiCaption: cfg.upiCaption,
+      showWords: cfg.amountInWords,
+      footerNote: cfg.footerThanks,
+      terms: cfg.footerTermsShow ? cfg.footerTerms : '',
+      showComputerGenerated: cfg.showComputerGenerated,
+      customFields: cfg.fields,
     );
     final res = await ref.read(receiptPrintServiceProvider).printSale(
-          sale: sample,
+          sale: _buildSampleSale(customValues: answers),
           shopInfo: shopInfo,
           template: tpl,
+          invoiceSettings: cfg,
+          gstConfig: gst,
           isInvoice: true,
         );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(res.message)),
     );
+  }
+
+  Future<void> _pickSignatureImage(InvoiceTemplateSettingsData d) async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 600,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    final bytes = await File(picked.path).readAsBytes();
+    if (bytes.length > 2 * 1024 * 1024) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Signature image must be smaller than 2 MB.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+    final dataUrl = 'data:image/png;base64,${base64Encode(bytes)}';
+    setState(() => _draft = d.copyWith(signatureImage: dataUrl));
+  }
+
+  Future<void> _openDrawSignatureDialog(InvoiceTemplateSettingsData d) async {
+    final dataUrl = await showDialog<String>(
+      context: context,
+      builder: (_) => const _SignaturePadDialog(),
+    );
+    if (dataUrl != null && mounted) {
+      setState(() => _draft = d.copyWith(signatureImage: dataUrl));
+    }
   }
 
   void _addCustomField() {
@@ -207,7 +282,7 @@ class _InvoiceTemplateSettingsScreenState
                 Expanded(
                   child: _selectedTab == 0
                       ? _buildDetailsTab(d)
-                      : _buildTemplatesTab(d, shopInfo),
+                      : _buildTemplatesTab(d, shopInfo, gstConfig),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -235,17 +310,17 @@ class _InvoiceTemplateSettingsScreenState
         onTap: () => setState(() => _selectedTab = idx),
         borderRadius: BorderRadius.circular(AppRadii.sm),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
             color: active ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadii.sm),
-            boxShadow: active ? AppShadows.subtle : null,
           ),
           child: Text(
             label,
             textAlign: TextAlign.center,
-            style: AppTypography.buttonSmall.copyWith(
-              color: active ? AppColors.primaryDark : AppColors.textSecondary,
+            style: AppTypography.bodySmall.copyWith(
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AppColors.primary : AppColors.textSecondary,
             ),
           ),
         ),
@@ -254,136 +329,20 @@ class _InvoiceTemplateSettingsScreenState
   }
 
   Widget _buildDetailsTab(InvoiceTemplateSettingsData d) {
+    final sigBytes =
+        DocumentFieldResolver.decodeBase64DataUrl(d.signatureImage);
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       children: [
-        // Custom Invoice Fields
+        // Custom Invoice Fields (Full React Parity via shared editor)
         AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Custom Invoice Fields', style: AppTypography.h4),
-                  ),
-                  TextButton.icon(
-                    onPressed: _addCustomField,
-                    icon: const Icon(Icons.add, size: 17),
-                    label: const Text('Add Field'),
-                  ),
-                ],
-              ),
-              if (d.fields.isEmpty)
-                Text(
-                  'No custom invoice fields configured (up to 10 supported).',
-                  style: AppTypography.caption,
-                )
-              else
-                ...List.generate(d.fields.length, (i) {
-                  final f = d.fields[i];
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppColors.border),
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextFormField(
-                                  initialValue: f.label,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Field Label *',
-                                    isDense: true,
-                                  ),
-                                  onChanged: (v) {
-                                    final list = [...d.fields];
-                                    list[i] = f.copyWith(label: v);
-                                    setState(() => _draft = d.copyWith(fields: list));
-                                  },
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  color: AppColors.error,
-                                  size: 18,
-                                ),
-                                onPressed: () {
-                                  final list = [...d.fields]..removeAt(i);
-                                  setState(() => _draft = d.copyWith(fields: list));
-                                },
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: f.placement,
-                                  isDense: true,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Placement',
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'customer',
-                                      child: Text('Customer Info', overflow: TextOverflow.ellipsis),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'item',
-                                      child: Text('Line Item', overflow: TextOverflow.ellipsis),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'below',
-                                      child: Text('Below Table', overflow: TextOverflow.ellipsis),
-                                    ),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v == null) return;
-                                    final list = [...d.fields];
-                                    list[i] = f.copyWith(placement: v);
-                                    setState(() => _draft = d.copyWith(fields: list));
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: f.type,
-                                  isDense: true,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(labelText: 'Type'),
-                                  items: const [
-                                    DropdownMenuItem(value: 'text', child: Text('Text')),
-                                    DropdownMenuItem(value: 'number', child: Text('Number')),
-                                    DropdownMenuItem(value: 'date', child: Text('Date')),
-                                    DropdownMenuItem(value: 'phone', child: Text('Phone')),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v == null) return;
-                                    final list = [...d.fields];
-                                    list[i] = f.copyWith(type: v);
-                                    setState(() => _draft = d.copyWith(fields: list));
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-            ],
+          child: DocumentCustomFieldsEditor(
+            title: 'Custom Invoice Fields',
+            fields: d.fields,
+            onAdd: _addCustomField,
+            onChanged: (next) =>
+                setState(() => _draft = d.copyWith(fields: next)),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -414,26 +373,103 @@ class _InvoiceTemplateSettingsScreenState
                     );
                   }).toList(),
                 ),
+                if (d.signatureMode == InvoiceSignatureMode.upload) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _pickSignatureImage(d),
+                        icon: const Icon(Icons.upload_file_outlined, size: 18),
+                        label: Text(
+                          sigBytes == null ? 'Upload Signature' : 'Replace Image',
+                        ),
+                      ),
+                      if (sigBytes != null)
+                        TextButton.icon(
+                          onPressed: () => setState(
+                            () => _draft = d.copyWith(signatureImage: ''),
+                          ),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: AppColors.error,
+                          ),
+                          label: const Text(
+                            'Remove',
+                            style: TextStyle(color: AppColors.error),
+                          ),
+                        ),
+                    ],
+                  ),
+                ] else if (d.signatureMode == InvoiceSignatureMode.draw) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _openDrawSignatureDialog(d),
+                        icon: const Icon(Icons.draw_outlined, size: 18),
+                        label: Text(
+                          sigBytes == null ? 'Draw Signature' : 'Redraw Signature',
+                        ),
+                      ),
+                      if (sigBytes != null)
+                        TextButton.icon(
+                          onPressed: () => setState(
+                            () => _draft = d.copyWith(signatureImage: ''),
+                          ),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: AppColors.error,
+                          ),
+                          label: const Text(
+                            'Clear',
+                            style: TextStyle(color: AppColors.error),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (d.signatureMode != InvoiceSignatureMode.type &&
+                    sigBytes != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    height: 64,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(AppRadii.sm),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Image.memory(sigBytes, fit: BoxFit.contain),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
                   decoration: const InputDecoration(labelText: 'Signatory Name'),
                   initialValue: d.signatureName,
                   onChanged: (v) =>
-                      _draft = _draft!.copyWith(signatureName: v),
+                      setState(() => _draft = d.copyWith(signatureName: v)),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
                   decoration: const InputDecoration(labelText: 'Designation'),
                   initialValue: d.signatureDesignation,
-                  onChanged: (v) =>
-                      _draft = _draft!.copyWith(signatureDesignation: v),
+                  onChanged: (v) => setState(
+                    () => _draft = d.copyWith(signatureDesignation: v),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
                   decoration: const InputDecoration(labelText: 'Signature Label'),
                   initialValue: d.signatureLabel,
                   onChanged: (v) =>
-                      _draft = _draft!.copyWith(signatureLabel: v),
+                      setState(() => _draft = d.copyWith(signatureLabel: v)),
                 ),
               ],
             ],
@@ -462,13 +498,14 @@ class _InvoiceTemplateSettingsScreenState
                     hintText: 'store@okicici',
                   ),
                   initialValue: d.upiId,
-                  onChanged: (v) => _draft = _draft!.copyWith(upiId: v),
+                  onChanged: (v) => setState(() => _draft = d.copyWith(upiId: v)),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
                   decoration: const InputDecoration(labelText: 'UPI Caption'),
                   initialValue: d.upiCaption,
-                  onChanged: (v) => _draft = _draft!.copyWith(upiCaption: v),
+                  onChanged: (v) =>
+                      setState(() => _draft = d.copyWith(upiCaption: v)),
                 ),
               ],
               SwitchListTile.adaptive(
@@ -483,14 +520,15 @@ class _InvoiceTemplateSettingsScreenState
                 TextFormField(
                   decoration: const InputDecoration(labelText: 'Storefront URL'),
                   initialValue: d.storeQrUrl,
-                  onChanged: (v) => _draft = _draft!.copyWith(storeQrUrl: v),
+                  onChanged: (v) =>
+                      setState(() => _draft = d.copyWith(storeQrUrl: v)),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
                   decoration: const InputDecoration(labelText: 'Store QR Caption'),
                   initialValue: d.storeQrCaption,
                   onChanged: (v) =>
-                      _draft = _draft!.copyWith(storeQrCaption: v),
+                      setState(() => _draft = d.copyWith(storeQrCaption: v)),
                 ),
               ],
             ],
@@ -508,7 +546,8 @@ class _InvoiceTemplateSettingsScreenState
               TextFormField(
                 decoration: const InputDecoration(labelText: 'Thank You Note'),
                 initialValue: d.footerThanks,
-                onChanged: (v) => _draft = _draft!.copyWith(footerThanks: v),
+                onChanged: (v) =>
+                    setState(() => _draft = d.copyWith(footerThanks: v)),
               ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
@@ -526,7 +565,8 @@ class _InvoiceTemplateSettingsScreenState
                   decoration: const InputDecoration(
                     labelText: 'Terms & Conditions (max 300 chars)',
                   ),
-                  onChanged: (v) => _draft = _draft!.copyWith(footerTerms: v),
+                  onChanged: (v) =>
+                      setState(() => _draft = d.copyWith(footerTerms: v)),
                 ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
@@ -555,6 +595,7 @@ class _InvoiceTemplateSettingsScreenState
   Widget _buildTemplatesTab(
     InvoiceTemplateSettingsData d,
     ShopPrintMetadata shopInfo,
+    GstConfigSettings? gstConfig,
   ) {
     final accent = switch (d.template) {
       InvoiceTemplateStyle.minimal => Colors.black87,
@@ -563,6 +604,24 @@ class _InvoiceTemplateSettingsScreenState
       InvoiceTemplateStyle.inventq => AppColors.primary,
       InvoiceTemplateStyle.classic => Colors.indigo.shade800,
     };
+    final sample = _buildSampleSale();
+    final isGstEnabled = (gstConfig?.isGstRegistered ?? (shopInfo.gstin != null)) &&
+        (gstConfig?.includeGstOnInvoices ?? true);
+    final visibleFields = d.fields.where((f) => f.show).toList();
+    final customerFields =
+        visibleFields.where((f) => f.placement == 'customer').toList();
+    final itemColFields = visibleFields
+        .where((f) => f.placement == 'item' && f.itemShow == 'column')
+        .take(InvoiceTemplateSettingsData.maxItemColumns)
+        .toList();
+    final itemUnderFields = visibleFields
+        .where((f) => f.placement == 'item' && f.itemShow != 'column')
+        .toList();
+    final belowFields =
+        visibleFields.where((f) => f.placement == 'below').toList();
+    final sigBytes = (d.signatureMode != InvoiceSignatureMode.type)
+        ? DocumentFieldResolver.decodeBase64DataUrl(d.signatureImage)
+        : null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
@@ -679,7 +738,7 @@ class _InvoiceTemplateSettingsScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'TAX INVOICE',
+                          isGstEnabled ? 'TAX INVOICE' : 'INVOICE',
                           style: AppTypography.monoBold.copyWith(
                             color: accent,
                             fontSize: 15,
@@ -688,7 +747,7 @@ class _InvoiceTemplateSettingsScreenState
                         Text(shopInfo.name, style: AppTypography.h4),
                         if (shopInfo.address.isNotEmpty)
                           Text(shopInfo.address, style: AppTypography.caption),
-                        if (shopInfo.gstin != null)
+                        if (isGstEnabled && shopInfo.gstin != null)
                           Text('GSTIN: ${shopInfo.gstin}', style: AppTypography.monoSmall),
                       ],
                     ),
@@ -697,59 +756,187 @@ class _InvoiceTemplateSettingsScreenState
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text('INV-0042', style: TextStyle(fontWeight: FontWeight.bold)),
-                      Text('27 Nov 2026', style: TextStyle(fontSize: 11)),
+                      Text('Today', style: TextStyle(fontSize: 11)),
                     ],
                   ),
                 ],
               ),
+              if (customerFields.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                for (final f in customerFields)
+                  Text(
+                    '${f.label}: ${f.mode == 'ask' ? '[Prompt at Billing]' : (f.value.isEmpty ? '—' : f.value)}',
+                    style: AppTypography.caption,
+                  ),
+              ],
               const Divider(),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                color: accent.withValues(alpha: 0.08),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      flex: 4,
+                      child: Text(
+                        'ITEM',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    ...itemColFields.map(
+                      (f) => Expanded(
+                        flex: 2,
+                        child: Text(
+                          f.label.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    const Expanded(
+                      flex: 2,
+                      child: Text(
+                        'TOTAL',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: Text('Smart POS Terminal', style: TextStyle(fontSize: 12))),
-                  Text('₹1,180.00', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(sample.items.first.name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        for (final f in itemUnderFields)
+                          Text(
+                            '${f.label}: ${f.itemSource == 'product' ? DocumentFieldResolver.resolveItemAttr(sample.items.first, f.attr, sale: sample) : (f.value.isEmpty ? '[Ask]' : f.value)}',
+                            style: AppTypography.caption.copyWith(fontSize: 9),
+                          ),
+                      ],
+                    ),
+                  ),
+                  ...itemColFields.map((f) {
+                    final v = f.itemSource == 'product'
+                        ? DocumentFieldResolver.resolveItemAttr(sample.items.first, f.attr, sale: sample)
+                        : (f.value.isEmpty ? '[Ask]' : f.value);
+                    return Expanded(
+                      flex: 2,
+                      child: Text(
+                        v.isEmpty ? '-' : v,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.caption.copyWith(fontSize: 9),
+                      ),
+                    );
+                  }),
+                  const Expanded(
+                    flex: 2,
+                    child: Text(
+                      '₹1,180.00',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
                 ],
               ),
               if (d.amountInWords) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
-                  'Amount in words: One Thousand One Hundred Eighty Rupees Only',
+                  'Amount in words: ${DocumentFieldResolver.amountInWordsInr(1180)}',
                   style: AppTypography.caption,
                 ),
               ],
+              for (final f in belowFields)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '${f.label}: ${f.mode == 'ask' ? '[Prompt at Billing]' : (f.value.isEmpty ? '—' : f.value)}',
+                    style: AppTypography.caption,
+                  ),
+                ),
               const Divider(),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   if (d.showUpiQr || d.showStoreQr)
-                    Row(
+                    Wrap(
+                      spacing: 12,
                       children: [
-                        const Icon(Icons.qr_code_2_rounded, size: 32),
-                        const SizedBox(width: 6),
-                        Text(
-                          d.showUpiQr ? d.upiCaption : d.storeQrCaption,
-                          style: AppTypography.caption,
-                        ),
+                        if (d.showUpiQr)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InlineQrCodeView(
+                                data: InvoiceTemplateSettingsData.isValidUpi(d.upiId)
+                                    ? DocumentFieldResolver.buildUpiUri(
+                                        upiId: d.upiId,
+                                        payeeName: shopInfo.name,
+                                      )
+                                    : 'upi://pay?pa=store@okicici',
+                                size: 44,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(d.upiCaption, style: AppTypography.caption.copyWith(fontSize: 9)),
+                            ],
+                          ),
+                        if (d.showStoreQr)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InlineQrCodeView(
+                                data: d.storeQrUrl.trim().isNotEmpty
+                                    ? d.storeQrUrl.trim()
+                                    : 'https://inventq.in',
+                                size: 44,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(d.storeQrCaption, style: AppTypography.caption.copyWith(fontSize: 9)),
+                            ],
+                          ),
                       ],
                     ),
                   if (d.signatureShow)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          d.signatureName.isNotEmpty
-                              ? d.signatureName
-                              : d.signatureLabel,
-                          style: AppTypography.captionBold,
-                        ),
-                        Text(d.signatureDesignation, style: AppTypography.caption),
+                        if (sigBytes != null)
+                          Image.memory(sigBytes, width: 90, height: 32, fit: BoxFit.contain)
+                        else if (d.signatureName.isNotEmpty)
+                          Text(
+                            d.signatureName,
+                            style: AppTypography.captionBold.copyWith(fontStyle: FontStyle.italic),
+                          ),
+                        if (d.signatureDesignation.isNotEmpty)
+                          Text(d.signatureDesignation, style: AppTypography.caption),
+                        Text(d.signatureLabel, style: AppTypography.captionBold),
                       ],
                     ),
                 ],
               ),
+              if (d.footerThanks.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(d.footerThanks, style: AppTypography.captionBold),
+              ],
               if (d.footerTermsShow && d.footerTerms.trim().isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(d.footerTerms, style: AppTypography.caption),
+              ],
+              if (d.showComputerGenerated) ...[
+                const SizedBox(height: 6),
+                Center(
+                  child: Text(
+                    'This is a computer-generated invoice.',
+                    style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+                  ),
+                ),
               ],
             ],
           ),
@@ -757,4 +944,139 @@ class _InvoiceTemplateSettingsScreenState
       ],
     );
   }
+}
+
+class _SignaturePadDialog extends StatefulWidget {
+  const _SignaturePadDialog();
+
+  @override
+  State<_SignaturePadDialog> createState() => _SignaturePadDialogState();
+}
+
+class _SignaturePadDialogState extends State<_SignaturePadDialog> {
+  final List<List<Offset>> _strokes = [];
+  static const _canvasSize = Size(280, 120);
+
+  Future<String> _exportPngDataUrl() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      Offset.zero & _canvasSize,
+      Paint()..color = Colors.white,
+    );
+    final paint = Paint()
+      ..color = Colors.black
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (final stroke in _strokes) {
+      if (stroke.length == 1) {
+        canvas.drawCircle(stroke.first, 1.3, paint..style = PaintingStyle.fill);
+        paint.style = PaintingStyle.stroke;
+      } else {
+        for (int i = 0; i < stroke.length - 1; i++) {
+          canvas.drawLine(stroke[i], stroke[i + 1], paint);
+        }
+      }
+    }
+    final pic = recorder.endRecording();
+    final img = await pic.toImage(
+      _canvasSize.width.toInt(),
+      _canvasSize.height.toInt(),
+    );
+    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+    final bytes = byteData!.buffer.asUint8List();
+    return 'data:image/png;base64,${base64Encode(bytes)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Draw Signature'),
+      content: SizedBox(
+        width: _canvasSize.width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: _canvasSize.width,
+              height: _canvasSize.height,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: GestureDetector(
+                onPanStart: (details) {
+                  setState(() => _strokes.add([details.localPosition]));
+                },
+                onPanUpdate: (details) {
+                  final pos = Offset(
+                    details.localPosition.dx.clamp(0, _canvasSize.width),
+                    details.localPosition.dy.clamp(0, _canvasSize.height),
+                  );
+                  setState(() => _strokes.last.add(pos));
+                },
+                child: CustomPaint(
+                  size: _canvasSize,
+                  painter: _SignaturePainter(_strokes),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => setState(() => _strokes.clear()),
+                child: const Text('Clear'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _strokes.isEmpty
+              ? null
+              : () async {
+                  final url = await _exportPngDataUrl();
+                  if (context.mounted) Navigator.of(context).pop(url);
+                },
+          child: const Text('Use Signature'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SignaturePainter extends CustomPainter {
+  final List<List<Offset>> strokes;
+
+  _SignaturePainter(this.strokes);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.black
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (final stroke in strokes) {
+      if (stroke.length == 1) {
+        canvas.drawCircle(stroke.first, 1.3, paint..style = PaintingStyle.fill);
+        paint.style = PaintingStyle.stroke;
+      } else {
+        for (int i = 0; i < stroke.length - 1; i++) {
+          canvas.drawLine(stroke[i], stroke[i + 1], paint);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SignaturePainter oldDelegate) => true;
 }

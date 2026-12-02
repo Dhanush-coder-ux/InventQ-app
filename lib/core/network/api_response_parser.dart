@@ -9,11 +9,15 @@ class ApiResponseParser {
     if (candidate is Map) {
       candidate = candidate['data'] ??
           candidate['datas'] ??
+          candidate['purchases'] ??
+          candidate['orders'] ??
           candidate['items'] ??
           candidate['results'] ??
           candidate;
       if (candidate is Map) {
         candidate = candidate['datas'] ??
+            candidate['purchases'] ??
+            candidate['orders'] ??
             candidate['items'] ??
             candidate['data'] ??
             candidate['results'];

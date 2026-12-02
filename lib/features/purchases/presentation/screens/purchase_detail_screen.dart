@@ -40,10 +40,9 @@ class PurchaseDetailScreen extends ConsumerWidget {
         }
 
         final due = po.effectiveOutstanding;
-        final isPo = po.type == PurchaseRecordType.poCreate;
 
         return DefaultTabController(
-          length: isPo ? 3 : 3,
+          length: 3,
           child: Scaffold(
             backgroundColor: AppColors.background,
             appBar: AppBar(
@@ -124,18 +123,7 @@ class PurchaseDetailScreen extends ConsumerWidget {
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          if (po.canReceiveGoods)
-                            Expanded(
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(backgroundColor: AppColors.bluePrimary),
-                                onPressed: () => context.push('/purchases/grn/receive/${po.id}'),
-                                icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                                label: const Text('Receive Goods', maxLines: 1, overflow: TextOverflow.ellipsis),
-                              ),
-                            ),
-                          if (po.canReceiveGoods && ((po.canReturn && !isPo) || due > 0.009))
-                            const SizedBox(width: 8),
-                          if (po.canReturn && !isPo) ...[
+                          if (po.canReturn) ...[
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: () => PurchaseReturnSheet.show(context, po),
@@ -173,7 +161,7 @@ class PurchaseDetailScreen extends ConsumerWidget {
                     tabs: [
                       const Tab(text: 'Overview'),
                       const Tab(text: 'Items'),
-                      Tab(text: isPo ? 'GRN Logs' : 'Returns (${po.returns.length})'),
+                      Tab(text: 'Returns (${po.returns.length})'),
                     ],
                   ),
                 ),
@@ -182,7 +170,7 @@ class PurchaseDetailScreen extends ConsumerWidget {
                     children: [
                       _OverviewTab(po: po),
                       _ItemsTab(po: po),
-                      isPo ? _GrnLogsTab(po: po) : _ReturnsTab(po: po),
+                      _ReturnsTab(po: po),
                     ],
                   ),
                 ),
@@ -350,6 +338,26 @@ class _OverviewTab extends StatelessWidget {
             ],
           ),
         ),
+        if (po.customFields.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Custom Fields', style: AppTypography.h4),
+                const SizedBox(height: 10),
+                ...po.customFields.map(
+                  (cf) => _row(
+                    cf.label ?? cf.fieldId,
+                    cf.value == 'true'
+                        ? 'Yes'
+                        : (cf.value == 'false' ? 'No' : cf.value),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (po.notes != null && po.notes!.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           AppCard(
@@ -459,13 +467,7 @@ class _ItemsTab extends StatelessWidget {
                   ],
                 ],
               ),
-              if (po.type == PurchaseRecordType.poCreate) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Received: ${item.receivedQty.toStringAsFixed(0)} / ${item.quantity.toStringAsFixed(0)} (${item.remainingToReceive.toStringAsFixed(0)} left)',
-                  style: AppTypography.captionBold,
-                ),
-              ] else if (item.stocksBefore != null && item.stocksAfter != null) ...[
+              if (item.stocksBefore != null && item.stocksAfter != null) ...[
                 const SizedBox(height: 4),
                 Text(
                   'Stock: ${item.stocksBefore!.toStringAsFixed(0)} → ${item.stocksAfter!.toStringAsFixed(0)}',
@@ -548,63 +550,6 @@ class _ReturnsTab extends StatelessWidget {
                       style: AppTypography.captionBold.copyWith(color: AppColors.success),
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _GrnLogsTab extends StatelessWidget {
-  final PurchaseModel po;
-
-  const _GrnLogsTab({required this.po});
-
-  static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
-
-  @override
-  Widget build(BuildContext context) {
-    if (po.receiptLogs.isEmpty) {
-      return AppEmptyState(
-        icon: Icons.local_shipping_outlined,
-        title: 'No goods received yet',
-        description: 'Goods Receipt Notes (GRNs) recorded against this PO appear here.',
-        actionText: po.canReceiveGoods ? 'Receive Goods' : null,
-        onActionPressed: po.canReceiveGoods ? () => context.push('/purchases/grn/receive/${po.id}') : null,
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: po.receiptLogs.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (_, i) {
-        final log = po.receiptLogs[i];
-        return AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AppBadge(label: log.grnNumber, type: AppBadgeType.purchase),
-                  const Spacer(),
-                  Text(DateFormat('dd MMM yyyy').format(log.receiptDate), style: AppTypography.caption),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text('Warehouse: ${log.warehouse}', style: AppTypography.bodySmall),
-              if (log.invoiceNo != null && log.invoiceNo!.isNotEmpty)
-                Text('Supplier Inv: ${log.invoiceNo}', style: AppTypography.caption),
-              const Divider(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(child: Text('${log.items.length} line(s) received', style: AppTypography.caption)),
-                  const SizedBox(width: 8),
-                  Text(_inr.format(log.grandTotal), style: AppTypography.monoBold),
                 ],
               ),
             ],

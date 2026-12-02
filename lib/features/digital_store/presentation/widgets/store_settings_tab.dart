@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -17,15 +20,46 @@ class StoreSettingsTab extends ConsumerWidget {
 
   const StoreSettingsTab({super.key, required this.profile});
 
+  Widget _mediaThumb(String? pathOrUrl, IconData fallback) {
+    if (pathOrUrl == null || pathOrUrl.isEmpty) {
+      return Icon(fallback, size: 22, color: AppColors.primary);
+    }
+    final isHttp = pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://');
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: isHttp
+          ? Image.network(
+              pathOrUrl,
+              width: 32,
+              height: 32,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(fallback, size: 22),
+            )
+          : Image.file(
+              File(pathOrUrl),
+              width: 32,
+              height: 32,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(fallback, size: 22),
+            ),
+    );
+  }
+
   Future<void> _openStoreDetailsSheet(BuildContext context, WidgetRef ref) async {
     final nameCtrl = TextEditingController(text: profile.name);
     final taglineCtrl = TextEditingController(text: profile.tagline);
     final descCtrl = TextEditingController(text: profile.description);
+    final categoryCtrl = TextEditingController(text: profile.category);
     final addrCtrl = TextEditingController(text: profile.address);
     final phoneCtrl = TextEditingController(text: profile.contactPhone);
     final emailCtrl = TextEditingController(text: profile.contactEmail);
+    final websiteCtrl = TextEditingController(text: profile.website ?? '');
+    final instaCtrl = TextEditingController(text: profile.instagram ?? '');
+    final fbCtrl = TextEditingController(text: profile.facebook ?? '');
     final gstCtrl = TextEditingController(text: profile.gstNumber ?? '');
     var gstReg = profile.gstRegistered;
+    var logoUrl = profile.logoUrl;
+    var bannerUrl = profile.bannerUrl;
     final formKey = GlobalKey<FormState>();
 
     await AppBottomSheet.show(
@@ -33,6 +67,25 @@ class StoreSettingsTab extends ConsumerWidget {
       title: 'Store Profile Details',
       child: StatefulBuilder(
         builder: (ctx, setSheetState) {
+          Future<void> uploadImg(String kind) async {
+            final file = await ImagePicker().pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 85,
+            );
+            if (file == null) return;
+            final url = await ref
+                .read(digitalStoreRepositoryProvider)
+                .uploadStoreImage(filePath: file.path, imageType: kind);
+            if (!ctx.mounted) return;
+            setSheetState(() {
+              if (kind == 'logo') {
+                logoUrl = url ?? file.path;
+              } else {
+                bannerUrl = url ?? file.path;
+              }
+            });
+          }
+
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             child: Form(
@@ -40,6 +93,26 @@ class StoreSettingsTab extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => uploadImg('logo'),
+                          icon: _mediaThumb(logoUrl, Icons.storefront_outlined),
+                          label: const Text('Logo'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => uploadImg('banner'),
+                          icon: _mediaThumb(bannerUrl, Icons.panorama_outlined),
+                          label: const Text('Banner'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
                   TextFormField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'Store Name *'),
@@ -49,6 +122,11 @@ class StoreSettingsTab extends ConsumerWidget {
                   TextFormField(
                     controller: taglineCtrl,
                     decoration: const InputDecoration(labelText: 'Tagline'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextFormField(
+                    controller: categoryCtrl,
+                    decoration: const InputDecoration(labelText: 'Store Category'),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextFormField(
@@ -73,6 +151,29 @@ class StoreSettingsTab extends ConsumerWidget {
                     controller: emailCtrl,
                     keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(labelText: 'Contact Email'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextFormField(
+                    controller: websiteCtrl,
+                    decoration: const InputDecoration(labelText: 'Website URL'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: instaCtrl,
+                          decoration: const InputDecoration(labelText: 'Instagram'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          controller: fbCtrl,
+                          decoration: const InputDecoration(labelText: 'Facebook'),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   SwitchListTile.adaptive(
@@ -104,6 +205,12 @@ class StoreSettingsTab extends ConsumerWidget {
                             contactEmail: emailCtrl.text,
                             gstRegistered: gstReg,
                             gstNumber: gstCtrl.text,
+                            category: categoryCtrl.text,
+                            website: websiteCtrl.text,
+                            instagram: instaCtrl.text,
+                            facebook: fbCtrl.text,
+                            logoUrl: logoUrl,
+                            bannerUrl: bannerUrl,
                           );
                       ref.read(digitalStoreVersionProvider.notifier).state++;
                       if (!ctx.mounted) return;
@@ -119,7 +226,23 @@ class StoreSettingsTab extends ConsumerWidget {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      for (final c in [
+        nameCtrl,
+        taglineCtrl,
+        descCtrl,
+        categoryCtrl,
+        addrCtrl,
+        phoneCtrl,
+        emailCtrl,
+        websiteCtrl,
+        instaCtrl,
+        fbCtrl,
+        gstCtrl,
+      ]) {
+        c.dispose();
+      }
+    });
   }
 
   Future<void> _openReturnPolicySheet(BuildContext context, WidgetRef ref) async {
@@ -307,6 +430,30 @@ class StoreSettingsTab extends ConsumerWidget {
                   style: AppTypography.bodySmall,
                 ),
                 const SizedBox(height: AppSpacing.md),
+                if (profile.visibleOnline) ...[
+                  AppButton(
+                    text: 'Turn Off Store Temporarily',
+                    variant: AppButtonVariant.outline,
+                    isFullWidth: true,
+                    onPressed: () async {
+                      await ref
+                          .read(digitalStoreRepositoryProvider)
+                          .setStoreVisibility(false);
+                      ref.read(digitalStoreVersionProvider.notifier).state++;
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Digital store taken offline.'),
+                          backgroundColor: AppColors.warning,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  const Divider(),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 TextField(
                   controller: confirmCtrl,
                   onChanged: (_) => setSheetState(() {}),
@@ -341,7 +488,7 @@ class StoreSettingsTab extends ConsumerWidget {
           );
         },
       ),
-    );
+    ).whenComplete(confirmCtrl.dispose);
   }
 
   @override
@@ -362,9 +509,15 @@ class StoreSettingsTab extends ConsumerWidget {
           onTap: () => _openStoreDetailsSheet(context, ref),
         ),
         _settingTile(
+          icon: Icons.rocket_launch_outlined,
+          title: 'Store Setup Wizard',
+          subtitle: 'Review details, hours, delivery & products step-by-step',
+          onTap: () => context.push('/setup-digital-store?mode=edit'),
+        ),
+        _settingTile(
           icon: Icons.schedule_outlined,
           title: 'Operating Hours',
-          subtitle: '${profile.openDaysCount}/7 days open · Mon–Sat 9:00 AM – 9:00 PM',
+          subtitle: profile.formattedHoursSummary,
           onTap: () => context.push('/digital-store/hours'),
         ),
         _settingTile(

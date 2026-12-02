@@ -8,6 +8,7 @@ import 'package:mobile_app/features/inventory/presentation/widgets/stock_card.da
 import 'package:mobile_app/features/inventory/presentation/widgets/stock_movement_card.dart';
 import 'package:mobile_app/features/inventory/presentation/widgets/inventory_filter_sheet.dart';
 import 'package:mobile_app/features/inventory/presentation/widgets/movement_filter_sheet.dart';
+import 'package:mobile_app/features/products/presentation/controllers/product_controller.dart';
 import 'package:mobile_app/features/products/presentation/widgets/barcode_scanner_sheet.dart';
 import 'package:mobile_app/core/theme/app_colors.dart';
 import 'package:mobile_app/core/widgets/app_empty_state.dart';
@@ -25,14 +26,32 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
 
-  final List<String> _categories = [
-    'All',
-    'Groceries',
-    'Dairy',
-    'Apparel',
-    'Electronics',
-    'Packaging',
-  ];
+  List<String> _computeCategories(BuildContext context) {
+    final apiCats =
+        ref.watch(productCategoriesProvider).valueOrNull ?? const <String>[];
+    final items = ref.watch(stockListProvider).valueOrNull ?? const [];
+    final itemCats = items
+        .map((e) => e.category.trim())
+        .where((c) => c.isNotEmpty);
+    return <String>{'All', ...apiCats, ...itemCats}.toList();
+  }
+
+  List<String> _computeStockLocations() {
+    final items = ref.watch(stockListProvider).valueOrNull ?? const [];
+    return <String>{
+      'All Locations',
+      ...items.map((e) => e.storageLocation.trim()).where((l) => l.isNotEmpty),
+    }.toList();
+  }
+
+  List<String> _computeMovementLocations() {
+    final movs = ref.watch(stockMovementsProvider).valueOrNull ?? const [];
+    return <String>{
+      'All Locations',
+      ...movs.expand((m) => [m.sourceLocation.trim(), m.destinationLocation.trim()])
+          .where((l) => l.isNotEmpty),
+    }.toList();
+  }
 
   @override
   void initState() {
@@ -72,24 +91,30 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
 
   void _openFilterSheet() {
     if (_tabController.index == 0) {
+      final categories = _computeCategories(context);
+      final locations = _computeStockLocations();
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) => InventoryFilterSheet(
           currentFilter: ref.read(stockFilterProvider),
+          availableCategories: categories,
+          availableLocations: locations,
           onApply: (updated) {
             ref.read(stockFilterProvider.notifier).state = updated;
           },
         ),
       );
     } else {
+      final locations = _computeMovementLocations();
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) => MovementFilterSheet(
           currentFilter: ref.read(movementFilterProvider),
+          availableLocations: locations,
           onApply: (updated) {
             ref.read(movementFilterProvider.notifier).state = updated;
           },
@@ -206,7 +231,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                     Expanded(
                       child: _kpiCard(
                         'Total SKUs',
-                        '${metrics['available'] ?? 0}',
+                        '${metrics['totalSkus'] ?? metrics['available'] ?? 0}',
                         AppColors.primary,
                         AppColors.primaryLight,
                         isSelected: currentStockFilter.stockStatus == null,
@@ -303,43 +328,62 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                 Column(
                   children: [
                     // Horizontal Category Chips
-                    Container(
-                      height: 42,
-                      color: Colors.white,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                        itemCount: _categories.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, idx) {
-                          final cat = _categories[idx];
-                          final isSelected = currentStockFilter.category == cat;
-                          return InkWell(
-                            onTap: () {
-                              ref.read(stockFilterProvider.notifier).update(
-                                    (s) => s.copyWith(category: cat),
-                                  );
-                            },
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: isSelected ? AppColors.primary : const Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                cat,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                  color: isSelected ? Colors.white : AppColors.textPrimary,
-                                ),
-                              ),
+                    Builder(
+                      builder: (context) {
+                        final categories = _computeCategories(context);
+                        return Container(
+                          height: 42,
+                          color: Colors.white,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
                             ),
-                          );
-                        },
-                      ),
+                            itemCount: categories.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, idx) {
+                              final cat = categories[idx];
+                              final isSelected =
+                                  currentStockFilter.category == cat;
+                              return InkWell(
+                                onTap: () {
+                                  ref.read(stockFilterProvider.notifier).update(
+                                        (s) => s.copyWith(category: cat),
+                                      );
+                                },
+                                borderRadius: BorderRadius.circular(16),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? AppColors.primary
+                                        : const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    cat,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      },
                     ),
                     const Divider(height: 1, thickness: 1, color: AppColors.border),
 

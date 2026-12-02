@@ -34,6 +34,8 @@ class ApiCustomerRepository implements ICustomerRepository {
   Future<List<CustomerModel>> getCustomers({
     String? query,
     CustomerFilter filter = CustomerFilter.all,
+    DateTime? fromDate,
+    DateTime? toDate,
   }) async {
     final shopId = _requireShopId();
     final q = query?.trim() ?? '';
@@ -41,7 +43,12 @@ class ApiCustomerRepository implements ICustomerRepository {
       'limit': 200,
       'offset': 1,
       if (q.isNotEmpty) 'q': q,
-      if (filter == CustomerFilter.outstanding) 'has_outstanding': true,
+      if (filter == CustomerFilter.outstanding) 'exclude_non_outstanding': true,
+      if (filter == CustomerFilter.cleared) 'exclude_outstanding': true,
+      if (fromDate != null)
+        'from_date': fromDate.toIso8601String().split('T').first,
+      if (toDate != null)
+        'to_date': toDate.toIso8601String().split('T').first,
     };
 
     final raw = await _apiClient.get(
@@ -67,6 +74,19 @@ class ApiCustomerRepository implements ICustomerRepository {
       case CustomerFilter.creditEnabled:
         filtered = filtered.where((c) => c.creditInfo.enabled);
         break;
+    }
+
+    if (fromDate != null) {
+      final start = DateTime(fromDate.year, fromDate.month, fromDate.day);
+      filtered = filtered.where(
+        (c) => c.createdAt == null || !c.createdAt!.isBefore(start),
+      );
+    }
+    if (toDate != null) {
+      final end = DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59);
+      filtered = filtered.where(
+        (c) => c.createdAt == null || !c.createdAt!.isAfter(end),
+      );
     }
 
     if (q.isNotEmpty) {
@@ -181,6 +201,74 @@ class ApiCustomerRepository implements ICustomerRepository {
   Future<void> deleteCustomer(String id) async {
     final shopId = _requireShopId();
     await _apiClient.delete('${ApiEndpoints.customers}/$shopId/$id');
+  }
+
+  @override
+  Future<void> bulkDeleteCustomers(List<String> ids) async {
+    final clean = ids.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (clean.isEmpty) return;
+    final shopId = _requireShopId();
+    await _apiClient.post(
+      '${ApiEndpoints.customers}/$shopId/bulk-delete',
+      data: {'ids': clean},
+    );
+  }
+
+  @override
+  Future<int> bulkImportCustomers(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return 0;
+    final shopId = _requireShopId();
+    final payloads = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final name = '${row['name'] ?? row['Name'] ?? ''}'.trim();
+      final phone = normalizeOptionalString(
+        '${row['mobile_number'] ?? row['phone'] ?? row['Mobile'] ?? row['Phone'] ?? ''}',
+      );
+      final email = normalizeOptionalString(
+        '${row['email'] ?? row['Email'] ?? ''}',
+      );
+      if (name.isEmpty || (phone == null && email == null)) continue;
+      final limit =
+          double.tryParse('${row['credit_limit'] ?? row['Credit Limit'] ?? 0}') ??
+              0.0;
+      final model = CustomerModel(
+        id: '',
+        uiId: '',
+        name: name,
+        phone: phone,
+        email: email,
+        company: normalizeOptionalString(
+          '${row['company'] ?? row['Company'] ?? ''}',
+        ),
+        customerType:
+            normalizeOptionalString('${row['customer_type'] ?? row['Type'] ?? ''}') ??
+                'Normal',
+        gstNumber: normalizeOptionalString(
+          '${row['gst_number'] ?? row['GST Number'] ?? ''}',
+        ),
+        address: CustomerAddress(
+          fullAddress: '${row['address'] ?? row['Address'] ?? ''}'.trim(),
+          city: '${row['city'] ?? row['City'] ?? ''}'.trim(),
+          state: '${row['state'] ?? row['State'] ?? ''}'.trim(),
+          zipcode: '${row['zipcode'] ?? row['Pincode'] ?? ''}'.trim(),
+        ),
+        creditInfo: CreditInfo(
+          enabled: limit > 0,
+          limit: limit,
+        ),
+      );
+      payloads.add(
+        CustomerDtoMapper.toCreatePayload(model, shopId: shopId),
+      );
+    }
+    if (payloads.isEmpty) {
+      throw ArgumentError('No valid customer rows to import.');
+    }
+    await _apiClient.post(
+      '${ApiEndpoints.customers}/bulk',
+      data: {'shop_id': shopId, 'customers': payloads},
+    );
+    return payloads.length;
   }
 
   @override

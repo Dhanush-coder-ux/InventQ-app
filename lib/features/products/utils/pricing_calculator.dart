@@ -130,7 +130,9 @@ class PricingCalculator {
     double? mrp,
     required double sellingPrice,
     required double gstRate,
+    String discountType = 'percent',
     double? discountPercent,
+    double? discountAmount,
     DateTime? offerValidUntil,
     double? costPrice,
     bool costGstInclusive = false,
@@ -158,11 +160,22 @@ class PricingCalculator {
       }
     }
 
-    final cleanDiscPct = (!isOfferExpired && discountPercent != null)
-        ? math.max(0.0, math.min(99.99, discountPercent))
-        : 0.0;
-    final discountAmount = _roundToTwoDecimals(cleanSp * cleanDiscPct / 100.0);
-    final finalPrice = _roundToTwoDecimals(cleanSp - discountAmount);
+    double cleanDiscPct = 0.0;
+    double resolvedDiscAmount = 0.0;
+    if (!isOfferExpired && cleanSp > 0) {
+      if (discountType.trim().toLowerCase() == 'price' &&
+          discountAmount != null &&
+          discountAmount > 0) {
+        resolvedDiscAmount = _roundToTwoDecimals(
+          math.min(cleanSp * 0.9999, math.max(0.0, discountAmount)),
+        );
+        cleanDiscPct = _roundToTwoDecimals((resolvedDiscAmount / cleanSp) * 100.0);
+      } else if (discountPercent != null && discountPercent > 0) {
+        cleanDiscPct = math.max(0.0, math.min(99.99, discountPercent));
+        resolvedDiscAmount = _roundToTwoDecimals(cleanSp * cleanDiscPct / 100.0);
+      }
+    }
+    final finalPrice = _roundToTwoDecimals(math.max(0.0, cleanSp - resolvedDiscAmount));
 
     // Selling price is ALWAYS inclusive of GST.
     // Tax split is extracted from the inclusive finalPrice (Rule 1).
@@ -201,7 +214,7 @@ class PricingCalculator {
       mrp: cleanMrp,
       sellingPrice: cleanSp,
       discountPercent: cleanDiscPct,
-      discountAmount: discountAmount,
+      discountAmount: resolvedDiscAmount,
       finalPrice: finalPrice,
       effectivePrice: finalPrice,
       isOfferExpired: isOfferExpired,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:mobile_app/features/inventory/data/models/stock_item_model.dart';
 import 'package:mobile_app/features/inventory/data/models/stock_adjustment_model.dart';
 import 'package:mobile_app/features/inventory/data/providers/inventory_controller.dart';
@@ -28,12 +29,15 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
   StockAdjustmentType _adjustmentType = StockAdjustmentType.decrement;
   StockAdjustmentReason _selectedReason = StockAdjustmentReason.stockCorrection;
   double _quantity = 1;
+  DateTime _adjustmentDate = DateTime.now();
   final TextEditingController _qtyController = TextEditingController(text: '1');
+  final TextEditingController _itemNoteController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _serialInputController = TextEditingController();
 
   final List<String> _newSerials = [];
   final Set<String> _selectedExistingSerials = {};
+  final List<StockAdjustmentItem> _queuedItems = [];
 
   @override
   void initState() {
@@ -46,9 +50,39 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
   @override
   void dispose() {
     _qtyController.dispose();
+    _itemNoteController.dispose();
     _notesController.dispose();
     _serialInputController.dispose();
     super.dispose();
+  }
+
+  List<ProductSerialModel> get _scopedAvailableSerials {
+    final prod = _selectedProduct;
+    if (prod == null) return const [];
+    return prod.serials.where((s) {
+      if (s.status != SerialStatus.available) return false;
+      if (_selectedVariant != null &&
+          s.variantId != null &&
+          s.variantId!.isNotEmpty &&
+          s.variantId != _selectedVariant!.id) {
+        return false;
+      }
+      if (_selectedBatch != null &&
+          s.batchId != null &&
+          s.batchId!.isNotEmpty &&
+          s.batchId != _selectedBatch!.id) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  void _syncDirectionForSerials() {
+    if (_selectedProduct != null &&
+        _selectedProduct!.hasSerials &&
+        _scopedAvailableSerials.isEmpty) {
+      _adjustmentType = StockAdjustmentType.increment;
+    }
   }
 
   void _selectProduct(StockItemModel product) {
@@ -60,6 +94,8 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
       _selectedExistingSerials.clear();
       _quantity = 1;
       _qtyController.text = '1';
+      _itemNoteController.clear();
+      _syncDirectionForSerials();
     });
   }
 
@@ -74,9 +110,31 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
     final trimmed = sn.trim();
     if (trimmed.isEmpty) return;
 
-    if (_newSerials.contains(trimmed)) {
+    final lower = trimmed.toLowerCase();
+    if (_newSerials.any((s) => s.toLowerCase() == lower)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Serial number already added')),
+      );
+      return;
+    }
+
+    final prod = _selectedProduct;
+    if (prod != null &&
+        prod.serials.any((s) => s.serialNumber.toLowerCase() == lower)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Serial "$trimmed" already exists in stock')),
+      );
+      return;
+    }
+
+    final inQueue = _queuedItems.any(
+      (q) =>
+          q.productId == prod?.id &&
+          q.serialNumbers.any((s) => s.toLowerCase() == lower),
+    );
+    if (inQueue) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Serial "$trimmed" is already in the adjustment batch')),
       );
       return;
     }
@@ -104,50 +162,76 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
     );
   }
 
-  Future<void> _submit() async {
+  StockAdjustmentItem? _validateAndBuildCurrentItem() {
     if (_selectedProduct == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a product first')),
       );
-      return;
+      return null;
+    }
+
+    if (_selectedProduct!.hasBatches && _selectedProduct!.batches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Batch-tracked product has no batches available for adjustment'),
+        ),
+      );
+      return null;
     }
 
     if (_quantity <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Quantity must be greater than zero')),
       );
-      return;
+      return null;
     }
 
-    // Check decrement limit
-    if (_adjustmentType == StockAdjustmentType.decrement && _quantity > _currentEffectiveStock) {
+    if (_adjustmentType == StockAdjustmentType.decrement &&
+        _quantity > _currentEffectiveStock) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Cannot decrement more than current available stock (${_currentEffectiveStock.toInt()})')),
+        SnackBar(
+          content: Text(
+            'Cannot decrement more than current available stock (${_currentEffectiveStock.toInt()})',
+          ),
+        ),
       );
-      return;
+      return null;
     }
 
-    // Check serial tracking parity
     if (_selectedProduct!.hasSerials) {
       final targetCount = _quantity.toInt();
       if (_adjustmentType == StockAdjustmentType.increment) {
         if (_newSerials.length != targetCount) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Please enter exactly $targetCount serial numbers (currently ${_newSerials.length})')),
+            SnackBar(
+              content: Text(
+                'Please enter exactly $targetCount serial numbers (currently ${_newSerials.length})',
+              ),
+            ),
           );
-          return;
+          return null;
         }
       } else {
         if (_selectedExistingSerials.length != targetCount) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Please select exactly $targetCount serial numbers to remove (currently ${_selectedExistingSerials.length})')),
+            SnackBar(
+              content: Text(
+                'Please select exactly $targetCount serial numbers to remove (currently ${_selectedExistingSerials.length})',
+              ),
+            ),
           );
-          return;
+          return null;
         }
       }
     }
 
-    final item = StockAdjustmentItem(
+    final itemNote = _itemNoteController.text.trim().isNotEmpty
+        ? _itemNoteController.text.trim()
+        : (_notesController.text.trim().isNotEmpty
+            ? _notesController.text.trim()
+            : null);
+
+    return StockAdjustmentItem(
       productId: _selectedProduct!.id,
       productName: _selectedProduct!.name,
       variantId: _selectedVariant?.id,
@@ -157,26 +241,70 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
       type: _adjustmentType,
       quantity: _quantity,
       reason: _selectedReason,
-      notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
+      notes: itemNote,
       serialNumbers: _selectedProduct!.hasSerials
-          ? (_adjustmentType == StockAdjustmentType.increment ? _newSerials : _selectedExistingSerials.toList())
+          ? (_adjustmentType == StockAdjustmentType.increment
+              ? List<String>.from(_newSerials)
+              : _selectedExistingSerials.toList())
           : const [],
       currentStock: _currentEffectiveStock,
     );
+  }
+
+  void _addCurrentItemToBatch() {
+    final item = _validateAndBuildCurrentItem();
+    if (item == null) return;
+    setState(() {
+      _queuedItems.add(item);
+      _selectedProduct = null;
+      _selectedVariant = null;
+      _selectedBatch = null;
+      _newSerials.clear();
+      _selectedExistingSerials.clear();
+      _quantity = 1;
+      _qtyController.text = '1';
+      _itemNoteController.clear();
+    });
+  }
+
+  Future<void> _pickAdjustmentDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _adjustmentDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() => _adjustmentDate = picked);
+    }
+  }
+
+  Future<void> _submit() async {
+    final List<StockAdjustmentItem> items = List.from(_queuedItems);
+    if (_selectedProduct != null || items.isEmpty) {
+      final currentItem = _validateAndBuildCurrentItem();
+      if (currentItem == null) return;
+      items.add(currentItem);
+    }
 
     final submission = StockAdjustmentSubmission(
       id: 'sub-${DateTime.now().millisecondsSinceEpoch}',
-      date: DateTime.now(),
+      date: _adjustmentDate,
       notes: _notesController.text.trim(),
-      items: [item],
+      items: items,
     );
 
-    final success = await ref.read(stockAdjustmentControllerProvider.notifier).submitAdjustment(submission);
+    final success = await ref
+        .read(stockAdjustmentControllerProvider.notifier)
+        .submitAdjustment(submission);
 
     if (mounted && success) {
+      final msg = items.length == 1
+          ? 'Successfully adjusted stock for ${items.first.productName}!'
+          : 'Successfully posted ${items.length} stock adjustments!';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Successfully adjusted stock for ${_selectedProduct!.name}!'),
+          content: Text(msg),
           backgroundColor: AppColors.primary,
           behavior: SnackBarBehavior.floating,
         ),
@@ -189,6 +317,9 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
   Widget build(BuildContext context) {
     final allStockAsync = ref.watch(stockListProvider);
     final isSubmitting = ref.watch(stockAdjustmentControllerProvider).isLoading;
+    final availableSerials = _scopedAvailableSerials;
+    final serialsEmptyForDecrement =
+        _selectedProduct != null && _selectedProduct!.hasSerials && availableSerials.isEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -198,6 +329,70 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         children: [
+          if (_queuedItems.isNotEmpty) ...[
+            _cardContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionHeader(
+                    Icons.playlist_add_check_rounded,
+                    'Queued Batch Items (${_queuedItems.length})',
+                  ),
+                  const SizedBox(height: 10),
+                  ..._queuedItems.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final qItem = entry.value;
+                    final isInc = qItem.type == StockAdjustmentType.increment;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    qItem.productName,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${isInc ? '+' : '-'}${qItem.quantity.toInt()} · ${qItem.reason.label}'
+                                    '${qItem.variantName != null ? ' · ${qItem.variantName}' : ''}'
+                                    '${qItem.batchName != null ? ' · Batch ${qItem.batchName}' : ''}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Remove item',
+                              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                              onPressed: () => setState(() => _queuedItems.removeAt(idx)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // Step 1: Product Selection Card
           _cardContainer(
             child: Column(
@@ -208,14 +403,20 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                 allStockAsync.when(
                   data: (items) {
                     final trackedItems = items.where((i) => i.haveTracking).toList();
+                    final selectedInList = _selectedProduct == null
+                        ? null
+                        : trackedItems.cast<StockItemModel?>().firstWhere(
+                              (i) => i?.id == _selectedProduct!.id,
+                              orElse: () => null,
+                            );
                     return DropdownButtonFormField<StockItemModel>(
-                      initialValue: _selectedProduct != null
-                          ? trackedItems.firstWhere((i) => i.id == _selectedProduct!.id, orElse: () => trackedItems.first)
-                          : null,
+                      initialValue: selectedInList,
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'Product',
-                        hintText: 'Choose from inventory catalog',
+                        hintText: trackedItems.isEmpty
+                            ? 'No tracked products available'
+                            : 'Choose from inventory catalog',
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
@@ -229,9 +430,11 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                           ),
                         );
                       }).toList(),
-                      onChanged: (selected) {
-                        if (selected != null) _selectProduct(selected);
-                      },
+                      onChanged: trackedItems.isEmpty
+                          ? null
+                          : (selected) {
+                              if (selected != null) _selectProduct(selected);
+                            },
                     );
                   },
                   loading: () => const LinearProgressIndicator(),
@@ -259,7 +462,14 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                       );
                     }).toList(),
                     onChanged: (v) {
-                      if (v != null) setState(() => _selectedVariant = v);
+                      if (v != null) {
+                        setState(() {
+                          _selectedVariant = v;
+                          _newSerials.clear();
+                          _selectedExistingSerials.clear();
+                          _syncDirectionForSerials();
+                        });
+                      }
                     },
                   ),
                 ],
@@ -267,27 +477,47 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                 // If Batches exist
                 if (_selectedProduct != null && _selectedProduct!.hasBatches) ...[
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<ProductBatchModel>(
-                    initialValue: _selectedBatch,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Select Batch Identifier',
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  if (_selectedProduct!.batches.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'No batches recorded for this batch-tracked product. Receive a purchase batch first.',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E)),
+                      ),
+                    )
+                  else
+                    DropdownButtonFormField<ProductBatchModel>(
+                      initialValue: _selectedBatch,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Select Batch Identifier',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      items: _selectedProduct!.batches.map((b) {
+                        return DropdownMenuItem<ProductBatchModel>(
+                          value: b,
+                          child: Text(
+                            '${b.batchNumber} · Stock: ${b.currentQty.toInt()} units',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (b) {
+                        if (b != null) {
+                          setState(() {
+                            _selectedBatch = b;
+                            _newSerials.clear();
+                            _selectedExistingSerials.clear();
+                            _syncDirectionForSerials();
+                          });
+                        }
+                      },
                     ),
-                    items: _selectedProduct!.batches.map((b) {
-                      return DropdownMenuItem<ProductBatchModel>(
-                        value: b,
-                        child: Text(
-                          '${b.batchNumber} · Stock: ${b.currentQty.toInt()} units',
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (b) {
-                      if (b != null) setState(() => _selectedBatch = b);
-                    },
-                  ),
                 ],
               ],
             ),
@@ -346,34 +576,48 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: InkWell(
-                        onTap: () => setState(() => _adjustmentType = StockAdjustmentType.decrement),
+                        onTap: serialsEmptyForDecrement
+                            ? null
+                            : () => setState(() => _adjustmentType = StockAdjustmentType.decrement),
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color: _adjustmentType == StockAdjustmentType.decrement
-                                ? const Color(0xFFFEE2E2)
-                                : const Color(0xFFF1F5F9),
+                            color: serialsEmptyForDecrement
+                                ? const Color(0xFFE2E8F0)
+                                : (_adjustmentType == StockAdjustmentType.decrement
+                                    ? const Color(0xFFFEE2E2)
+                                    : const Color(0xFFF1F5F9)),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: _adjustmentType == StockAdjustmentType.decrement
-                                  ? const Color(0xFFDC2626)
-                                  : AppColors.border,
+                              color: serialsEmptyForDecrement
+                                  ? AppColors.border
+                                  : (_adjustmentType == StockAdjustmentType.decrement
+                                      ? const Color(0xFFDC2626)
+                                      : AppColors.border),
                               width: _adjustmentType == StockAdjustmentType.decrement ? 1.5 : 1,
                             ),
                           ),
                           alignment: Alignment.center,
-                          child: const Row(
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.remove_circle_outline_rounded, size: 16, color: Color(0xFFDC2626)),
-                              SizedBox(width: 6),
+                              Icon(
+                                Icons.remove_circle_outline_rounded,
+                                size: 16,
+                                color: serialsEmptyForDecrement
+                                    ? AppColors.textMuted
+                                    : const Color(0xFFDC2626),
+                              ),
+                              const SizedBox(width: 6),
                               Text(
                                 'Decrease (−)',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFFDC2626),
+                                  color: serialsEmptyForDecrement
+                                      ? AppColors.textMuted
+                                      : const Color(0xFFDC2626),
                                 ),
                               ),
                             ],
@@ -383,6 +627,13 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                     ),
                   ],
                 ),
+                if (serialsEmptyForDecrement) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'No available serials to remove; only Increase (+) is allowed for this selection.',
+                    style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
 
                 const SizedBox(height: 14),
 
@@ -545,7 +796,7 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: _selectedProduct!.serials.map((s) {
+                      children: availableSerials.map((s) {
                         final isChosen = _selectedExistingSerials.contains(s.serialNumber);
                         return FilterChip(
                           label: Text(s.serialNumber, style: const TextStyle(fontSize: 11, fontFamily: 'JetBrainsMono')),
@@ -565,6 +816,15 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                     ),
                   ],
                 ],
+
+                if (_selectedProduct != null) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _addCurrentItemToBatch,
+                    icon: const Icon(Icons.add_box_outlined, size: 17),
+                    label: const Text('Add to Batch & Pick Another Product'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -581,12 +841,29 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
 
           const SizedBox(height: 14),
 
-          // Step 4: Notes
+          // Step 4: Date & Notes
           _cardContainer(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _sectionHeader(Icons.description_outlined, '4. Description & Notes'),
+                _sectionHeader(Icons.description_outlined, '4. Adjustment Date & Notes'),
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: _pickAdjustmentDate,
+                  borderRadius: BorderRadius.circular(10),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: 'Adjustment Date',
+                      prefixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: Text(
+                      DateFormat('dd MMM yyyy').format(_adjustmentDate),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _notesController,
@@ -610,7 +887,9 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
             child: Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: AppButton(
-                text: 'Confirm & Post Adjustment',
+                text: _queuedItems.isNotEmpty
+                    ? 'Confirm & Post (${_queuedItems.length + (_selectedProduct != null ? 1 : 0)} items)'
+                    : 'Confirm & Post Adjustment',
                 isLoading: isSubmitting,
                 onPressed: _submit,
               ),

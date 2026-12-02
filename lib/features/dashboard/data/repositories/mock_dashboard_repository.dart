@@ -56,11 +56,20 @@ class MockDashboardRepository implements IDashboardRepository {
     final itcSurplus = isGstRegistered ? (itc - outputGst).clamp(0.0, double.infinity) : 0.0;
     final cogs = (k.netRevenue - k.totalProfit).clamp(0.0, double.infinity);
 
+    final returnsRefunds = (k.grossSales - k.netRevenue).clamp(0.0, double.infinity);
+    final taxableRev = isGstRegistered
+        ? (k.netRevenue - outputGst).clamp(0.0, double.infinity)
+        : k.netRevenue;
+    final purchaseAmt = (k.netRevenue * 0.62).roundToDouble();
+    final aov = k.totalOrders > 0
+        ? double.parse((taxableRev / k.totalOrders).toStringAsFixed(2))
+        : 0.0;
+
     return DashboardData(
       period: period,
       lastUpdated: base.lastUpdated,
       kpis: DashboardKpis(
-        netRevenue: k.netRevenue,
+        netRevenue: taxableRev,
         revenueGrowth: k.revenueGrowth,
         totalProfit: k.totalProfit,
         profitGrowth: k.profitGrowth,
@@ -69,12 +78,12 @@ class MockDashboardRepository implements IDashboardRepository {
         offlineOrdersCount: k.offlineOrdersCount,
         onlineSalesAmount: k.onlineSalesAmount,
         onlineOrdersCount: k.onlineOrdersCount,
-        averageOrderValue: k.averageOrderValue,
+        averageOrderValue: aov,
         totalOrders: k.totalOrders,
         ordersGrowth: k.ordersGrowth,
         isGstRegistered: isGstRegistered,
-        totalReturnsRefunds: (k.grossSales - k.netRevenue).clamp(0.0, double.infinity),
-        salesTaxableRevenue: isGstRegistered ? (k.netRevenue - outputGst).clamp(0.0, double.infinity) : k.netRevenue,
+        totalReturnsRefunds: returnsRefunds,
+        salesTaxableRevenue: taxableRev,
         outputGstAmount: outputGst,
         inputTaxCredit: itc,
         netGstPayable: netGstPayable,
@@ -82,8 +91,20 @@ class MockDashboardRepository implements IDashboardRepository {
         transportCharges: (k.netRevenue * 0.01).roundToDouble(),
         totalCostOfGoods: cogs,
         grossProfit: k.totalProfit + outputGst - itc,
-        totalPurchaseAmount: (k.netRevenue * 0.62).roundToDouble(),
+        totalPurchaseAmount: purchaseAmt,
         totalPurchaseCount: 12,
+        totalPurchaseStocks: 148,
+        totalPurchaseReturns: (purchaseAmt * 0.03).roundToDouble(),
+        totalPurchaseReturnsCount: 1,
+        purchasePaidAmount:
+            (purchaseAmt - base.financial.supplierPayables).clamp(0.0, purchaseAmt),
+        supplierPayables: base.financial.supplierPayables,
+        customerReceivables: base.financial.customerReceivables,
+        receivedAmount: base.financial.totalCollected,
+        salesReturnedProfit: (returnsRefunds * 0.18).roundToDouble(),
+        partiallyReturnedOrdersCount: returnsRefunds > 0 ? 1 : 0,
+        fullyReturnedOrdersCount: returnsRefunds > 0 ? 1 : 0,
+        returnedOrdersCount: returnsRefunds > 0 ? 2 : 0,
       ),
       inventory: base.inventory,
       financial: base.financial,

@@ -32,6 +32,7 @@ class StoreAnnouncement {
   final String id;
   final String? title;
   final String message;
+  final String? imageUrl;
   final StoreAnnouncementType type;
   final StoreAnnouncementStatus status;
   final bool isPinned;
@@ -44,6 +45,7 @@ class StoreAnnouncement {
     required this.id,
     this.title,
     required this.message,
+    this.imageUrl,
     this.type = StoreAnnouncementType.general,
     this.status = StoreAnnouncementStatus.published,
     this.isPinned = false,
@@ -58,6 +60,8 @@ class StoreAnnouncement {
     String? title,
     bool clearTitle = false,
     String? message,
+    String? imageUrl,
+    bool clearImageUrl = false,
     StoreAnnouncementType? type,
     StoreAnnouncementStatus? status,
     bool? isPinned,
@@ -72,6 +76,7 @@ class StoreAnnouncement {
       id: id ?? this.id,
       title: clearTitle ? null : (title ?? this.title),
       message: message ?? this.message,
+      imageUrl: clearImageUrl ? null : (imageUrl ?? this.imageUrl),
       type: type ?? this.type,
       status: status ?? this.status,
       isPinned: isPinned ?? this.isPinned,
@@ -169,6 +174,7 @@ class StoreDeliveryConfig {
   final bool pickupEnabled;
   final String pickupSpeed;
   final double pickupMinOrder;
+  final double pickupRadiusKm;
 
   final bool deliveryEnabled;
   final DeliveryPricingModel pricingModel;
@@ -186,6 +192,7 @@ class StoreDeliveryConfig {
     this.pickupEnabled = true,
     this.pickupSpeed = 'Same Day',
     this.pickupMinOrder = 0,
+    this.pickupRadiusKm = 5,
     this.deliveryEnabled = true,
     this.pricingModel = DeliveryPricingModel.distanceTiered,
     this.baseCharge = 30,
@@ -256,6 +263,7 @@ class StoreDeliveryConfig {
     bool? pickupEnabled,
     String? pickupSpeed,
     double? pickupMinOrder,
+    double? pickupRadiusKm,
     bool? deliveryEnabled,
     DeliveryPricingModel? pricingModel,
     double? baseCharge,
@@ -272,6 +280,7 @@ class StoreDeliveryConfig {
       pickupEnabled: pickupEnabled ?? this.pickupEnabled,
       pickupSpeed: pickupSpeed ?? this.pickupSpeed,
       pickupMinOrder: pickupMinOrder ?? this.pickupMinOrder,
+      pickupRadiusKm: pickupRadiusKm ?? this.pickupRadiusKm,
       deliveryEnabled: deliveryEnabled ?? this.deliveryEnabled,
       pricingModel: pricingModel ?? this.pricingModel,
       baseCharge: baseCharge ?? this.baseCharge,
@@ -435,13 +444,45 @@ class StoreReviewSummary {
   });
 }
 
+class StoreAdditionalDetail {
+  final String id;
+  final String title;
+  final String content;
+
+  const StoreAdditionalDetail({
+    required this.id,
+    required this.title,
+    required this.content,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'content': content,
+      };
+
+  factory StoreAdditionalDetail.fromJson(Map<String, dynamic> json) {
+    return StoreAdditionalDetail(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      content: (json['content'] ?? '').toString(),
+    );
+  }
+}
+
 class ProductOnlineOverride {
   final double? onlineSellingPrice;
   final ReturnPolicyPreset? returnPolicyOverride; // null = inherit store default
+  final String? description;
+  final List<StoreAdditionalDetail> additionalDetails;
+  final bool? visibleOnline;
 
   const ProductOnlineOverride({
     this.onlineSellingPrice,
     this.returnPolicyOverride,
+    this.description,
+    this.additionalDetails = const [],
+    this.visibleOnline,
   });
 }
 
@@ -457,6 +498,14 @@ class DigitalStoreProfile {
   final bool gstRegistered;
   final String? gstNumber;
   final String storeUrl;
+  final String? logoUrl;
+  final String? bannerUrl;
+  final String? website;
+  final String? instagram;
+  final String? facebook;
+  final double? latitude;
+  final double? longitude;
+  final bool needsSetup;
   final bool visibleOnline;
   final int followersCount;
   final List<StoreOperatingHour> operatingHours;
@@ -477,6 +526,14 @@ class DigitalStoreProfile {
     this.gstRegistered = true,
     this.gstNumber,
     required this.storeUrl,
+    this.logoUrl,
+    this.bannerUrl,
+    this.website,
+    this.instagram,
+    this.facebook,
+    this.latitude,
+    this.longitude,
+    this.needsSetup = false,
     this.visibleOnline = true,
     this.followersCount = 148,
     required this.operatingHours,
@@ -487,6 +544,17 @@ class DigitalStoreProfile {
   });
 
   int get openDaysCount => operatingHours.where((h) => h.isOpen).length;
+
+  String get formattedHoursSummary {
+    final openHours = operatingHours.where((h) => h.isOpen).toList();
+    if (openHours.isEmpty) return '0/7 days open · Store closed';
+    final ranges = openHours.map((h) => h.formattedRange).toSet();
+    final dayLabel = openHours.length == 7
+        ? 'Daily'
+        : '${openHours.first.day.shortLabel}${openHours.length > 1 ? '–${openHours.last.day.shortLabel}' : ''}';
+    final timeLabel = ranges.length == 1 ? ranges.first : 'Hours vary by day';
+    return '${openHours.length}/7 days open · $dayLabel $timeLabel';
+  }
 
   DigitalStoreProfile copyWith({
     String? name,
@@ -500,6 +568,14 @@ class DigitalStoreProfile {
     String? gstNumber,
     bool clearGstNumber = false,
     String? storeUrl,
+    String? logoUrl,
+    String? bannerUrl,
+    String? website,
+    String? instagram,
+    String? facebook,
+    double? latitude,
+    double? longitude,
+    bool? needsSetup,
     bool? visibleOnline,
     int? followersCount,
     List<StoreOperatingHour>? operatingHours,
@@ -520,6 +596,14 @@ class DigitalStoreProfile {
       gstRegistered: gstRegistered ?? this.gstRegistered,
       gstNumber: clearGstNumber ? null : (gstNumber ?? this.gstNumber),
       storeUrl: storeUrl ?? this.storeUrl,
+      logoUrl: logoUrl ?? this.logoUrl,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      website: website ?? this.website,
+      instagram: instagram ?? this.instagram,
+      facebook: facebook ?? this.facebook,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      needsSetup: needsSetup ?? this.needsSetup,
       visibleOnline: visibleOnline ?? this.visibleOnline,
       followersCount: followersCount ?? this.followersCount,
       operatingHours: operatingHours ?? this.operatingHours,

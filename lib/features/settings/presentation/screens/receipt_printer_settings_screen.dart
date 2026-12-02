@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_empty_state.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../billing/data/services/receipt_print_service.dart';
 import '../../data/models/settings_model.dart';
@@ -24,6 +25,7 @@ class ReceiptPrinterSettingsScreen extends ConsumerStatefulWidget {
 class _ReceiptPrinterSettingsScreenState
     extends ConsumerState<ReceiptPrinterSettingsScreen> {
   int _selectedTab = 0; // 0: Printers, 1: Receipt & Invoice
+  final Map<String, bool> _lanReachabilityById = {};
 
   Future<void> _openPrinterEditor([PrinterDeviceConfig? existing]) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
@@ -460,11 +462,54 @@ class _ReceiptPrinterSettingsScreenState
     );
   }
 
+  Widget _connectionStatusBadge(PrinterDeviceConfig p) {
+    switch (p.connectionType) {
+      case PrinterConnectionType.network:
+        final reachable = _lanReachabilityById[p.id];
+        if (reachable == null) {
+          return const AppBadge(
+            label: 'LAN · Untested',
+            type: AppBadgeType.neutral,
+            showDot: false,
+          );
+        }
+        return AppBadge(
+          label: reachable ? 'LAN · Reachable' : 'LAN · Unreachable',
+          type: reachable ? AppBadgeType.success : AppBadgeType.error,
+          showDot: true,
+        );
+      case PrinterConnectionType.system:
+        return const AppBadge(
+          label: 'System Print Ready',
+          type: AppBadgeType.info,
+          showDot: true,
+        );
+      case PrinterConnectionType.bluetooth:
+      case PrinterConnectionType.usb:
+        return const AppBadge(
+          label: 'Saved · Native BT/USB SDK Missing',
+          type: AppBadgeType.warning,
+          showDot: false,
+        );
+    }
+  }
+
   Widget _buildPrintersTab() {
     final printersAsync = ref.watch(printersListProvider);
 
     return printersAsync.when(
-      data: (printers) => ListView.builder(
+      data: (printers) {
+        if (printers.isEmpty) {
+          return AppEmptyState(
+            icon: Icons.print_disabled_outlined,
+            title: 'No Printers Configured',
+            description:
+                'Add a System Print PDF profile or a LAN ESC/POS receipt printer.',
+            actionText: 'Add Printer',
+            onActionPressed: () => _openPrinterEditor(),
+          );
+        }
+        return ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
         itemCount: printers.length,
         itemBuilder: (context, index) {
@@ -514,6 +559,8 @@ class _ReceiptPrinterSettingsScreenState
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xs),
+                  _connectionStatusBadge(p),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Target: ${p.connectionType == PrinterConnectionType.network ? '${p.addressOrIp}:${p.port}' : p.addressOrIp}',
                     style: AppTypography.monoSmall,
@@ -528,6 +575,31 @@ class _ReceiptPrinterSettingsScreenState
                     spacing: 8,
                     runSpacing: 6,
                     children: [
+                      if (p.connectionType == PrinterConnectionType.network)
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.network_check_outlined, size: 15),
+                          label: const Text('Ping'),
+                          onPressed: () async {
+                            final res = await ref
+                                .read(settingsRepositoryProvider)
+                                .pingNetworkPrinter(
+                                  host: p.addressOrIp,
+                                  port: p.port,
+                                );
+                            if (!context.mounted) return;
+                            setState(
+                              () => _lanReachabilityById[p.id] = res.success,
+                            );
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(res.message),
+                                backgroundColor: res.success
+                                    ? AppColors.success
+                                    : AppColors.error,
+                              ),
+                            );
+                          },
+                        ),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.play_arrow_outlined, size: 15),
                         label: const Text('Test Print'),
@@ -546,6 +618,12 @@ class _ReceiptPrinterSettingsScreenState
                             shopInfo: shopInfo,
                             template: tpl,
                           );
+                          if (p.connectionType == PrinterConnectionType.network &&
+                              mounted) {
+                            setState(
+                              () => _lanReachabilityById[p.id] = res.success,
+                            );
+                          }
                           if (res.success) {
                             await ref.read(settingsRepositoryProvider).runTestPrint(p.id);
                             ref.read(settingsDataVersionProvider.notifier).state++;
@@ -562,6 +640,7 @@ class _ReceiptPrinterSettingsScreenState
                                           sale: ReceiptPrintService.buildDiagnosticSampleSale(),
                                           shopInfo: shopInfo,
                                           template: tpl,
+                                          gstConfig: gst,
                                           printer: null,
                                           isInvoice: false,
                                         );
@@ -634,7 +713,8 @@ class _ReceiptPrinterSettingsScreenState
             ),
           );
         },
-      ),
+      );
+      },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Error: $e')),
     );

@@ -21,6 +21,52 @@ class ApiDashboardRepository implements IDashboardRepository {
         _userIdGetter = userIdGetter,
         _gstRegisteredGetter = gstRegisteredGetter;
 
+  Future<List<Map<String, dynamic>>> _fetchAllPages(
+    String path, {
+    Map<String, dynamic> baseQueryParameters = const <String, dynamic>{},
+    int limit = 200,
+    int maxPages = 25,
+  }) async {
+    final all = <Map<String, dynamic>>[];
+    final seenIds = <String>{};
+
+    for (var page = 1; page <= maxPages; page++) {
+      final pageItems = await _safeFetchList(
+        path,
+        queryParameters: <String, dynamic>{
+          ...baseQueryParameters,
+          'limit': limit,
+          if (page > 1) 'offset': page,
+        },
+      );
+      if (pageItems.isEmpty) break;
+
+      var added = 0;
+      var hadId = false;
+      for (final item in pageItems) {
+        final rawId =
+            item['id'] ??
+            item['_id'] ??
+            item['order_id'] ??
+            item['purchase_id'] ??
+            item['product_id'] ??
+            item['supplier_id'];
+        final id = rawId?.toString().trim();
+        if (id != null && id.isNotEmpty) {
+          hadId = true;
+          if (!seenIds.add(id)) continue;
+        }
+        all.add(item);
+        added++;
+      }
+
+      if (hadId && added == 0) break;
+      if (pageItems.length < limit) break;
+    }
+
+    return all;
+  }
+
   Future<List<Map<String, dynamic>>> _safeFetchList(
     String path, {
     Map<String, dynamic>? queryParameters,
@@ -69,25 +115,21 @@ class ApiDashboardRepository implements IDashboardRepository {
       '${ApiEndpoints.analyticsDashboard}/',
       queryParameters: queryParams,
     );
-    final ordersFuture = _safeFetchList(
+    final ordersFuture = _fetchAllPages(
       '${ApiEndpoints.orders}/$cleanShopId',
-      queryParameters: const <String, dynamic>{'limit': 100},
     );
-    final purchasesFuture = _safeFetchList(
+    final purchasesFuture = _fetchAllPages(
       '${ApiEndpoints.purchases}/by/shop/$cleanShopId',
-      queryParameters: const <String, dynamic>{
-        'limit': 100,
+      baseQueryParameters: const <String, dynamic>{
         'exclude_cancel': 'true',
         'exclude_draft': 'true',
       },
     );
-    final productsFuture = _safeFetchList(
+    final productsFuture = _fetchAllPages(
       '${ApiEndpoints.inventories}/by/shop/$cleanShopId',
-      queryParameters: const <String, dynamic>{'limit': 100},
     );
-    final suppliersFuture = _safeFetchList(
+    final suppliersFuture = _fetchAllPages(
       '${ApiEndpoints.suppliers}/by/shop/$cleanShopId',
-      queryParameters: const <String, dynamic>{'limit': 100},
     );
 
     final results = await Future.wait<dynamic>([

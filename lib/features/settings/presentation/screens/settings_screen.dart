@@ -5,7 +5,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_badge.dart';
-import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../navigation/presentation/widgets/shop_switcher_sheet.dart';
@@ -20,34 +19,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _search = '';
-
-  Future<void> _openLegalSheet(BuildContext context, String title) {
-    final content = title == 'Terms of Service'
-        ? 'By using inventQ Merchant ERP & Digital Storefront, merchants are responsible for maintaining accurate GST invoices, inventory stock logs, and customer order fulfillment commitments.'
-        : title == 'Privacy & Security Policy'
-            ? 'Store business data, customer ledgers, and invoice history are isolated per merchant workspace. Session tokens and shop permissions follow role-based access control.'
-            : 'Shop deletion requests are reviewed to prevent accidental removal of active tax records and open customer/supplier balances.';
-
-    return AppBottomSheet.show(
-      context: context,
-      title: title,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(content, style: AppTypography.bodyMedium),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'inventQ Merchant ERP · v2.0 (Offline Sandbox Build)',
-              style: AppTypography.caption,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
@@ -318,14 +289,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     'Terms of Service',
                     'Merchant agreement & billing guidelines',
                     Icons.description_outlined,
-                    onTap: () => _openLegalSheet(context, 'Terms of Service'),
+                    onTap: () => context.push('/terms'),
                   ),
-                if (matches('Privacy & Security Policy', 'RBAC audit'))
+                if (matches('Privacy Policy', 'Data protection & retention'))
                   _settingItem(
-                    'Privacy & Security Policy',
-                    'Data protection, RBAC & audit safeguards',
+                    'Privacy Policy',
+                    'Data collection, isolation & retention safeguards',
+                    Icons.privacy_tip_outlined,
+                    onTap: () => context.push('/privacy'),
+                  ),
+                if (matches('Security Policy', 'RBAC audit & tokens'))
+                  _settingItem(
+                    'Security Policy',
+                    'Token hygiene, RBAC & payment safeguards',
                     Icons.shield_outlined,
-                    onTap: () => _openLegalSheet(context, 'Privacy & Security Policy'),
+                    onTap: () => context.push('/security'),
+                  ),
+                if (matches('Account & Data Deletion', 'Shop closure policy'))
+                  _settingItem(
+                    'Account & Data Deletion',
+                    'Shop archival & deletion request policy',
+                    Icons.delete_sweep_outlined,
+                    onTap: () => context.push('/deletion-policy'),
                   ),
                 if (matches('Sign Out', auth.user?.email ?? ''))
                   ListTile(

@@ -120,11 +120,7 @@ class ApiNotificationRepository implements INotificationRepository {
     );
 
     final rawList = ApiResponseParser.extractList(response);
-    final filtered = _isProduction
-        ? rawList.where(NotificationDtoMapper.isDigitalStorePayload).toList()
-        : rawList;
-
-    return filtered.map(NotificationDtoMapper.fromApi).toList();
+    return rawList.map(NotificationDtoMapper.fromApi).toList();
   }
 
   @override
@@ -241,9 +237,6 @@ class ApiNotificationRepository implements INotificationRepository {
       final decoded = jsonDecode(text);
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
-      if (_isProduction && !NotificationDtoMapper.isDigitalStorePayload(map)) {
-        return null;
-      }
       final title = (map['title'] ?? '').toString().trim();
       final message = (map['message'] ?? '').toString().trim();
       if (title.isEmpty && message.isEmpty) return null;

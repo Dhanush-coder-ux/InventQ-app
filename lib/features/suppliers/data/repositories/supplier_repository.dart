@@ -14,6 +14,8 @@ abstract class ISupplierRepository {
   Future<SupplierModel> createSupplier(SupplierModel supplier);
   Future<SupplierModel> updateSupplier(SupplierModel supplier);
   Future<void> deleteSupplier(String id);
+  Future<void> bulkDeleteSuppliers(List<String> ids);
+  Future<int> bulkImportSuppliers(List<Map<String, dynamic>> rows);
 
   /// Updates outstanding balance directly (`INCREMENT`, `DECREMENT`, `DIRECT`).
   Future<SupplierModel> updateOutstanding({
@@ -21,6 +23,12 @@ abstract class ISupplierRepository {
     required String mode,
     required double amount,
     required String notes,
+    String? entityName,
+    String? entityId,
+    String? invoiceNo,
+    String? paymentMethod,
+    double? clearedAmount,
+    double? outstandingAmount,
   });
 
   /// Internal helper used by PurchaseRepository when purchases/payments/returns occur.
@@ -488,11 +496,78 @@ class MockSupplierRepository implements ISupplierRepository {
   }
 
   @override
+  Future<void> bulkDeleteSuppliers(List<String> ids) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    final idSet = ids.toSet();
+    final blocked =
+        _suppliers.where((s) => idSet.contains(s.id) && s.hasOutstanding).toList();
+    if (blocked.isNotEmpty) {
+      throw StateError(
+        'Cannot delete ${blocked.length} supplier(s) with outstanding payables.',
+      );
+    }
+    _suppliers.removeWhere((s) => idSet.contains(s.id));
+    _ledger.removeWhere((l) => idSet.contains(l.supplierId));
+    _syncCustomFieldHasValues();
+  }
+
+  @override
+  Future<int> bulkImportSuppliers(List<Map<String, dynamic>> rows) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    int count = 0;
+    for (final row in rows) {
+      final name = '${row['name'] ?? row['Name'] ?? row['supplier_name'] ?? ''}'
+          .trim();
+      final phone =
+          '${row['mobile_number'] ?? row['phone'] ?? row['Mobile'] ?? row['Phone'] ?? ''}'
+              .trim();
+      if (name.isEmpty || phone.isEmpty) continue;
+      final typeStr = '${row['type'] ?? row['Type'] ?? 'Distributor'}'.trim();
+      await createSupplier(
+        SupplierModel(
+          id: '',
+          uiId: '',
+          name: name,
+          phone: phone,
+          email: '${row['email'] ?? row['Email'] ?? ''}'.trim().isEmpty
+              ? null
+              : '${row['email'] ?? row['Email']}'.trim(),
+          gstNumber:
+              '${row['gst_no'] ?? row['gst_number'] ?? row['GST Number'] ?? ''}'
+                      .trim()
+                      .isEmpty
+                  ? null
+                  : '${row['gst_no'] ?? row['gst_number'] ?? row['GST Number']}'
+                      .trim()
+                      .toUpperCase(),
+          type: SupplierType.fromString(typeStr),
+          address: SupplierAddress(
+            fullAddress: '${row['address'] ?? row['Address'] ?? ''}'.trim(),
+            city: '${row['city'] ?? row['City'] ?? ''}'.trim(),
+            state: '${row['state'] ?? row['State'] ?? ''}'.trim(),
+            zipcode: '${row['zipcode'] ?? row['Pincode'] ?? ''}'.trim(),
+          ),
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+      count++;
+    }
+    return count;
+  }
+
+  @override
   Future<SupplierModel> updateOutstanding({
     required String supplierId,
     required String mode,
     required double amount,
     required String notes,
+    String? entityName,
+    String? entityId,
+    String? invoiceNo,
+    String? paymentMethod,
+    double? clearedAmount,
+    double? outstandingAmount,
   }) async {
     await Future.delayed(const Duration(milliseconds: 150));
     if (amount < 0) throw ArgumentError('Amount cannot be negative.');

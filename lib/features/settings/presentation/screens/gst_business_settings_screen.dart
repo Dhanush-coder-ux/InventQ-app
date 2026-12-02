@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../purchases/data/providers/purchase_providers.dart';
 import '../../data/models/settings_model.dart';
 import '../../data/providers/settings_providers.dart';
 
@@ -26,7 +27,7 @@ class _GstBusinessSettingsScreenState
   final _gstinCtrl = TextEditingController();
   final _stateCtrl = TextEditingController();
 
-  bool _initialized = false;
+  String? _lastConfigKey;
   bool _initiallyGstRegistered = true;
   bool _isGstRegistered = true;
   double _defaultGstRate = 18.0;
@@ -42,8 +43,10 @@ class _GstBusinessSettingsScreenState
   }
 
   void _populate(GstConfigSettings cfg) {
-    if (_initialized) return;
-    _initialized = true;
+    final key =
+        '${cfg.isGstRegistered}|${cfg.gstin}|${cfg.legalBusinessName}|${cfg.stateName}|${cfg.defaultGstRate}|${cfg.includeGstOnInvoices}';
+    if (_lastConfigKey == key) return;
+    _lastConfigKey = key;
     _initiallyGstRegistered = cfg.isGstRegistered;
     _isGstRegistered = cfg.isGstRegistered;
     _legalNameCtrl.text = cfg.legalBusinessName;
@@ -131,6 +134,10 @@ class _GstBusinessSettingsScreenState
               ),
             );
       }
+      ref.read(purchaseSettingsProvider.notifier).state = ref
+          .read(purchaseSettingsProvider)
+          .copyWith(isGstRegistered: saved.isGstRegistered);
+      ref.invalidate(shopProfileProvider);
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -209,9 +216,10 @@ class _GstBusinessSettingsScreenState
                       if (_isGstRegistered) ...[
                         const SizedBox(height: AppSpacing.md),
                         AppTextField(
-                          label: '15-Digit GSTIN *',
+                          label: '15-Digit GSTIN (${_gstinCtrl.text.trim().length}/15) *',
                           hint: '29ABCDE1234F1Z5',
                           controller: _gstinCtrl,
+                          onChanged: (_) => setState(() {}),
                           validator: (val) {
                             if (!_isGstRegistered) return null;
                             final trimmed = (val ?? '').trim().toUpperCase();

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../products/presentation/controllers/product_controller.dart';
 import '../models/stock_item_model.dart';
 import '../models/stock_movement_model.dart';
 import '../models/stock_adjustment_model.dart';
@@ -59,10 +60,15 @@ class StockAdjustmentNotifier extends StateNotifier<AsyncValue<void>> {
       final repo = ref.read(inventoryRepositoryProvider);
       await repo.submitStockAdjustment(submission);
 
-      // Invalidate relevant providers to update UI immediately
+      // Invalidate relevant inventory and product providers to update UI immediately
       ref.invalidate(stockListProvider);
       ref.invalidate(stockMovementsProvider);
       ref.invalidate(inventorySummaryProvider);
+      ref.invalidate(productsListProvider);
+      for (final item in submission.items) {
+        ref.invalidate(productDetailProvider(item.productId));
+        ref.invalidate(stockItemDetailProvider(item.productId));
+      }
 
       state = const AsyncValue.data(null);
       return true;

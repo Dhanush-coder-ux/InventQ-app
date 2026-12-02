@@ -17,6 +17,11 @@ abstract class IAuthRepository {
   Future<BrowserAuthTicket> startBrowserAuth({bool isSignUp = false});
   Future<BrowserAuthPollResult> pollBrowserAuthStatus(String tempId);
   Future<UserModel> completeBrowserCallback({required String tokenId});
+  Future<UserModel> completeDirectTokens({
+    required String accessToken,
+    String? refreshToken,
+    String? sessionId,
+  });
 
   // Mock / Offline Demo OTP Flow
   Future<void> requestOtp(String identifier, {bool isSignUp = false});
@@ -132,6 +137,15 @@ class MockAuthRepository implements IAuthRepository {
       role: 'Store Owner',
     );
     return _currentUser!;
+  }
+
+  @override
+  Future<UserModel> completeDirectTokens({
+    required String accessToken,
+    String? refreshToken,
+    String? sessionId,
+  }) async {
+    return completeBrowserCallback(tokenId: accessToken);
   }
 
   @override

@@ -31,11 +31,78 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
   bool _uploadingLogo = false;
   bool _uploadingBanner = false;
 
+  Future<void> _removeImage(
+    ShopProfileDetails profile, {
+    required String imageType,
+  }) async {
+    final label = imageType == 'banner' ? 'Shop Banner' : 'Shop Logo';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove $label?'),
+        content: Text('Remove the current $label from your shop profile?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      if (imageType == 'banner') {
+        _uploadingBanner = true;
+      } else {
+        _uploadingLogo = true;
+      }
+    });
+    try {
+      final repo = ref.read(settingsRepositoryProvider);
+      final updated = imageType == 'banner'
+          ? profile.copyWith(clearBanner: true)
+          : profile.copyWith(clearLogo: true);
+      final saved = await repo.updateShopProfile(updated);
+      _syncAuthShop(saved);
+      ref.read(settingsDataVersionProvider.notifier).state++;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$label removed.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to remove $label: $e'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _uploadingBanner = false;
+          _uploadingLogo = false;
+        });
+      }
+    }
+  }
+
   Future<void> _pickAndUploadImage(
     ShopProfileDetails profile, {
     required String imageType,
   }) async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final hasExisting = imageType == 'banner'
+        ? (profile.bannerUrl ?? '').trim().isNotEmpty
+        : (profile.logoUrl ?? '').trim().isNotEmpty;
+    final action = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -44,25 +111,64 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Choose from Gallery'),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+              onTap: () => Navigator.of(ctx).pop('gallery'),
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt_outlined),
               title: const Text('Take a Photo'),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+              onTap: () => Navigator.of(ctx).pop('camera'),
             ),
+            if (hasExisting)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: AppColors.error),
+                title: Text(
+                  'Remove ${imageType == 'banner' ? 'Banner' : 'Logo'}',
+                  style: const TextStyle(color: AppColors.error),
+                ),
+                onTap: () => Navigator.of(ctx).pop('remove'),
+              ),
           ],
         ),
       ),
     );
-    if (source == null || !mounted) return;
+    if (action == null || !mounted) return;
+    if (action == 'remove') {
+      await _removeImage(profile, imageType: imageType);
+      return;
+    }
 
     final picked = await _picker.pickImage(
-      source: source,
+      source: action == 'camera' ? ImageSource.camera : ImageSource.gallery,
       maxWidth: imageType == 'banner' ? 1600 : 800,
       imageQuality: 85,
     );
     if (picked == null || !mounted) return;
+
+    final file = File(picked.path);
+    final ext = picked.path.split('.').last.toLowerCase();
+    const allowedExts = {'png', 'jpg', 'jpeg', 'webp'};
+    if (!allowedExts.contains(ext)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unsupported image format. Please choose PNG, JPG, or WEBP.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+    if (await file.exists()) {
+      final bytes = await file.length();
+      if (bytes > 5 * 1024 * 1024) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Image size must be 5 MB or smaller.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+    }
 
     setState(() {
       if (imageType == 'banner') {
@@ -803,6 +909,14 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
                       label: 'Postal Code',
                       controller: _zipCtrl,
                       keyboardType: TextInputType.number,
+                      validator: (v) {
+                        final trimmed = (v ?? '').trim();
+                        if (trimmed.isEmpty) return null;
+                        if (!RegExp(r'^[A-Za-z0-9\-\s]{4,10}$').hasMatch(trimmed)) {
+                          return 'Enter a valid postal code';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -857,15 +971,48 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
                 label: 'Contact Phone Numbers (comma-separated)',
                 controller: _phonesCtrl,
                 keyboardType: TextInputType.phone,
+                validator: (v) {
+                  final list = _splitList(v ?? '');
+                  for (final item in list) {
+                    final digits = item.replaceAll(RegExp(r'[^0-9]'), '');
+                    if (digits.length < 7 || digits.length > 15) {
+                      return 'Invalid phone number: $item';
+                    }
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: AppSpacing.sm),
               AppTextField(
                 label: 'Support Emails (comma-separated)',
                 controller: _emailsCtrl,
                 keyboardType: TextInputType.emailAddress,
+                validator: (v) {
+                  final list = _splitList(v ?? '');
+                  final rx = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                  for (final item in list) {
+                    if (!rx.hasMatch(item)) {
+                      return 'Invalid email address: $item';
+                    }
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: AppSpacing.sm),
-              AppTextField(label: 'Website URL', controller: _websiteCtrl),
+              AppTextField(
+                label: 'Website URL',
+                controller: _websiteCtrl,
+                validator: (v) {
+                  final raw = (v ?? '').trim();
+                  if (raw.isEmpty) return null;
+                  final normalized = raw.contains('://') ? raw : 'https://$raw';
+                  final uri = Uri.tryParse(normalized);
+                  if (uri == null || !uri.host.contains('.')) {
+                    return 'Enter a valid website URL (e.g. https://shop.com)';
+                  }
+                  return null;
+                },
+              ),
               const SizedBox(height: AppSpacing.xs),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,

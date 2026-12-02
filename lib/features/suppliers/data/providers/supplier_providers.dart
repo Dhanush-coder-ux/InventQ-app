@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../customers/data/models/custom_field.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../models/supplier_ledger_model.dart';
 import '../models/supplier_model.dart';
 import '../repositories/supplier_repository.dart';
@@ -50,6 +51,7 @@ final supplierLedgerProvider =
 
 final supplierCustomFieldDefinitionsProvider =
     FutureProvider<List<CustomFieldDefinition>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
   final repo = ref.watch(supplierRepositoryProvider);
   return repo.getCustomFieldDefinitions();
 });

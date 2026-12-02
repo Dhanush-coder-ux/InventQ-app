@@ -567,6 +567,47 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: AppTextField(
+                              label: 'Received By',
+                              hint: 'Store Admin',
+                              controller: _receivedByCtrl,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: DropdownButtonFormField<PurchaseStatus?>(
+                              initialValue: _manualStatusOverride,
+                              decoration: const InputDecoration(
+                                labelText: 'Status Override',
+                                isDense: true,
+                              ),
+                              items: const [
+                                DropdownMenuItem<PurchaseStatus?>(
+                                  value: null,
+                                  child: Text('Auto-detect'),
+                                ),
+                                DropdownMenuItem<PurchaseStatus?>(
+                                  value: PurchaseStatus.pending,
+                                  child: Text('Pending'),
+                                ),
+                                DropdownMenuItem<PurchaseStatus?>(
+                                  value: PurchaseStatus.partial,
+                                  child: Text('Partial'),
+                                ),
+                                DropdownMenuItem<PurchaseStatus?>(
+                                  value: PurchaseStatus.completed,
+                                  child: Text('Completed'),
+                                ),
+                              ],
+                              onChanged: (v) => setState(() => _manualStatusOverride = v),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       Text('Warehouse *', style: AppTypography.label),
                       const SizedBox(height: 6),
                       Wrap(

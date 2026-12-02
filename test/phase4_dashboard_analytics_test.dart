@@ -202,7 +202,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Non-GST shop must hide GST PAYABLE card
-      expect(find.text('PURCHASES'), findsOneWidget);
+      expect(find.text('NET PURCHASE'), findsOneWidget);
       expect(find.text('GST PAYABLE'), findsNothing);
 
       // Tap Profit card -> opens Profit & Tax Breakdown modal sheet

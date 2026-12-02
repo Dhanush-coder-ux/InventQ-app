@@ -8,11 +8,15 @@ import 'package:mobile_app/core/widgets/app_button.dart';
 class InventoryFilterSheet extends StatefulWidget {
   final StockFilterModel currentFilter;
   final ValueChanged<StockFilterModel> onApply;
+  final List<String> availableCategories;
+  final List<String> availableLocations;
 
   const InventoryFilterSheet({
     super.key,
     required this.currentFilter,
     required this.onApply,
+    this.availableCategories = const [],
+    this.availableLocations = const [],
   });
 
   @override
@@ -28,23 +32,17 @@ class _InventoryFilterSheetState extends State<InventoryFilterSheet> {
   late bool _hasSerialsOnly;
   late StockSortOption _sortOption;
 
-  final List<String> _categories = [
-    'All',
-    'Groceries',
-    'Dairy',
-    'Apparel',
-    'Electronics',
-    'Packaging',
-  ];
+  List<String> get _categories => <String>{
+        'All',
+        ...widget.availableCategories.where((c) => c.trim().isNotEmpty),
+        if (_selectedCategory != 'All') _selectedCategory,
+      }.toList();
 
-  final List<String> _locations = [
-    'All Locations',
-    'Warehouse A',
-    'Warehouse B',
-    'Cold Storage',
-    'Secure Storage',
-    'Store Front',
-  ];
+  List<String> get _locations => <String>{
+        'All Locations',
+        ...widget.availableLocations.where((l) => l.trim().isNotEmpty),
+        if (_selectedLocation != 'All Locations') _selectedLocation,
+      }.toList();
 
   @override
   void initState() {

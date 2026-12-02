@@ -42,7 +42,9 @@ class ApiSupplierRepository implements ISupplierRepository {
       if (filter?.state != null && filter!.state!.trim().isNotEmpty)
         'state': filter.state!.trim(),
       if (filter?.status == SupplierStatusFilter.outstanding)
-        'has_outstanding': true,
+        'exclude_non_outstanding': true,
+      if (filter?.status == SupplierStatusFilter.cleared)
+        'exclude_outstanding': true,
       if (filter?.fromDate != null)
         'from_date': filter!.fromDate!.toIso8601String().split('T').first,
       if (filter?.toDate != null)
@@ -223,11 +225,74 @@ class ApiSupplierRepository implements ISupplierRepository {
   }
 
   @override
+  Future<void> bulkDeleteSuppliers(List<String> ids) async {
+    final clean = ids.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (clean.isEmpty) return;
+    final shopId = _requireShopId();
+    await _apiClient.post(
+      '${ApiEndpoints.suppliers}/$shopId/bulk-delete',
+      data: {'ids': clean},
+    );
+  }
+
+  @override
+  Future<int> bulkImportSuppliers(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return 0;
+    final shopId = _requireShopId();
+    final payloads = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final name = '${row['name'] ?? row['Name'] ?? row['supplier_name'] ?? ''}'
+          .trim();
+      final phone =
+          '${row['mobile_number'] ?? row['phone'] ?? row['Mobile'] ?? row['Phone'] ?? ''}'
+              .trim();
+      if (name.isEmpty || phone.isEmpty) continue;
+      final emailRaw = '${row['email'] ?? row['Email'] ?? ''}'.trim();
+      final gstRaw =
+          '${row['gst_no'] ?? row['gst_number'] ?? row['GST Number'] ?? ''}'
+              .trim();
+      final typeStr = '${row['type'] ?? row['Type'] ?? 'Distributor'}'.trim();
+      final sup = SupplierModel(
+        id: '',
+        uiId: '',
+        name: name,
+        phone: phone,
+        email: emailRaw.isEmpty ? null : emailRaw,
+        gstNumber: gstRaw.isEmpty ? null : gstRaw.toUpperCase(),
+        type: SupplierType.fromString(typeStr),
+        address: SupplierAddress(
+          fullAddress: '${row['address'] ?? row['Address'] ?? ''}'.trim(),
+          city: '${row['city'] ?? row['City'] ?? ''}'.trim(),
+          state: '${row['state'] ?? row['State'] ?? ''}'.trim(),
+          zipcode: '${row['zipcode'] ?? row['Pincode'] ?? ''}'.trim(),
+        ),
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      payloads.add(SupplierDtoMapper.toCreatePayload(sup, shopId: shopId));
+    }
+    if (payloads.isEmpty) {
+      throw ArgumentError('No valid supplier rows to import.');
+    }
+    await _apiClient.post(
+      '${ApiEndpoints.suppliers}/bulk',
+      data: {'shop_id': shopId, 'suppliers': payloads},
+    );
+    return payloads.length;
+  }
+
+  @override
   Future<SupplierModel> updateOutstanding({
     required String supplierId,
     required String mode,
     required double amount,
     required String notes,
+    String? entityName,
+    String? entityId,
+    String? invoiceNo,
+    String? paymentMethod,
+    double? clearedAmount,
+    double? outstandingAmount,
   }) async {
     final shopId = _requireShopId();
     await _apiClient.put(
@@ -237,6 +302,16 @@ class ApiSupplierRepository implements ISupplierRepository {
         'shop_id': shopId,
         'outstanding_infos': {'amount': amount},
         'type': mode.trim().toUpperCase(),
+        if (entityName != null && entityName.trim().isNotEmpty)
+          'entity_name': entityName.trim(),
+        if (entityId != null && entityId.trim().isNotEmpty)
+          'entity_id': entityId.trim(),
+        if (invoiceNo != null && invoiceNo.trim().isNotEmpty)
+          'invoice_no': invoiceNo.trim(),
+        if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
+          'payment_method': paymentMethod.trim(),
+        'cleared_amount': ?clearedAmount,
+        'outstanding_amount': ?outstandingAmount,
         if (notes.trim().isNotEmpty) 'notes': notes.trim(),
       },
     );

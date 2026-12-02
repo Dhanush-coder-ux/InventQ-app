@@ -81,17 +81,6 @@ class _BusinessIntelligenceSectionState extends State<BusinessIntelligenceSectio
                   onSelected: (selected) {
                     if (selected) setState(() => activeTab = tab);
                   },
-                  labelStyle: isSelected
-                      ? AppTypography.captionBold.copyWith(color: Colors.white)
-                      : AppTypography.captionBold.copyWith(color: AppColors.textSecondary),
-                  selectedColor: AppColors.primary,
-                  backgroundColor: AppColors.surface,
-                  side: BorderSide(
-                    color: isSelected ? AppColors.primary : AppColors.borderLight,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-                  ),
                   showCheckmark: false,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),

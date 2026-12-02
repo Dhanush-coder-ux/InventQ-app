@@ -15,6 +15,8 @@ abstract class ICustomerRepository {
   Future<List<CustomerModel>> getCustomers({
     String? query,
     CustomerFilter filter = CustomerFilter.all,
+    DateTime? fromDate,
+    DateTime? toDate,
   });
 
   Future<CustomerModel?> getCustomerById(String id);
@@ -24,6 +26,10 @@ abstract class ICustomerRepository {
   Future<CustomerModel> updateCustomer(CustomerModel customer);
 
   Future<void> deleteCustomer(String id);
+
+  Future<void> bulkDeleteCustomers(List<String> ids);
+
+  Future<int> bulkImportCustomers(List<Map<String, dynamic>> rows);
 
   Future<List<SaleRecordModel>> getCustomerOrders(String customerId);
 
@@ -414,6 +420,8 @@ class MockCustomerRepository implements ICustomerRepository {
   Future<List<CustomerModel>> getCustomers({
     String? query,
     CustomerFilter filter = CustomerFilter.all,
+    DateTime? fromDate,
+    DateTime? toDate,
   }) async {
     await Future.delayed(const Duration(milliseconds: 25));
     Iterable<CustomerModel> list = _customers.where((c) => !c.isWalkIn);
@@ -430,6 +438,19 @@ class MockCustomerRepository implements ICustomerRepository {
       case CustomerFilter.creditEnabled:
         list = list.where((c) => c.creditInfo.enabled);
         break;
+    }
+
+    if (fromDate != null) {
+      final start = DateTime(fromDate.year, fromDate.month, fromDate.day);
+      list = list.where(
+        (c) => c.createdAt != null && !c.createdAt!.isBefore(start),
+      );
+    }
+    if (toDate != null) {
+      final end = DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59);
+      list = list.where(
+        (c) => c.createdAt != null && !c.createdAt!.isAfter(end),
+      );
     }
 
     if (query != null && query.trim().isNotEmpty) {
@@ -511,6 +532,67 @@ class MockCustomerRepository implements ICustomerRepository {
       throw StateError('Customer not found: $id');
     }
     _customers.removeAt(idx);
+  }
+
+  @override
+  Future<void> bulkDeleteCustomers(List<String> ids) async {
+    await Future.delayed(const Duration(milliseconds: 30));
+    final idSet = ids.toSet();
+    final blocked = _customers
+        .where((c) => idSet.contains(c.id) && c.hasOutstanding)
+        .toList();
+    if (blocked.isNotEmpty) {
+      throw StateError(
+        'Cannot delete ${blocked.length} customer(s) with outstanding balances.',
+      );
+    }
+    _customers.removeWhere((c) => idSet.contains(c.id));
+  }
+
+  @override
+  Future<int> bulkImportCustomers(List<Map<String, dynamic>> rows) async {
+    await Future.delayed(const Duration(milliseconds: 40));
+    int count = 0;
+    for (final row in rows) {
+      final name = '${row['name'] ?? row['Name'] ?? ''}'.trim();
+      final phone = normalizeOptionalString(
+        '${row['mobile_number'] ?? row['phone'] ?? row['Mobile'] ?? row['Phone'] ?? ''}',
+      );
+      final email = normalizeOptionalString(
+        '${row['email'] ?? row['Email'] ?? ''}',
+      );
+      if (name.isEmpty || (phone == null && email == null)) continue;
+      final limit =
+          double.tryParse('${row['credit_limit'] ?? row['Credit Limit'] ?? 0}') ??
+              0.0;
+      await createCustomer(
+        CustomerModel(
+          id: '',
+          uiId: '',
+          name: name,
+          phone: phone,
+          email: email,
+          company: normalizeOptionalString(
+            '${row['company'] ?? row['Company'] ?? ''}',
+          ),
+          gstNumber: normalizeOptionalString(
+            '${row['gst_number'] ?? row['GST Number'] ?? ''}',
+          ),
+          address: CustomerAddress(
+            fullAddress: '${row['address'] ?? row['Address'] ?? ''}'.trim(),
+            city: '${row['city'] ?? row['City'] ?? ''}'.trim(),
+            state: '${row['state'] ?? row['State'] ?? ''}'.trim(),
+            zipcode: '${row['zipcode'] ?? row['Pincode'] ?? ''}'.trim(),
+          ),
+          creditInfo: CreditInfo(
+            enabled: limit > 0,
+            limit: limit,
+          ),
+        ),
+      );
+      count++;
+    }
+    return count;
   }
 
   @override

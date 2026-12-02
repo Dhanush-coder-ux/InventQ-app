@@ -12,6 +12,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../purchases/data/models/purchase_model.dart';
+import '../../../customers/data/models/custom_field.dart';
 import '../../../purchases/data/providers/purchase_providers.dart';
 import '../../../purchases/data/providers/purchase_sync_helper.dart';
 import '../../data/models/supplier_ledger_model.dart';
@@ -247,36 +248,39 @@ class SupplierDetailScreen extends ConsumerWidget {
                   maxLines: 2,
                 ),
                 const SizedBox(height: 16),
-                AppButton(
-                  text: 'Apply Adjustment',
-                  isFullWidth: true,
-                  onPressed: () async {
-                    final amt = double.tryParse(amountCtrl.text.trim()) ?? -1;
-                    final notes = reasonCtrl.text.trim();
-                    if (amt < 0 || (mode != 'DIRECT' && amt <= 0)) {
-                      setModalState(() => errorMsg = 'Enter a valid amount');
-                      return;
-                    }
-                    if (notes.isEmpty) {
-                      setModalState(() => errorMsg = 'Reason / notes is required');
-                      return;
-                    }
-                    await ref.read(supplierRepositoryProvider).updateOutstanding(
-                          supplierId: supplier.id,
-                          mode: mode,
-                          amount: amt,
-                          notes: notes,
-                        );
-                    invalidatePurchaseAndSupplierProviders(ref, supplierId: supplier.id);
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
+                    AppButton(
+                      text: 'Apply Adjustment',
+                      isFullWidth: true,
+                      onPressed: () async {
+                        final amt = double.tryParse(amountCtrl.text.trim()) ?? -1;
+                        final notes = reasonCtrl.text.trim();
+                        if (amt < 0 || (mode != 'DIRECT' && amt <= 0)) {
+                          setModalState(() => errorMsg = 'Enter a valid amount');
+                          return;
+                        }
+                        if (notes.isEmpty) {
+                          setModalState(() => errorMsg = 'Reason / notes is required');
+                          return;
+                        }
+                        await ref.read(supplierRepositoryProvider).updateOutstanding(
+                              supplierId: supplier.id,
+                              mode: mode,
+                              amount: amt,
+                              notes: notes,
+                            );
+                        invalidatePurchaseAndSupplierProviders(ref, supplierId: supplier.id);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
+              );
+            },
+          ),
+        ).whenComplete(() {
+      amountCtrl.dispose();
+      reasonCtrl.dispose();
+    });
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref, SupplierModel supplier) async {
@@ -310,13 +314,84 @@ class SupplierDetailScreen extends ConsumerWidget {
   }
 }
 
-class _GeneralInfoTab extends StatelessWidget {
+class _GeneralInfoTab extends ConsumerWidget {
   final SupplierModel supplier;
 
   const _GeneralInfoTab({required this.supplier});
 
+  Future<void> _editField(
+    BuildContext context,
+    WidgetRef ref,
+    String fieldId,
+    String label,
+    String currentVal, {
+    CustomFieldType type = CustomFieldType.text,
+  }) async {
+    final ctrl = TextEditingController(text: currentVal);
+    var boolVal = currentVal.toLowerCase() == 'true';
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setModalState) => AlertDialog(
+            title: Text('Edit $label'),
+            content: type == CustomFieldType.boolean
+                ? SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(label),
+                    value: boolVal,
+                    onChanged: (v) => setModalState(() => boolVal = v),
+                  )
+                : TextField(
+                    controller: ctrl,
+                    keyboardType: type == CustomFieldType.number
+                        ? const TextInputType.numberWithOptions(decimal: true)
+                        : TextInputType.text,
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(
+                  ctx,
+                  type == CustomFieldType.boolean
+                      ? (boolVal ? 'true' : 'false')
+                      : ctrl.text.trim(),
+                ),
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (result == null || !context.mounted) return;
+      final existing = supplier.customFields;
+      final updated = <CustomFieldValue>[
+        for (final v in existing)
+          if (v.fieldId != fieldId) v,
+        CustomFieldValue(fieldId: fieldId, label: label, value: result),
+      ];
+      await ref
+          .read(supplierRepositoryProvider)
+          .upsertCustomFieldValues(supplier.id, updated);
+      invalidatePurchaseAndSupplierProviders(ref, supplierId: supplier.id);
+    } finally {
+      ctrl.dispose();
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final defs =
+        ref.watch(supplierCustomFieldDefinitionsProvider).valueOrNull ?? const [];
+    final valueById = {for (final cf in supplier.customFields) cf.fieldId: cf};
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -357,7 +432,7 @@ class _GeneralInfoTab extends StatelessWidget {
             ),
           ),
         ],
-        if (supplier.customFields.isNotEmpty) ...[
+        if (defs.isNotEmpty || supplier.customFields.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(
@@ -365,12 +440,71 @@ class _GeneralInfoTab extends StatelessWidget {
               children: [
                 Text('Custom Fields', style: AppTypography.h4),
                 const SizedBox(height: 10),
-                ...supplier.customFields.map(
-                  (cf) => _infoRow(
-                    cf.label ?? cf.fieldId,
-                    cf.value == 'true' ? 'Yes' : (cf.value == 'false' ? 'No' : cf.value),
+                if (defs.isNotEmpty)
+                  ...defs.map((def) {
+                    final existingVal = valueById[def.id]?.value ?? '';
+                    final display = existingVal.isEmpty
+                        ? '—'
+                        : (existingVal == 'true'
+                            ? 'Yes'
+                            : (existingVal == 'false' ? 'No' : existingVal));
+                    return Row(
+                      children: [
+                        SizedBox(
+                          width: 112,
+                          child: Text(def.labelName, style: AppTypography.caption),
+                        ),
+                        Expanded(
+                          child: Text(display, style: AppTypography.bodyMedium),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit ${def.labelName}',
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          onPressed: () => _editField(
+                            context,
+                            ref,
+                            def.id,
+                            def.labelName,
+                            existingVal,
+                            type: def.type,
+                          ),
+                        ),
+                      ],
+                    );
+                  })
+                else
+                  ...supplier.customFields.map(
+                    (cf) => Row(
+                      children: [
+                        SizedBox(
+                          width: 112,
+                          child: Text(
+                            cf.label ?? cf.fieldId,
+                            style: AppTypography.caption,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            cf.value == 'true'
+                                ? 'Yes'
+                                : (cf.value == 'false' ? 'No' : cf.value),
+                            style: AppTypography.bodyMedium,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit ${cf.label ?? cf.fieldId}',
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          onPressed: () => _editField(
+                            context,
+                            ref,
+                            cf.fieldId,
+                            cf.label ?? cf.fieldId,
+                            cf.value,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),

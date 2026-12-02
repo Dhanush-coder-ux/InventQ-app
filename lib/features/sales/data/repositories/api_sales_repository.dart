@@ -31,12 +31,16 @@ class ApiSalesRepository implements ISalesRepository {
   }
 
   @override
-  Future<List<SaleRecordModel>> getSales({SalesFilterModel? filters}) async {
+  Future<List<SaleRecordModel>> getSales({
+    SalesFilterModel? filters,
+    int limit = 200,
+  }) async {
     final shopId = _requireShopId();
     final q = filters?.searchQuery.trim() ?? '';
     final params = <String, dynamic>{
-      'limit': 200,
+      'limit': limit,
       'offset': 1,
+      'online_delivered_only': true,
       if (q.isNotEmpty) 'q': q,
       if (filters?.origin != null && filters!.origin!.isNotEmpty)
         'origin': filters.origin!.toUpperCase(),
@@ -58,7 +62,13 @@ class ApiSalesRepository implements ISalesRepository {
     );
 
     Iterable<SaleRecordModel> result = ApiResponseParser.extractList(raw)
-        .map((e) => OrderDtoMapper.fromBackendJson(e));
+        .map((e) => OrderDtoMapper.fromBackendJson(e))
+        .where((s) {
+          if (s.origin.toUpperCase() != 'ONLINE') return true;
+          if (filters?.status != null && filters!.status!.isNotEmpty) return true;
+          final st = s.status.toUpperCase();
+          return st == 'DELIVERED' || st == 'COMPLETED' || st == 'RETURNED';
+        });
 
     if (filters != null) {
       if (q.isNotEmpty) {

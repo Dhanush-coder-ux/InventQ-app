@@ -298,7 +298,7 @@ class ApiSettingsRepository implements ISettingsRepository {
     final shopId = _requireShopId();
     final userId = _userIdGetter?.call()?.trim() ?? '';
     final formData = FormData.fromMap(<String, dynamic>{
-      'files': await MultipartFile.fromFile(cleanPath),
+      'files': await ApiClient.multipartFileFromPath(cleanPath),
       'shop_id': shopId,
       'image_type': imageType,
       if (userId.isNotEmpty) 'user_id': userId,
@@ -509,6 +509,16 @@ class ApiSettingsRepository implements ISettingsRepository {
     final slug = field.fieldName.trim().isEmpty
         ? CustomFieldDefinition.toSnakeCase(field.labelName)
         : field.fieldName.trim();
+    final existing = await getCustomFields(scope);
+    if (existing.any(
+      (f) =>
+          f.labelName.trim().toLowerCase() == field.labelName.trim().toLowerCase() ||
+          f.fieldName.trim().toLowerCase() == slug.toLowerCase(),
+    )) {
+      throw ArgumentError(
+        'Custom field "${field.labelName.trim()}" ($slug) already exists in ${scope.label}.',
+      );
+    }
     final fieldPayload = <String, dynamic>{
       'field_name': slug,
       'label_name': field.labelName.trim(),
@@ -593,6 +603,15 @@ class ApiSettingsRepository implements ISettingsRepository {
   ) async {
     final trimmed = combo.trim().toLowerCase();
     if (trimmed.isEmpty) throw ArgumentError('Shortcut key cannot be empty.');
+    final all = await getKeyboardShortcuts();
+    final conflict = all.where(
+      (s) => s.id != id && s.currentKey.trim().toLowerCase() == trimmed,
+    );
+    if (conflict.isNotEmpty) {
+      throw ArgumentError(
+        'Key combination "$trimmed" conflicts with "${conflict.first.label}".',
+      );
+    }
     final current = Map<String, String>.from(
       await _printerStore.loadShortcutOverrides(),
     );
@@ -719,6 +738,10 @@ class ApiSettingsRepository implements ISettingsRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
+    final existing = await getCategoryItems();
+    if (existing.any((c) => c.name.toLowerCase() == trimmed.toLowerCase())) {
+      throw ArgumentError('Category "$trimmed" already exists.');
+    }
     final shopId = _requireShopId();
     await _apiClient.post(
       ApiEndpoints.shopCategories,
@@ -740,6 +763,12 @@ class ApiSettingsRepository implements ISettingsRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
+    final existing = await getCategoryItems();
+    if (existing.any(
+      (c) => c.id != id && c.name.toLowerCase() == trimmed.toLowerCase(),
+    )) {
+      throw ArgumentError('Category "$trimmed" already exists.');
+    }
     final shopId = _requireShopId();
     await _apiClient.put(
       ApiEndpoints.shopCategories,
@@ -755,11 +784,25 @@ class ApiSettingsRepository implements ISettingsRepository {
   @override
   Future<List<CatalogCategoryItem>> deleteCategoryItem(String id) async {
     final shopId = _requireShopId();
-    await _apiClient.delete(
-      ApiEndpoints.shopCategories,
-      queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
-    );
-    return getCategoryItems();
+    try {
+      await _apiClient.delete(
+        ApiEndpoints.shopCategories,
+        queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
+      );
+      return getCategoryItems();
+    } catch (e) {
+      final msg = e.toString();
+      if (msg.toLowerCase().contains('use') ||
+          msg.toLowerCase().contains('product') ||
+          msg.toLowerCase().contains('assigned') ||
+          msg.contains('409') ||
+          msg.contains('400')) {
+        throw StateError(
+          'Cannot delete this category while products are still assigned to it.',
+        );
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -822,6 +865,10 @@ class ApiSettingsRepository implements ISettingsRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
+    final existing = await getUnitItems();
+    if (existing.any((u) => u.name.toLowerCase() == trimmed.toLowerCase())) {
+      throw ArgumentError('Unit "$trimmed" already exists.');
+    }
     final trimmedShort = shortName.trim().isEmpty ? trimmed : shortName.trim();
     final shopId = _requireShopId();
     final validSubs = subUnits
@@ -848,11 +895,22 @@ class ApiSettingsRepository implements ISettingsRepository {
     required String id,
     required String name,
     required String shortName,
+    List<CatalogUnitSubUnit>? subUnits,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
+    final existing = await getUnitItems();
+    if (existing.any(
+      (u) => u.id != id && u.name.toLowerCase() == trimmed.toLowerCase(),
+    )) {
+      throw ArgumentError('Unit "$trimmed" already exists.');
+    }
     final trimmedShort = shortName.trim().isEmpty ? trimmed : shortName.trim();
     final shopId = _requireShopId();
+    final validSubs = subUnits
+        ?.where((s) => s.name.trim().isNotEmpty && s.factor > 0)
+        .map((s) => s.toJson())
+        .toList();
     await _apiClient.put(
       ApiEndpoints.shopUnits,
       data: <String, dynamic>{
@@ -860,6 +918,7 @@ class ApiSettingsRepository implements ISettingsRepository {
         'shop_id': shopId,
         'name': trimmed,
         'short_name': trimmedShort,
+        'sub_units': ?validSubs,
       },
     );
     return getUnitItems();
@@ -868,11 +927,25 @@ class ApiSettingsRepository implements ISettingsRepository {
   @override
   Future<List<CatalogUnitItem>> deleteUnitItem(String id) async {
     final shopId = _requireShopId();
-    await _apiClient.delete(
-      ApiEndpoints.shopUnits,
-      queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
-    );
-    return getUnitItems();
+    try {
+      await _apiClient.delete(
+        ApiEndpoints.shopUnits,
+        queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
+      );
+      return getUnitItems();
+    } catch (e) {
+      final msg = e.toString();
+      if (msg.toLowerCase().contains('use') ||
+          msg.toLowerCase().contains('product') ||
+          msg.toLowerCase().contains('assigned') ||
+          msg.contains('409') ||
+          msg.contains('400')) {
+        throw StateError(
+          'Cannot delete this unit while products are still using it.',
+        );
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -1121,6 +1194,9 @@ class ApiSettingsRepository implements ISettingsRepository {
       safeList(getCategoryItems),
       safeList(getUnitItems),
       safeList(() => getCustomFields(CustomFieldScope.product)),
+      safeList(() => getCustomFields(CustomFieldScope.purchase)),
+      safeList(() => getCustomFields(CustomFieldScope.supplier)),
+      safeList(() => getCustomFields(CustomFieldScope.customer)),
     ]);
     final idLookup = <String, String>{};
     for (final c in lookups[0] as List<CatalogCategoryItem>) {
@@ -1129,9 +1205,11 @@ class ApiSettingsRepository implements ISettingsRepository {
     for (final u in lookups[1] as List<CatalogUnitItem>) {
       if (u.id.isNotEmpty && u.name.isNotEmpty) idLookup[u.id] = u.name;
     }
-    for (final f in lookups[2] as List<CustomFieldDefinition>) {
-      if (f.id.isNotEmpty && f.labelName.isNotEmpty) {
-        idLookup[f.id] = f.labelName;
+    for (final scopeList in [lookups[2], lookups[3], lookups[4], lookups[5]]) {
+      for (final f in scopeList as List<CustomFieldDefinition>) {
+        if (f.id.isNotEmpty && f.labelName.isNotEmpty) {
+          idLookup[f.id] = f.labelName;
+        }
       }
     }
 

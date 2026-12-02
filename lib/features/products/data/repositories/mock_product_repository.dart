@@ -1,4 +1,6 @@
 import '../models/product_model.dart';
+import 'dart:typed_data';
+import '../../../../core/utils/spreadsheet_codec.dart';
 import '../models/product_filter.dart';
 import 'product_repository.dart';
 
@@ -645,6 +647,142 @@ class MockProductRepository implements IProductRepository {
   }
 
   @override
+  Future<void> bulkDeleteProducts(List<String> ids) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    final idSet = ids.toSet();
+    _products.removeWhere((p) => idSet.contains(p.id));
+  }
+
+  @override
+  Future<Uint8List> exportProducts({
+    required String format,
+    required String scope,
+    ProductFilter? filter,
+    List<ProductModel>? visibleProducts,
+    int startIndex = 0,
+    int endIndex = 50,
+  }) async {
+    List<ProductModel> items;
+    if (scope == 'visible' && visibleProducts != null) {
+      items = List<ProductModel>.from(visibleProducts);
+    } else {
+      items = await getProducts(filter: filter);
+      if (scope == 'custom' && items.isNotEmpty) {
+        final safeStart = startIndex.clamp(0, items.length);
+        final safeEnd = endIndex.clamp(safeStart, items.length);
+        items = items.sublist(safeStart, safeEnd);
+      }
+    }
+
+    const headers = [
+      'Product ID',
+      'Name',
+      'Brand',
+      'Category',
+      'Unit',
+      'SKU',
+      'Barcode',
+      'HSN',
+      'MRP',
+      'Selling Price',
+      'Cost Price',
+      'GST %',
+      'Current Stock',
+      'Reorder Point',
+    ];
+    final rows = items
+        .map(
+          (p) => <dynamic>[
+            p.id,
+            p.name,
+            p.brand,
+            p.categoryName,
+            p.unitName,
+            p.sku,
+            p.barcode,
+            p.hsnCode ?? '',
+            p.mrp ?? 0,
+            p.sellingPrice,
+            p.costPrice,
+            p.gstRate,
+            p.effectiveStock,
+            p.reorderPoint,
+          ],
+        )
+        .toList();
+
+    if (format.toLowerCase() == 'csv') {
+      return SpreadsheetCodec.encodeCsv(headers, rows);
+    }
+    return SpreadsheetCodec.encodeXlsx(headers, rows, sheetName: 'Products');
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getProductNames() async {
+    return _products
+        .map((p) => {'id': p.id, 'name': p.name, 'sku': p.sku})
+        .toList();
+  }
+
+  @override
+  Future<int> bulkImportProducts(List<Map<String, dynamic>> rows) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    int count = 0;
+    for (final row in rows) {
+      final name = '${row['name'] ?? row['Name'] ?? row['product_name'] ?? ''}'
+          .trim();
+      if (name.isEmpty) continue;
+      final sellPrice = double.tryParse(
+            '${row['sell_price'] ?? row['selling_price'] ?? row['Selling Price'] ?? 0}',
+          ) ??
+          0.0;
+      final buyPrice = double.tryParse(
+            '${row['buy_price'] ?? row['cost_price'] ?? row['Cost Price'] ?? 0}',
+          ) ??
+          0.0;
+      final gst = double.tryParse(
+            '${row['gst'] ?? row['gst_rate'] ?? row['GST %'] ?? 18}'
+                .replaceAll('%', ''),
+          ) ??
+          18.0;
+      final stock = double.tryParse(
+            '${row['opening_stock'] ?? row['stock'] ?? row['Stock'] ?? 0}',
+          ) ??
+          0.0;
+      await createProduct(
+        ProductModel(
+          id: '',
+          name: name,
+          brand: '${row['brand'] ?? row['Brand'] ?? 'Generic'}'.trim(),
+          categoryId: 'cat-misc',
+          categoryName:
+              '${row['category'] ?? row['Category'] ?? 'General'}'.trim(),
+          unitId: 'unit-pcs',
+          unitName: '${row['unit'] ?? row['Unit'] ?? 'Pieces'}'.trim(),
+          barcode: '${row['barcode'] ?? row['Barcode'] ?? ''}'.trim(),
+          sku: '${row['sku'] ?? row['SKU'] ?? ''}'.trim(),
+          hsnCode: '${row['hsn'] ?? row['hsn_code'] ?? row['HSN'] ?? ''}'.trim(),
+          mrp: double.tryParse('${row['mrp'] ?? row['MRP'] ?? ''}'),
+          sellingPrice: sellPrice,
+          costPrice: buyPrice,
+          gstRate: gst,
+          trackStock: stock > 0 || sellPrice > 0,
+          openingStock: stock,
+          currentStock: stock,
+          reorderPoint: double.tryParse(
+                '${row['reorder_point'] ?? row['Reorder Point'] ?? 5}',
+              ) ??
+              5.0,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+      count++;
+    }
+    return count;
+  }
+
+  @override
   Future<bool> checkSkuAvailable(String sku, {String? excludeProductId}) async {
     final clean = sku.trim().toLowerCase();
     for (final p in _products) {
@@ -655,5 +793,58 @@ class MockProductRepository implements IProductRepository {
       }
     }
     return true;
+  }
+
+  @override
+  Future<bool> checkProductNameAvailable(String name) async {
+    final clean = name.trim().toLowerCase();
+    if (clean.isEmpty) return true;
+    return !_products.any((p) => p.name.trim().toLowerCase() == clean);
+  }
+
+  @override
+  Future<List<String>> uploadProductImages(
+    String productId,
+    List<String> filePaths,
+  ) async {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index >= 0) {
+      final existing = _products[index];
+      final updatedUrls = {...existing.imageUrls, ...filePaths}.take(3).toList();
+      _products[index] = existing.copyWith(imageUrls: updatedUrls);
+      return updatedUrls;
+    }
+    return filePaths.take(3).toList();
+  }
+
+  @override
+  Future<void> deleteProductImages(String productId, List<String> urls) async {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index >= 0) {
+      final existing = _products[index];
+      _products[index] = existing.copyWith(
+        imageUrls: existing.imageUrls.where((u) => !urls.contains(u)).toList(),
+      );
+    }
+  }
+
+  @override
+  Future<Map<String, String>> getProductCustomFieldValues(String productId) async {
+    final match = await getProductById(productId);
+    return Map<String, String>.from(match?.customFieldValues ?? const {});
+  }
+
+  @override
+  Future<void> upsertProductCustomFieldValues(
+    String productId,
+    Map<String, String> values,
+  ) async {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index >= 0) {
+      final existing = _products[index];
+      final merged = Map<String, String>.from(existing.customFieldValues)
+        ..addAll(values);
+      _products[index] = existing.copyWith(customFieldValues: merged);
+    }
   }
 }

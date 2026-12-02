@@ -1038,6 +1038,18 @@ class MockOrderRepository implements IOrderRepository {
     return (await getOrderById(updated.id))!;
   }
 
+  @override
+  Future<OrderModel> verifyDeliveryPublic({
+    required String shopId,
+    required String orderId,
+    required String code,
+  }) {
+    if (shopId.trim().isEmpty) {
+      throw Exception('Invalid shop reference.');
+    }
+    return verifyDeliveryOtp(orderId: orderId, code: code);
+  }
+
   Future<void> _adjustInventoryForOrder({
     required OrderModel order,
     required StockAdjustmentType type,

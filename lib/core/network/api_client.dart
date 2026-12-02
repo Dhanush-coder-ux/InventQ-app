@@ -17,6 +17,24 @@ class ApiClient {
 
   Dio get rawDio => _dio;
 
+  /// Resolves an image MIME type accepted by `Hyperlocal-Utility-Service`
+  /// (`image/jpeg`, `image/png`, `image/webp`) from a local file path.
+  static DioMediaType imageMediaTypeForPath(String path) {
+    final lower = path.trim().toLowerCase();
+    if (lower.endsWith('.png')) return DioMediaType('image', 'png');
+    if (lower.endsWith('.webp')) return DioMediaType('image', 'webp');
+    return DioMediaType('image', 'jpeg');
+  }
+
+  /// Creates a [MultipartFile] with an explicit image MIME content-type so
+  /// FastAPI upload endpoints do not reject it as `application/octet-stream`.
+  static Future<MultipartFile> multipartFileFromPath(String path) {
+    return MultipartFile.fromFile(
+      path,
+      contentType: imageMediaTypeForPath(path),
+    );
+  }
+
   Future<dynamic> get(
     String path, {
     Map<String, dynamic>? queryParameters,

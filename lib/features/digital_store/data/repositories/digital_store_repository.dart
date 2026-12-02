@@ -13,6 +13,18 @@ abstract class IDigitalStoreRepository {
     required String contactEmail,
     required bool gstRegistered,
     String? gstNumber,
+    String? category,
+    String? website,
+    String? instagram,
+    String? facebook,
+    double? latitude,
+    double? longitude,
+    String? logoUrl,
+    String? bannerUrl,
+  });
+  Future<String?> uploadStoreImage({
+    required String filePath,
+    required String imageType, // 'logo' | 'banner'
   });
   Future<DigitalStoreProfile> setStoreVisibility(bool visible);
   Future<DigitalStoreProfile> updateOperatingHours(List<StoreOperatingHour> hours);
@@ -29,17 +41,24 @@ abstract class IDigitalStoreRepository {
   Future<StoreAnnouncement> createAnnouncement({
     String? title,
     required String message,
+    String? imageUrl,
     required StoreAnnouncementType type,
     StoreAnnouncementStatus status = StoreAnnouncementStatus.published,
     bool isPinned = false,
+    DateTime? scheduleAt,
+    DateTime? expireAt,
   });
   Future<StoreAnnouncement> updateAnnouncement(StoreAnnouncement announcement);
   Future<void> deleteAnnouncement(String id);
   Future<StoreAnnouncement> togglePinAnnouncement(String id);
 
   Future<void> toggleProductOnlineVisibility(String productId);
+  Future<({int updated, int skippedNoImage})> bulkToggleProductVisibility(
+    List<String> productIds,
+    bool visible,
+  );
   ProductOnlineOverride getProductOverride(String productId);
-  void updateProductOverride(String productId, ProductOnlineOverride override);
+  Future<void> updateProductOverride(String productId, ProductOnlineOverride override);
 
   Future<List<StoreCustomerReview>> getReviews({String query = '', int? exactStars});
   Future<StoreReviewSummary> getReviewSummary();
@@ -203,6 +222,14 @@ class MockDigitalStoreRepository implements IDigitalStoreRepository {
     required String contactEmail,
     required bool gstRegistered,
     String? gstNumber,
+    String? category,
+    String? website,
+    String? instagram,
+    String? facebook,
+    double? latitude,
+    double? longitude,
+    String? logoUrl,
+    String? bannerUrl,
   }) async {
     if (name.trim().isEmpty) {
       throw ArgumentError('Store name cannot be empty.');
@@ -217,8 +244,25 @@ class MockDigitalStoreRepository implements IDigitalStoreRepository {
       gstRegistered: gstRegistered,
       gstNumber: gstRegistered ? gstNumber?.trim().toUpperCase() : null,
       clearGstNumber: !gstRegistered,
+      category: category?.trim().isNotEmpty == true ? category!.trim() : null,
+      website: website,
+      instagram: instagram,
+      facebook: facebook,
+      latitude: latitude,
+      longitude: longitude,
+      logoUrl: logoUrl,
+      bannerUrl: bannerUrl,
+      needsSetup: false,
     );
     return _profile;
+  }
+
+  @override
+  Future<String?> uploadStoreImage({
+    required String filePath,
+    required String imageType,
+  }) async {
+    return filePath;
   }
 
   @override
@@ -324,9 +368,12 @@ class MockDigitalStoreRepository implements IDigitalStoreRepository {
   Future<StoreAnnouncement> createAnnouncement({
     String? title,
     required String message,
+    String? imageUrl,
     required StoreAnnouncementType type,
     StoreAnnouncementStatus status = StoreAnnouncementStatus.published,
     bool isPinned = false,
+    DateTime? scheduleAt,
+    DateTime? expireAt,
   }) async {
     _validateAnnouncementMessage(message);
     final now = DateTime.now();
@@ -334,9 +381,12 @@ class MockDigitalStoreRepository implements IDigitalStoreRepository {
       id: 'ann_$_nextAnnId',
       title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : null,
       message: message.trim(),
+      imageUrl: (imageUrl?.trim().isNotEmpty ?? false) ? imageUrl!.trim() : null,
       type: type,
       status: status,
       isPinned: isPinned,
+      scheduleAt: scheduleAt,
+      expireAt: expireAt,
       createdAt: now,
       updatedAt: now,
     );
@@ -387,13 +437,36 @@ class MockDigitalStoreRepository implements IDigitalStoreRepository {
   }
 
   @override
+  Future<({int updated, int skippedNoImage})> bulkToggleProductVisibility(
+    List<String> productIds,
+    bool visible,
+  ) async {
+    var updated = 0;
+    var skipped = 0;
+    for (final pid in productIds) {
+      final product = await _productRepository.getProductById(pid);
+      if (product == null) continue;
+      if (visible && product.imageUrls.isEmpty) {
+        skipped++;
+        continue;
+      }
+      await _productRepository.updateProduct(
+        product.copyWith(visibleOnline: visible, updatedAt: DateTime.now()),
+      );
+      updated++;
+    }
+    return (updated: updated, skippedNoImage: skipped);
+  }
+
+  @override
   ProductOnlineOverride getProductOverride(String productId) {
     return _productOverrides[productId] ?? const ProductOnlineOverride();
   }
 
   @override
-  void updateProductOverride(String productId, ProductOnlineOverride override) {
+  Future<void> updateProductOverride(String productId, ProductOnlineOverride override) {
     _productOverrides[productId] = override;
+    return Future<void>.value();
   }
 
   @override

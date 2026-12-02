@@ -7,6 +7,7 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../sales/data/models/sale_record_model.dart';
 import '../../../settings/data/models/settings_model.dart';
 import '../../../settings/data/providers/settings_providers.dart';
+import '../../data/services/document_field_resolver.dart';
 import '../../data/services/receipt_print_service.dart';
 
 class ThermalReceiptView extends ConsumerWidget {
@@ -37,13 +38,53 @@ class ThermalReceiptView extends ConsumerWidget {
       gstConfig: activeGst,
     );
 
+    final isCompact = tpl.templateId == 'compact';
+    final isModern = tpl.templateId == 'modern';
+    final isGstStyle = tpl.templateId == 'gst';
+    final showGst =
+        (activeGst?.isGstRegistered ?? (shopInfo.gstin != null)) && tpl.showGstin;
+    final showGstBreakup = (activeGst?.isGstRegistered ?? true) &&
+        (activeGst?.includeGstOnInvoices ?? true) &&
+        tpl.showGstBreakup;
+
+    final visibleFields = tpl.customFields.where((f) => f.show).toList();
+    final customerFields =
+        visibleFields.where((f) => f.placement == 'customer').toList();
+    final itemColFields = visibleFields
+        .where((f) => f.placement == 'item' && f.itemShow == 'column')
+        .take(InvoiceTemplateSettingsData.maxItemColumns)
+        .toList();
+    final itemUnderFields = visibleFields
+        .where((f) => f.placement == 'item' && f.itemShow != 'column')
+        .toList();
+    final belowFields =
+        visibleFields.where((f) => f.placement == 'below').toList();
+
+    final maxW = switch (tpl.paperWidth) {
+      PaperWidth.mm58 => 270.0,
+      PaperWidth.mm80 => 328.0,
+      PaperWidth.a5 => 380.0,
+      PaperWidth.a4 => 420.0,
+    };
+
     return Container(
-      constraints: const BoxConstraints(maxWidth: 320),
+      constraints: BoxConstraints(maxWidth: maxW),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 14 : 20,
+        vertical: isCompact ? 16 : 24,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(4),
+        border: isModern || isGstStyle
+            ? Border(
+                top: BorderSide(
+                  color: isGstStyle ? AppColors.primaryDark : AppColors.primary,
+                  width: 4,
+                ),
+              )
+            : null,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.1),
@@ -57,16 +98,31 @@ class ThermalReceiptView extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (tpl.showLogo) ...[
-            const Icon(Icons.storefront_rounded, size: 22, color: AppColors.primary),
+            Icon(
+              Icons.storefront_rounded,
+              size: isCompact ? 18 : 22,
+              color: isModern || isGstStyle ? AppColors.primary : Colors.black87,
+            ),
             const SizedBox(height: 4),
           ],
-          // Store Header
-          Text(
-            shopInfo.name.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: AppTypography.monoBold.copyWith(fontSize: 18, letterSpacing: 1.5),
-          ),
-          if (shopInfo.address.isNotEmpty) ...[
+          if (tpl.showStoreName)
+            Text(
+              shopInfo.name.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: AppTypography.monoBold.copyWith(
+                fontSize: isCompact ? 15 : 18,
+                letterSpacing: 1.4,
+              ),
+            ),
+          if (tpl.tagline.trim().isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              tpl.tagline.trim(),
+              textAlign: TextAlign.center,
+              style: AppTypography.caption.copyWith(fontSize: 9.5),
+            ),
+          ],
+          if (tpl.showAddress && shopInfo.address.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
               shopInfo.address,
@@ -74,9 +130,23 @@ class ThermalReceiptView extends ConsumerWidget {
               style: AppTypography.caption.copyWith(fontSize: 9),
             ),
           ],
-          if (tpl.showGstin && shopInfo.gstin != null)
+          if (tpl.showPhone && shopInfo.phone.isNotEmpty)
+            Text(
+              'Ph: ${shopInfo.phone}',
+              textAlign: TextAlign.center,
+              style: AppTypography.caption.copyWith(fontSize: 9),
+            ),
+          if (showGst && shopInfo.gstin != null)
             Text(
               'GSTIN: ${shopInfo.gstin}',
+              style: AppTypography.caption.copyWith(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          if (tpl.fssaiNo.trim().isNotEmpty)
+            Text(
+              'FSSAI: ${tpl.fssaiNo.trim()}',
               style: AppTypography.caption.copyWith(fontSize: 9),
             ),
           if (tpl.headerNote.trim().isNotEmpty) ...[
@@ -87,11 +157,10 @@ class ThermalReceiptView extends ConsumerWidget {
               style: AppTypography.caption.copyWith(fontSize: 9),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _dashedDivider(),
           const SizedBox(height: 8),
 
-          // Bill Metadata
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -110,6 +179,22 @@ class ThermalReceiptView extends ConsumerWidget {
               ),
             ],
           ),
+          if (tpl.showCashier && tpl.cashierName.trim().isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Cashier: ${tpl.cashierName.trim()}',
+                style: AppTypography.caption.copyWith(fontSize: 9.5),
+              ),
+            ),
+          if (tpl.showTokenNo)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Token: ${tpl.tokenPrefix}${sale.uiId.split('-').last}',
+                style: AppTypography.monoBold.copyWith(fontSize: 10),
+              ),
+            ),
           if (tpl.showCustomerDetails)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -131,25 +216,74 @@ class ThermalReceiptView extends ConsumerWidget {
                 ],
               ],
             ),
+          for (final f in customerFields)
+            if (DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale)
+                .isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${f.label}: ${DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale)}',
+                  style: AppTypography.caption.copyWith(fontSize: 9.5),
+                ),
+              ),
           const SizedBox(height: 8),
           _dashedDivider(),
           const SizedBox(height: 8),
 
-          // Itemized Table Header
+          // Table Header
           Row(
             children: [
-              Expanded(flex: 5, child: Text('ITEM', style: AppTypography.monoBold.copyWith(fontSize: 10))),
-              Expanded(flex: 2, child: Text('QTY', textAlign: TextAlign.center, style: AppTypography.monoBold.copyWith(fontSize: 10))),
-              Expanded(flex: 3, child: Text('PRICE', textAlign: TextAlign.right, style: AppTypography.monoBold.copyWith(fontSize: 10))),
-              Expanded(flex: 3, child: Text('TOTAL', textAlign: TextAlign.right, style: AppTypography.monoBold.copyWith(fontSize: 10))),
+              Expanded(
+                flex: 5,
+                child: Text(
+                  'ITEM',
+                  style: AppTypography.monoBold.copyWith(fontSize: 10),
+                ),
+              ),
+              ...itemColFields.map(
+                (f) => Expanded(
+                  flex: 2,
+                  child: Text(
+                    f.label.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.monoBold.copyWith(fontSize: 8.5),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'QTY',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.monoBold.copyWith(fontSize: 10),
+                ),
+              ),
+              if (tpl.showRate)
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    'PRICE',
+                    textAlign: TextAlign.right,
+                    style: AppTypography.monoBold.copyWith(fontSize: 10),
+                  ),
+                ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  'TOTAL',
+                  textAlign: TextAlign.right,
+                  style: AppTypography.monoBold.copyWith(fontSize: 10),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
 
-          // Item rows
           ...sale.items.map((item) {
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: EdgeInsets.symmetric(vertical: isCompact ? 2 : 3),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -160,34 +294,74 @@ class ThermalReceiptView extends ConsumerWidget {
                       children: [
                         Text(
                           item.name,
-                          style: AppTypography.bodySmall.copyWith(fontSize: 10, fontWeight: FontWeight.bold),
+                          style: AppTypography.bodySmall.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                           maxLines: 2,
                         ),
+                        if (tpl.showCode && item.barcode.trim().isNotEmpty)
+                          Text(
+                            item.barcode.trim(),
+                            style: AppTypography.caption.copyWith(fontSize: 8),
+                          ),
                         if (item.variantName != null)
-                          Text(' ${item.variantName}', style: AppTypography.caption.copyWith(fontSize: 8)),
+                          Text(
+                            ' ${item.variantName}',
+                            style: AppTypography.caption.copyWith(fontSize: 8),
+                          ),
                         if (item.batchName != null)
-                          Text(' B: ${item.batchName}', style: AppTypography.caption.copyWith(fontSize: 8)),
+                          Text(
+                            ' B: ${item.batchName}',
+                            style: AppTypography.caption.copyWith(fontSize: 8),
+                          ),
                         if (item.serialNumbers.isNotEmpty)
-                          Text(' SN: ${item.serialNumbers.first}', style: AppTypography.caption.copyWith(fontSize: 8)),
+                          Text(
+                            ' SN: ${item.serialNumbers.first}',
+                            style: AppTypography.caption.copyWith(fontSize: 8),
+                          ),
+                        for (final f in itemUnderFields)
+                          if ((f.itemSource == 'product'
+                                  ? DocumentFieldResolver.resolveItemAttr(item, f.attr, sale: sale)
+                                  : DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale))
+                              .isNotEmpty)
+                            Text(
+                              ' ${f.label}: ${f.itemSource == 'product' ? DocumentFieldResolver.resolveItemAttr(item, f.attr, sale: sale) : DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale)}',
+                              style: AppTypography.caption.copyWith(fontSize: 8),
+                            ),
                       ],
                     ),
                   ),
+                  ...itemColFields.map((f) {
+                    final colVal = f.itemSource == 'product'
+                        ? DocumentFieldResolver.resolveItemAttr(item, f.attr, sale: sale)
+                        : DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale);
+                    return Expanded(
+                      flex: 2,
+                      child: Text(
+                        colVal.isEmpty ? '-' : colVal,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.caption.copyWith(fontSize: 8.5),
+                      ),
+                    );
+                  }),
                   Expanded(
                     flex: 2,
                     child: Text(
-                      item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2),
+                      '${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)}${tpl.showUnit ? ' ${item.unit}' : ''}',
                       textAlign: TextAlign.center,
-                      style: AppTypography.caption.copyWith(fontSize: 10),
+                      style: AppTypography.caption.copyWith(fontSize: 9.5),
                     ),
                   ),
-                  Expanded(
-                    flex: 3,
-                    child: Text(
-                      '₹${item.unitPrice.toStringAsFixed(0)}',
-                      textAlign: TextAlign.right,
-                      style: AppTypography.caption.copyWith(fontSize: 10),
+                  if (tpl.showRate)
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        '₹${item.unitPrice.toStringAsFixed(0)}',
+                        textAlign: TextAlign.right,
+                        style: AppTypography.caption.copyWith(fontSize: 10),
+                      ),
                     ),
-                  ),
                   Expanded(
                     flex: 3,
                     child: Text(
@@ -205,13 +379,20 @@ class ThermalReceiptView extends ConsumerWidget {
           _dashedDivider(),
           const SizedBox(height: 8),
 
-          // Financial Summary
           _summaryRow('Subtotal:', '₹${sale.calculationInfos.baseSubtotal.toStringAsFixed(2)}'),
           if (tpl.showDiscountLine && sale.calculationInfos.totalDiscountGiven > 0)
-            _summaryRow('Discount Savings:', '−₹${sale.calculationInfos.totalDiscountGiven.toStringAsFixed(2)}', isDiscount: true),
-          if (tpl.showGstBreakup) ...[
+            _summaryRow(
+              'Discount Savings:',
+              '−₹${sale.calculationInfos.totalDiscountGiven.toStringAsFixed(2)}',
+              isDiscount: true,
+            ),
+          if (showGstBreakup) ...[
             _summaryRow('Taxable Value:', '₹${sale.calculationInfos.totalTaxable.toStringAsFixed(2)}'),
-            _summaryRow('GST Tax Total:', '₹${sale.calculationInfos.totalGst.toStringAsFixed(2)}'),
+            if (isGstStyle) ...[
+              _summaryRow('CGST:', '₹${(sale.calculationInfos.totalGst / 2).toStringAsFixed(2)}'),
+              _summaryRow('SGST:', '₹${(sale.calculationInfos.totalGst / 2).toStringAsFixed(2)}'),
+            ] else
+              _summaryRow('GST Tax Total:', '₹${sale.calculationInfos.totalGst.toStringAsFixed(2)}'),
           ],
           if (sale.calculationInfos.roundOff != 0)
             _summaryRow('Round Off:', '₹${sale.calculationInfos.roundOff.toStringAsFixed(2)}'),
@@ -220,29 +401,45 @@ class ThermalReceiptView extends ConsumerWidget {
           _dashedDivider(),
           const SizedBox(height: 6),
 
-          // Grand Total
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('NET PAYABLE', style: AppTypography.monoBold.copyWith(fontSize: 13)),
-              Text('₹${sale.calculationInfos.payable.toStringAsFixed(2)}', style: AppTypography.monoBold.copyWith(fontSize: 16)),
+              Text(
+                '₹${sale.calculationInfos.payable.toStringAsFixed(2)}',
+                style: AppTypography.monoBold.copyWith(fontSize: 16),
+              ),
             ],
           ),
+          if (tpl.showWords) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                DocumentFieldResolver.amountInWordsInr(sale.calculationInfos.payable),
+                style: AppTypography.caption.copyWith(fontSize: 8.5),
+              ),
+            ),
+          ],
 
           const SizedBox(height: 8),
           _dashedDivider(),
           const SizedBox(height: 8),
 
-          // Payment Tender Breakdown
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('PAYMENT:', style: AppTypography.caption.copyWith(fontSize: 10, fontWeight: FontWeight.bold)),
+              Text(
+                'PAYMENT:',
+                style: AppTypography.caption.copyWith(fontSize: 10, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  sale.paymentInfos.entries.map((e) => '${e.key}: ₹${e.value.toStringAsFixed(0)}').join(', '),
+                  sale.paymentInfos.entries
+                      .map((e) => '${e.key}: ₹${e.value.toStringAsFixed(0)}')
+                      .join(', '),
                   textAlign: TextAlign.right,
                   style: AppTypography.caption.copyWith(fontSize: 10, fontWeight: FontWeight.bold),
                 ),
@@ -250,8 +447,22 @@ class ThermalReceiptView extends ConsumerWidget {
             ],
           ),
 
+          for (final f in belowFields)
+            if (DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale)
+                .isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${f.label}: ${DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale)}',
+                    style: AppTypography.caption.copyWith(fontSize: 9.5),
+                  ),
+                ),
+              ),
+
           if (sale.calculationInfos.totalSavings > 0) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
@@ -261,33 +472,57 @@ class ThermalReceiptView extends ConsumerWidget {
               child: Text(
                 '★ You saved ₹${sale.calculationInfos.totalSavings.toStringAsFixed(2)} on this order! ★',
                 textAlign: TextAlign.center,
-                style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, color: AppColors.success, fontSize: 10),
+                style: AppTypography.caption.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.success,
+                  fontSize: 10,
+                ),
               ),
             ),
           ],
 
-          if (tpl.showStoreQr) ...[
-            const SizedBox(height: 16),
-            // Barcode Graphic Simulation
-            Container(
-              height: 36,
-              width: 220,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.black26),
-                color: Colors.white,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: List.generate(40, (i) {
-                  return Container(
-                    width: (i % 3 == 0) ? 3 : 1.5,
-                    color: Colors.black,
-                  );
-                }),
-              ),
+          if ((tpl.showUpiQr && InvoiceTemplateSettingsData.isValidUpi(tpl.upiId)) ||
+              (tpl.showStoreQr && tpl.storeUrl.trim().isNotEmpty)) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 16,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                if (tpl.showUpiQr && InvoiceTemplateSettingsData.isValidUpi(tpl.upiId))
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InlineQrCodeView(
+                        data: DocumentFieldResolver.buildUpiUri(
+                          upiId: tpl.upiId,
+                          payeeName: shopInfo.name,
+                          amount: sale.calculationInfos.payable,
+                          note: sale.uiId,
+                        ),
+                        size: 62,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tpl.upiCaption.trim().isEmpty ? 'Scan & Pay' : tpl.upiCaption.trim(),
+                        style: AppTypography.caption.copyWith(fontSize: 8.5),
+                      ),
+                    ],
+                  ),
+                if (tpl.showStoreQr && tpl.storeUrl.trim().isNotEmpty)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InlineQrCodeView(data: tpl.storeUrl.trim(), size: 62),
+                      const SizedBox(height: 4),
+                      Text(
+                        tpl.storeCaption.trim().isEmpty ? 'Digital Store' : tpl.storeCaption.trim(),
+                        style: AppTypography.caption.copyWith(fontSize: 8.5),
+                      ),
+                    ],
+                  ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(sale.uiId, style: AppTypography.monoMedium.copyWith(fontSize: 9, letterSpacing: 2)),
           ],
 
           const SizedBox(height: 12),
@@ -298,6 +533,25 @@ class ThermalReceiptView extends ConsumerWidget {
             textAlign: TextAlign.center,
             style: AppTypography.caption.copyWith(fontSize: 9, fontStyle: FontStyle.italic),
           ),
+          if (tpl.terms.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              tpl.terms.trim(),
+              textAlign: TextAlign.center,
+              style: AppTypography.caption.copyWith(fontSize: 8),
+            ),
+          ],
+          if (tpl.showComputerGenerated) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Computer-generated receipt.',
+              style: AppTypography.caption.copyWith(fontSize: 8, color: AppColors.textMuted),
+            ),
+          ],
+          if (tpl.showTearLine) ...[
+            const SizedBox(height: 8),
+            _dashedDivider(),
+          ],
         ],
       ),
     );
@@ -336,8 +590,12 @@ class ThermalReceiptView extends ConsumerWidget {
         final count = (constraints.maxWidth / 6).floor();
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(count, (_) {
-            return const SizedBox(width: 3, height: 1, child: DecoratedBox(decoration: BoxDecoration(color: Colors.black26)));
+          children: List.generate(count < 1 ? 1 : count, (_) {
+            return const SizedBox(
+              width: 3,
+              height: 1,
+              child: DecoratedBox(decoration: BoxDecoration(color: Colors.black26)),
+            );
           }),
         );
       },

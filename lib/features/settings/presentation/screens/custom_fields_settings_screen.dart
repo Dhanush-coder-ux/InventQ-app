@@ -75,28 +75,46 @@ class _CustomFieldsSettingsScreenState
       ),
     );
     if (saved == null || !mounted) return;
+    ref.read(settingsDataVersionProvider.notifier).state++;
     await _loadFields();
   }
 
   Future<void> _confirmDelete(CustomFieldDefinition field) async {
-    if (field.isInUse) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Cannot delete "${field.labelName}" because it is actively used (${field.usageCount} records).',
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
-    }
+    final hasUsage = field.isInUse;
+    final usageCount = field.usageCount > 0 ? field.usageCount : (field.hasValues ? 1 : 0);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Custom Field?'),
-        content: Text(
-          'Permanently remove "${field.labelName}" (${field.fieldName}) from ${_scope.label}?',
+        title: Text(hasUsage ? 'Cascade Delete Custom Field?' : 'Delete Custom Field?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${field.labelName} (${field.fieldName}) · ${_scope.label}',
+              style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            if (hasUsage)
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.errorBg,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  'Warning: Used in $usageCount record(s). Deleting it will permanently remove this field and all of its saved values across all records. This cannot be undone.',
+                  style: AppTypography.caption.copyWith(color: AppColors.error),
+                ),
+              )
+            else
+              Text(
+                'Permanently remove "${field.labelName}" from ${_scope.label}?',
+                style: AppTypography.bodySmall,
+              ),
+          ],
         ),
         actions: [
           TextButton(
@@ -106,7 +124,7 @@ class _CustomFieldsSettingsScreenState
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Delete'),
+            child: Text(hasUsage ? 'Permanently Delete' : 'Delete'),
           ),
         ],
       ),
@@ -118,9 +136,14 @@ class _CustomFieldsSettingsScreenState
           .read(settingsRepositoryProvider)
           .deleteCustomField(_scope, field.id);
       if (!mounted) return;
+      ref.read(settingsDataVersionProvider.notifier).state++;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Custom field deleted.'),
+        SnackBar(
+          content: Text(
+            hasUsage
+                ? 'Custom field and saved values across $usageCount record(s) deleted.'
+                : 'Custom field deleted.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );

@@ -11,8 +11,7 @@ import '../../data/providers/dashboard_provider.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/period_filter_bar.dart';
 import '../widgets/kpi_cards_section.dart';
-import '../widgets/inventory_overview_card.dart';
-import '../widgets/financial_overview_card.dart';
+import '../widgets/profitability_quick_stats_card.dart';
 import '../widgets/revenue_trend_chart_card.dart';
 import '../widgets/payment_methods_chart_card.dart';
 import '../widgets/category_sales_chart_card.dart';
@@ -128,12 +127,8 @@ class DashboardScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.lg),
 
-                        // Inventory Health Overview Card
-                        InventoryOverviewCard(inventory: data.inventory),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        // Financial Receivables & Payables Overview Card
-                        FinancialOverviewCard(financial: data.financial),
+                        // Profitability & Quick Stats (matches React Row 2)
+                        ProfitabilityQuickStatsCard(kpis: data.kpis),
                         const SizedBox(height: AppSpacing.lg),
 
                         // Payment Methods Distribution (Donut Chart)

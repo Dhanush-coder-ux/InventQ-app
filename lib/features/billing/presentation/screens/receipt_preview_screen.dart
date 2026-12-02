@@ -39,10 +39,12 @@ class ReceiptPreviewScreen extends ConsumerWidget {
     final tpl =
         ref.read(receiptTemplateProvider).valueOrNull ??
         const ReceiptTemplateConfig();
+    final gst = ref.read(gstConfigProvider).valueOrNull;
     final res = await ref.read(receiptPrintServiceProvider).shareSalePdf(
           sale: sale,
           shopInfo: _shopInfo(ref),
           template: tpl,
+          gstConfig: gst,
           isInvoice: false,
         );
     if (!context.mounted) return;
@@ -55,12 +57,14 @@ class ReceiptPreviewScreen extends ConsumerWidget {
     final tpl =
         ref.read(receiptTemplateProvider).valueOrNull ??
         const ReceiptTemplateConfig();
+    final gst = ref.read(gstConfigProvider).valueOrNull;
     final shopInfo = _shopInfo(ref);
     final service = ref.read(receiptPrintServiceProvider);
     final res = await service.printSale(
       sale: sale,
       shopInfo: shopInfo,
       template: tpl,
+      gstConfig: gst,
       printer: _defaultPrinter(ref),
       isInvoice: false,
     );
@@ -76,6 +80,7 @@ class ReceiptPreviewScreen extends ConsumerWidget {
                     sale: sale,
                     shopInfo: shopInfo,
                     template: tpl,
+                    gstConfig: gst,
                     printer: null,
                     isInvoice: false,
                   );

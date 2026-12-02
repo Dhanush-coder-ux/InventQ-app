@@ -338,7 +338,10 @@ class MockSalesRepository implements ISalesRepository {
   }
 
   @override
-  Future<List<SaleRecordModel>> getSales({SalesFilterModel? filters}) async {
+  Future<List<SaleRecordModel>> getSales({
+    SalesFilterModel? filters,
+    int limit = 200,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 40));
     var result = List<SaleRecordModel>.from(_sales);
 

@@ -12,27 +12,102 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/bulk_selection_bar.dart';
+import '../../../../core/widgets/excel_import_sheet.dart';
 import '../../../../core/widgets/stat_card.dart';
 import '../../data/models/supplier_model.dart';
 import '../../data/providers/supplier_providers.dart';
+import '../../data/repositories/supplier_repository.dart';
 import '../widgets/supplier_record_payment_sheet.dart';
 
-class SuppliersScreen extends ConsumerWidget {
+class SuppliersScreen extends ConsumerStatefulWidget {
   const SuppliersScreen({super.key});
 
-  static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+  @override
+  ConsumerState<SuppliersScreen> createState() => _SuppliersScreenState();
+}
+
+class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
+  static final _inr =
+      NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+
+  bool _selectionMode = false;
+  bool _bulkDeleting = false;
+  final Set<String> _selectedIds = {};
+
+  Future<void> _deleteSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final confirmed = await confirmBulkDeleteDialog(
+      context,
+      count: _selectedIds.length,
+      entityLabel: 'suppliers',
+      note:
+          'Suppliers with outstanding payables cannot be deleted until settled.',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _bulkDeleting = true);
+    try {
+      await ref
+          .read(supplierRepositoryProvider)
+          .bulkDeleteSuppliers(_selectedIds.toList());
+      ref.invalidate(suppliersListProvider);
+      ref.invalidate(supplierDirectoryStatsProvider);
+      if (mounted) {
+        final count = _selectedIds.length;
+        setState(() {
+          _selectedIds.clear();
+          _selectionMode = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Deleted $count supplier(s).')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Bulk delete failed: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _bulkDeleting = false);
+    }
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final filter = ref.watch(supplierFilterProvider);
     final suppliersAsync = ref.watch(suppliersListProvider);
     final statsAsync = ref.watch(supplierDirectoryStatsProvider);
+    final currentSuppliers = suppliersAsync.valueOrNull ?? const <SupplierModel>[];
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Suppliers & Vendors'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.upload_file_outlined),
+            tooltip: 'Bulk Import',
+            onPressed: () => ExcelImportSheet.show(
+              context,
+              entityType: ImportEntityType.suppliers,
+            ),
+          ),
+          IconButton(
+            icon: Icon(
+              _selectionMode
+                  ? Icons.close_rounded
+                  : Icons.checklist_rtl_rounded,
+            ),
+            tooltip: _selectionMode ? 'Cancel Selection' : 'Bulk Select',
+            onPressed: () => setState(() {
+              _selectionMode = !_selectionMode;
+              if (!_selectionMode) _selectedIds.clear();
+            }),
+          ),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -154,6 +229,26 @@ class SuppliersScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            if (_selectionMode) ...[
+              const SizedBox(height: AppSpacing.xs),
+              BulkSelectionBar(
+                selectedCount: _selectedIds.length,
+                totalCount: currentSuppliers.length,
+                entityPluralLabel: 'suppliers',
+                isDeleting: _bulkDeleting,
+                onSelectAll: () => setState(() {
+                  _selectedIds
+                    ..clear()
+                    ..addAll(currentSuppliers.map((s) => s.id));
+                }),
+                onClearSelection: () => setState(() => _selectedIds.clear()),
+                onDeleteSelected: _deleteSelected,
+                onExitSelectionMode: () => setState(() {
+                  _selectionMode = false;
+                  _selectedIds.clear();
+                }),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
 
             // Supplier List
@@ -179,14 +274,24 @@ class SuppliersScreen extends ConsumerWidget {
                 }
 
                 return Column(
-                  children: suppliers
-                      .map(
-                        (s) => Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: _SupplierCard(supplier: s),
-                        ),
-                      )
-                      .toList(),
+                  children: suppliers.map((s) {
+                    final isSelected = _selectedIds.contains(s.id);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _SupplierCard(
+                        supplier: s,
+                        selectionMode: _selectionMode,
+                        selected: isSelected,
+                        onToggleSelect: () => setState(() {
+                          if (isSelected) {
+                            _selectedIds.remove(s.id);
+                          } else {
+                            _selectedIds.add(s.id);
+                          }
+                        }),
+                      ),
+                    );
+                  }).toList(),
                 );
               },
             ),
@@ -200,6 +305,8 @@ class SuppliersScreen extends ConsumerWidget {
     final current = ref.read(supplierFilterProvider);
     SupplierStatusFilter status = current.status;
     SupplierType? type = current.type;
+    DateTime? fromDate = current.fromDate;
+    DateTime? toDate = current.toDate;
     final cityCtrl = TextEditingController(text: current.city ?? '');
     final stateCtrl = TextEditingController(text: current.state ?? '');
 
@@ -268,6 +375,56 @@ class SuppliersScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                Text('Created Date Range', style: AppTypography.label),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                        label: Text(
+                          fromDate != null
+                              ? DateFormat('dd MMM yyyy').format(fromDate!)
+                              : 'From Date',
+                        ),
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: fromDate ?? DateTime.now(),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2100),
+                          );
+                          if (picked != null) {
+                            setModalState(() => fromDate = picked);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.event_outlined, size: 15),
+                        label: Text(
+                          toDate != null
+                              ? DateFormat('dd MMM yyyy').format(toDate!)
+                              : 'To Date',
+                        ),
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: toDate ?? fromDate ?? DateTime.now(),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2100),
+                          );
+                          if (picked != null) {
+                            setModalState(() => toDate = picked);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 20),
                 Row(
                   children: [
@@ -295,6 +452,10 @@ class SuppliersScreen extends ConsumerWidget {
                             clearCity: cityCtrl.text.trim().isEmpty,
                             state: stateCtrl.text.trim(),
                             clearState: stateCtrl.text.trim().isEmpty,
+                            fromDate: fromDate,
+                            clearFromDate: fromDate == null,
+                            toDate: toDate,
+                            clearToDate: toDate == null,
                           );
                           Navigator.pop(ctx);
                         },
@@ -307,26 +468,46 @@ class SuppliersScreen extends ConsumerWidget {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      cityCtrl.dispose();
+      stateCtrl.dispose();
+    });
   }
 }
 
 class _SupplierCard extends ConsumerWidget {
   final SupplierModel supplier;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onToggleSelect;
 
-  const _SupplierCard({required this.supplier});
+  const _SupplierCard({
+    required this.supplier,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
+  });
 
   static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AppCard(
-      onTap: () => context.push('/suppliers/${supplier.id}'),
+      onTap: selectionMode
+          ? onToggleSelect
+          : () => context.push('/suppliers/${supplier.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              if (selectionMode) ...[
+                Checkbox(
+                  value: selected,
+                  onChanged: (_) => onToggleSelect?.call(),
+                ),
+                const SizedBox(width: 4),
+              ],
               CircleAvatar(
                 radius: 20,
                 backgroundColor: AppColors.primaryLighter,

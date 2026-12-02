@@ -24,7 +24,8 @@ void main() {
       );
 
       expect(data.period, equals(DashboardPeriod.today));
-      expect(data.kpis.netRevenue, equals(48450.00));
+      // GST-registered default deducts 12% output GST from mock gross netRevenue (48450 - 5814 = 42636)
+      expect(data.kpis.netRevenue, equals(42636.00));
       expect(data.kpis.totalProfit, equals(12620.00));
       expect(data.kpis.totalOrders, equals(38));
       expect(data.inventory.totalProducts, equals(1420));
@@ -36,20 +37,30 @@ void main() {
       expect(data.topProducts.isNotEmpty, isTrue);
       expect(data.lowStockItems.isNotEmpty, isTrue);
       expect(data.recentSales.isNotEmpty, isTrue);
+
+      final nonGstData = await repository.getDashboardData(
+        shopId: 'shop_001',
+        period: DashboardPeriod.today,
+        isGstRegistered: false,
+      );
+      expect(nonGstData.kpis.netRevenue, equals(48450.00));
     });
 
     test('getDashboardData returns different metrics for week, month and year', () async {
       final weekData = await repository.getDashboardData(
         shopId: 'shop_001',
         period: DashboardPeriod.week,
+        isGstRegistered: false,
       );
       final monthData = await repository.getDashboardData(
         shopId: 'shop_001',
         period: DashboardPeriod.month,
+        isGstRegistered: false,
       );
       final yearData = await repository.getDashboardData(
         shopId: 'shop_001',
         period: DashboardPeriod.year,
+        isGstRegistered: false,
       );
 
       expect(weekData.kpis.netRevenue, equals(342800.00));
@@ -83,18 +94,21 @@ void main() {
       expect(find.text('Live POS'), findsOneWidget);
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
 
-      // 2. Verify KPI Cards
+      // 2. Verify React-parity KPI Cards (and absence of Flutter-only cards)
+      expect(find.text('NET PURCHASE'), findsOneWidget);
       expect(find.text('NET REVENUE'), findsOneWidget);
-      expect(find.text('TOTAL PROFIT'), findsOneWidget);
-      expect(find.text('GROSS SALES'), findsOneWidget);
+      expect(find.text('NET PROFIT'), findsOneWidget);
+      expect(find.text('GST PAYABLE'), findsOneWidget);
       expect(find.text('TOTAL ORDERS'), findsOneWidget);
-      expect(find.text('In-Store POS'), findsOneWidget);
-      expect(find.text('Online App'), findsOneWidget);
+      expect(find.text('GROSS SALES'), findsNothing);
+      expect(find.text('In-Store POS'), findsNothing);
+      expect(find.text('Online App'), findsNothing);
 
-      // 3. Verify Inventory and Financial Cards
-      expect(find.text('Inventory Health'), findsOneWidget);
-      expect(find.text('Financial Balance'), findsOneWidget);
-      expect(find.text('Collection Efficiency'), findsOneWidget);
+      // 3. Verify React Row 2 Profitability & Quick Stats (and absence of Flutter-only cards)
+      expect(find.text('Profitability'), findsOneWidget);
+      expect(find.text('Quick Stats'), findsOneWidget);
+      expect(find.text('Inventory Health'), findsNothing);
+      expect(find.text('Financial Balance'), findsNothing);
 
       // 4. Verify Charts
       expect(find.text('Revenue & Profit Trends'), findsOneWidget);

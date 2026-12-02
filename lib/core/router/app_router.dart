@@ -14,6 +14,7 @@ import '../../features/orders/presentation/screens/orders_screen.dart';
 import '../../features/orders/presentation/screens/order_detail_screen.dart';
 import '../../features/orders/presentation/screens/return_requests_screen.dart';
 import '../../features/orders/presentation/screens/return_request_detail_screen.dart';
+import '../../features/orders/presentation/screens/delivery_verify_screen.dart';
 import '../../features/products/presentation/screens/products_screen.dart';
 import '../../features/products/presentation/screens/product_detail_screen.dart';
 import '../../features/products/presentation/screens/product_form_screen.dart';
@@ -26,7 +27,9 @@ import '../../features/purchases/presentation/screens/purchase_form_screen.dart'
 import '../../features/purchases/presentation/screens/purchase_detail_screen.dart';
 import '../../features/purchases/presentation/screens/purchase_order_form_screen.dart';
 import '../../features/purchases/presentation/screens/receive_goods_screen.dart';
+import '../../features/purchases/presentation/screens/production_form_screen.dart';
 import '../../features/customers/presentation/screens/customers_screen.dart';
+import '../../features/customers/presentation/screens/customer_balance_summary_screen.dart';
 import '../../features/customers/presentation/screens/customer_detail_screen.dart';
 import '../../features/customers/presentation/screens/customer_form_screen.dart';
 import '../../features/suppliers/presentation/screens/suppliers_screen.dart';
@@ -38,6 +41,7 @@ import '../../features/employees/presentation/screens/employee_detail_screen.dar
 import '../../features/digital_store/presentation/screens/digital_store_screen.dart';
 import '../../features/digital_store/presentation/screens/operating_hours_screen.dart';
 import '../../features/digital_store/presentation/screens/delivery_preferences_screen.dart';
+import '../../features/digital_store/presentation/screens/setup_digital_store_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/settings/presentation/screens/shop_profile_screen.dart';
 import '../../features/settings/presentation/screens/gst_business_settings_screen.dart';
@@ -49,6 +53,7 @@ import '../../features/settings/presentation/screens/prefixes_catalog_settings_s
 import '../../features/settings/presentation/screens/keyboard_shortcuts_screen.dart';
 import '../../features/settings/presentation/screens/subscription_plans_screen.dart';
 import '../../features/settings/presentation/screens/activity_log_screen.dart';
+import '../../features/settings/presentation/screens/legal_document_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/screens/auth_callback_screen.dart';
@@ -69,8 +74,15 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 @visibleForTesting
 bool isRouteBlockedForExpiredSubscription(String path) {
   if (path == '/login' ||
+      path == '/signup' ||
       path == '/auth/callback' ||
       path == '/callback' ||
+      path == '/verify-delivery' ||
+      path == '/terms' ||
+      path == '/privacy' ||
+      path == '/security' ||
+      path == '/deletion-policy' ||
+      path == '/account-deletion' ||
       path == '/shop-select' ||
       path == '/create-shop' ||
       path == '/settings/subscription' ||
@@ -86,8 +98,10 @@ bool isWriteRouteForModule(String path) {
       path.endsWith('/edit') ||
       path == '/stock-adjustment' ||
       path.startsWith('/purchases/grn/receive') ||
+      path == '/production-entry/add' ||
       path == '/digital-store/hours' ||
-      path == '/digital-store/delivery';
+      path == '/digital-store/delivery' ||
+      path == '/setup-digital-store';
 }
 
 @visibleForTesting
@@ -117,7 +131,9 @@ AppModuleKey? requiredModuleForPath(String path) {
   if (path == '/employees' || path.startsWith('/employees/')) {
     return AppModuleKey.employees;
   }
-  if (path == '/digital-store' || path.startsWith('/digital-store/')) {
+  if (path == '/digital-store' ||
+      path.startsWith('/digital-store/') ||
+      path == '/setup-digital-store') {
     return AppModuleKey.digitalStore;
   }
   return null;
@@ -172,16 +188,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      final isAuthRoute =
-          path == '/login' || path == '/auth/callback' || path == '/callback';
+      final isPublicLegalOrVerify = path == '/verify-delivery' ||
+          path == '/terms' ||
+          path == '/privacy' ||
+          path == '/security' ||
+          path == '/deletion-policy' ||
+          path == '/account-deletion';
+      final isAuthRoute = path == '/login' ||
+          path == '/signup' ||
+          path == '/auth/callback' ||
+          path == '/callback';
       final isShopSetupRoute =
           path == '/shop-select' || path == '/create-shop';
+
+      if (isPublicLegalOrVerify) {
+        return null;
+      }
 
       if (!auth.isAuthenticated && !isAuthRoute) {
         return '/login';
       }
 
-      if (auth.isAuthenticated && (path == '/login')) {
+      if (auth.isAuthenticated && (path == '/login' || path == '/signup')) {
         if (auth.availableShops.isEmpty) return '/create-shop';
         if (auth.currentShop == null) return '/shop-select';
         return '/';
@@ -212,15 +240,59 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      // Auth Routes
+      // Auth & Public Routes
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
+        path: '/signup',
+        builder: (context, state) => const LoginScreen(initialSignUp: true),
+      ),
+      GoRoute(
+        path: '/verify-delivery',
+        builder: (context, state) => DeliveryVerifyScreen(
+          shopId: state.uri.queryParameters['shopId'] ??
+              state.uri.queryParameters['shop_id'] ??
+              '',
+          orderId: state.uri.queryParameters['orderId'] ??
+              state.uri.queryParameters['order_id'] ??
+              '',
+          initialCode: state.uri.queryParameters['code'],
+        ),
+      ),
+      GoRoute(
+        path: '/terms',
+        builder: (context, state) =>
+            const LegalDocumentScreen(docType: LegalDocType.terms),
+      ),
+      GoRoute(
+        path: '/privacy',
+        builder: (context, state) =>
+            const LegalDocumentScreen(docType: LegalDocType.privacy),
+      ),
+      GoRoute(
+        path: '/security',
+        builder: (context, state) =>
+            const LegalDocumentScreen(docType: LegalDocType.security),
+      ),
+      GoRoute(
+        path: '/deletion-policy',
+        builder: (context, state) =>
+            const LegalDocumentScreen(docType: LegalDocType.deletionPolicy),
+      ),
+      GoRoute(
+        path: '/account-deletion',
+        builder: (context, state) =>
+            const LegalDocumentScreen(docType: LegalDocType.deletionPolicy),
+      ),
+      GoRoute(
         path: '/auth/callback',
         builder: (context, state) => AuthCallbackScreen(
           tokenId: state.uri.queryParameters['token_id'],
+          accessToken: state.uri.queryParameters['access_token'],
+          refreshToken: state.uri.queryParameters['refresh_token'],
+          sessionId: state.uri.queryParameters['session_id'],
           error: state.uri.queryParameters['error'],
         ),
       ),
@@ -228,6 +300,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/callback',
         builder: (context, state) => AuthCallbackScreen(
           tokenId: state.uri.queryParameters['token_id'],
+          accessToken: state.uri.queryParameters['access_token'],
+          refreshToken: state.uri.queryParameters['refresh_token'],
+          sessionId: state.uri.queryParameters['session_id'],
           error: state.uri.queryParameters['error'],
         ),
       ),
@@ -396,6 +471,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const PurchaseOrderFormScreen(),
       ),
       GoRoute(
+        path: '/purchases/production/add',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ProductionFormScreen(),
+      ),
+      GoRoute(
+        path: '/production-entry/add',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ProductionFormScreen(),
+      ),
+      GoRoute(
         path: '/purchases/po/:id/edit',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) {
@@ -436,6 +521,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/customers',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const CustomersScreen(),
+      ),
+      GoRoute(
+        path: '/customers-summary',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const CustomerBalanceSummaryScreen(),
+      ),
+      GoRoute(
+        path: '/customers-Summary',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const CustomerBalanceSummaryScreen(),
       ),
       GoRoute(
         path: '/customers/add',
@@ -514,6 +609,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/digital-store',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const DigitalStoreScreen(),
+      ),
+      GoRoute(
+        path: '/setup-digital-store',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final isEdit = state.uri.queryParameters['mode'] == 'edit';
+          return SetupDigitalStoreScreen(isEditMode: isEdit);
+        },
       ),
       GoRoute(
         path: '/digital-store/hours',

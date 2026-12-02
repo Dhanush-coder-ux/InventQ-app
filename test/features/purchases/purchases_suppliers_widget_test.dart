@@ -96,7 +96,7 @@ void main() {
     expect(find.textContaining('cannot exceed invoice balance'), findsOneWidget);
   });
 
-  testWidgets('PurchasesScreen renders Invoices & PO & GRN tabs and KPIs', (tester) async {
+  testWidgets('PurchasesScreen renders Purchases KPIs and hides PO & GRN UI', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(home: PurchasesScreen()),
@@ -104,17 +104,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Purchases & POs'), findsOneWidget);
-    expect(find.text('Invoices'), findsOneWidget);
-    expect(find.text('PO & GRN'), findsOneWidget);
+    expect(find.text('Purchases'), findsOneWidget);
+    expect(find.text('All Purchases'), findsWidgets);
+    expect(find.text('Outstanding'), findsWidgets);
+    expect(find.text('Returns'), findsWidgets);
     expect(find.text('Metro Cash & Carry Wholesale'), findsWidgets);
 
-    await tester.tap(find.text('PO & GRN'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('PO-2026-080'), findsOneWidget);
-    expect(find.text('PO-2026-078'), findsOneWidget);
-    expect(find.text('Receive Goods'), findsWidgets);
+    expect(find.text('PO & GRN'), findsNothing);
+    expect(find.byTooltip('Receive Goods (GRN)'), findsNothing);
+    expect(find.byTooltip('Production Entry'), findsNothing);
   });
 
   testWidgets('PurchaseDetailScreen disables edit when returns exist and renders tabs',

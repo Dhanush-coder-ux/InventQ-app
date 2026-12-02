@@ -275,15 +275,10 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
     return ChoiceChip(
       selected: selected,
       showCheckmark: false,
-      backgroundColor: Colors.white,
-      selectedColor: AppColors.blueLighter,
-      side: BorderSide(
-        color: selected ? AppColors.bluePrimary : AppColors.border,
-      ),
       label: Text(
         '$label ($count)',
         style: AppTypography.captionBold.copyWith(
-          color: selected ? AppColors.bluePrimary : AppColors.textSecondary,
+          color: selected ? AppColors.chipSelectedText : AppColors.chipUnselectedText,
         ),
       ),
       onSelected: (_) {

@@ -108,6 +108,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
 
   Future<void> _addCustomFieldDialog() async {
     final labelCtrl = TextEditingController();
+    final optionsCtrl = TextEditingController();
     var selectedType = CustomFieldType.text;
 
     final created = await showDialog<bool>(
@@ -142,6 +143,16 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                   if (v != null) setDialogState(() => selectedType = v);
                 },
               ),
+              if (selectedType == CustomFieldType.select) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: optionsCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Dropdown Options (comma-separated) *',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -159,17 +170,24 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     );
 
     if (created == true && labelCtrl.text.trim().isNotEmpty) {
+      final opts = optionsCtrl.text
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
       await ref.read(customerRepositoryProvider).upsertCustomFieldDefinition(
             CustomFieldDefinition(
               id: '',
               fieldName: '',
               labelName: labelCtrl.text.trim(),
               type: selectedType,
+              options: opts,
             ),
           );
       ref.invalidate(customFieldDefinitionsProvider);
     }
     labelCtrl.dispose();
+    optionsCtrl.dispose();
   }
 
   Future<void> _submit() async {
@@ -549,26 +567,111 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                             }
                             return Column(
                               children: defs.map((def) {
-                                final current = _customFieldValues[def.id] ?? '';
+                                final current =
+                                    _customFieldValues[def.id] ?? def.defaultValue;
+                                final label = def.labelName + (def.required ? ' *' : '');
                                 if (def.type == CustomFieldType.boolean) {
                                   return SwitchListTile(
                                     contentPadding: EdgeInsets.zero,
-                                    title: Text(def.labelName, style: AppTypography.bodySmall),
+                                    title: Text(label, style: AppTypography.bodySmall),
                                     value: current.toLowerCase() == 'true',
                                     onChanged: (val) => setState(() {
                                       _customFieldValues[def.id] = val ? 'true' : 'false';
                                     }),
                                   );
                                 }
+                                if (def.type == CustomFieldType.select &&
+                                    def.options.isNotEmpty) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: DropdownButtonFormField<String>(
+                                      initialValue: def.options.contains(current)
+                                          ? current
+                                          : null,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        labelText: label,
+                                        border: const OutlineInputBorder(),
+                                      ),
+                                      items: def.options
+                                          .map(
+                                            (o) => DropdownMenuItem(
+                                              value: o,
+                                              child: Text(o),
+                                            ),
+                                          )
+                                          .toList(),
+                                      validator: def.required
+                                          ? (v) => (v == null || v.trim().isEmpty)
+                                              ? '${def.labelName} is required'
+                                              : null
+                                          : null,
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _customFieldValues[def.id] = v);
+                                        }
+                                      },
+                                    ),
+                                  );
+                                }
+                                if (def.type == CustomFieldType.date) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: FormField<String>(
+                                      initialValue: current,
+                                      validator: def.required
+                                          ? (v) => (v == null || v.trim().isEmpty)
+                                              ? '${def.labelName} is required'
+                                              : null
+                                          : null,
+                                      builder: (fieldState) => InkWell(
+                                        onTap: () async {
+                                          final picked = await showDatePicker(
+                                            context: context,
+                                            initialDate:
+                                                DateTime.tryParse(current) ??
+                                                    DateTime.now(),
+                                            firstDate: DateTime(1920),
+                                            lastDate: DateTime(2100),
+                                          );
+                                          if (picked != null && mounted) {
+                                            final formatted =
+                                                '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                                            setState(() {
+                                              _customFieldValues[def.id] = formatted;
+                                            });
+                                            fieldState.didChange(formatted);
+                                          }
+                                        },
+                                        child: InputDecorator(
+                                          decoration: InputDecoration(
+                                            labelText: label,
+                                            errorText: fieldState.errorText,
+                                            border: const OutlineInputBorder(),
+                                            suffixIcon: const Icon(
+                                              Icons.calendar_today_outlined,
+                                              size: 18,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            current.isEmpty ? 'Select date' : current,
+                                            style: AppTypography.bodyMedium,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
                                 return Padding(
                                   padding: const EdgeInsets.only(top: 10),
                                   child: TextFormField(
+                                    key: ValueKey('cust_cf_${def.id}_$current'),
                                     initialValue: current,
                                     keyboardType: def.type == CustomFieldType.number
-                                        ? TextInputType.number
+                                        ? const TextInputType.numberWithOptions(decimal: true)
                                         : TextInputType.text,
                                     decoration: InputDecoration(
-                                      labelText: def.labelName + (def.required ? ' *' : ''),
+                                      labelText: label,
                                       border: const OutlineInputBorder(),
                                     ),
                                     validator: def.required

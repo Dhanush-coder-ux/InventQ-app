@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -14,7 +15,9 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../controllers/auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final bool initialSignUp;
+
+  const LoginScreen({super.key, this.initialSignUp = false});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -27,7 +30,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _otpController = TextEditingController(text: '123456');
 
-  bool _isSignUp = false;
+  late bool _isSignUp = widget.initialSignUp;
   bool _otpRequested = false;
   int _resendSeconds = 0;
   Timer? _resendTimer;
@@ -162,6 +165,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(phoneNumber, style: AppTypography.monoBold),
+                                ),
+                                IconButton(
+                                  tooltip: 'Call $phoneNumber',
+                                  icon: const Icon(
+                                    Icons.call_rounded,
+                                    size: 18,
+                                    color: AppColors.primary,
+                                  ),
+                                  onPressed: () async {
+                                    final clean = phoneNumber.replaceAll(
+                                      RegExp(r'[^\d+]'),
+                                      '',
+                                    );
+                                    final uri = Uri(scheme: 'tel', path: clean);
+                                    final ok = await launchUrl(uri);
+                                    if (!ok && mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Dial $phoneNumber manually.'),
+                                        ),
+                                      );
+                                    }
+                                  },
                                 ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
@@ -331,6 +357,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       icon: const Icon(Icons.support_agent_outlined, size: 17),
                       label: const Text('Need help? Support Contacts'),
                       onPressed: _openSupportSheet,
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 4,
+                      runSpacing: 0,
+                      children: [
+                        TextButton(
+                          onPressed: () => context.push('/terms'),
+                          child: const Text('Terms', style: TextStyle(fontSize: 12)),
+                        ),
+                        TextButton(
+                          onPressed: () => context.push('/privacy'),
+                          child: const Text('Privacy', style: TextStyle(fontSize: 12)),
+                        ),
+                        TextButton(
+                          onPressed: () => context.push('/security'),
+                          child: const Text('Security', style: TextStyle(fontSize: 12)),
+                        ),
+                        TextButton(
+                          onPressed: () => context.push('/deletion-policy'),
+                          child: const Text(
+                            'Data Deletion',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
                     ),
                     Text(
                       'Protected by 256-bit Retail Encryption',

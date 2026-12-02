@@ -42,7 +42,12 @@ void main() {
     expect(find.text('Lost / Stolen'), findsOneWidget);
     expect(find.text('Stock Correction'), findsOneWidget);
 
-    // Verify Live Impact Banner
+    // Verify Live Impact Banner (scroll down if pushed below initial fold by date picker)
+    await tester.scrollUntilVisible(
+      find.text('LIVE STOCK IMPACT PREVIEW'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('LIVE STOCK IMPACT PREVIEW'), findsOneWidget);
     expect(find.text('Opening Stock'), findsOneWidget);
     expect(find.text('Adjustment'), findsOneWidget);

@@ -379,6 +379,12 @@ class ReceiptTemplateConfig {
   final String fssaiNo;
   final bool showCustomerDetails;
   final bool showRate;
+  final bool showCode;
+  final bool showUnit;
+  final bool showCashier;
+  final String cashierName;
+  final bool showTokenNo;
+  final String tokenPrefix;
   final bool showGstBreakup;
   final bool showWords;
   final bool showStoreQr;
@@ -409,6 +415,12 @@ class ReceiptTemplateConfig {
     this.fssaiNo = '',
     this.showCustomerDetails = true,
     this.showRate = true,
+    this.showCode = true,
+    this.showUnit = true,
+    this.showCashier = false,
+    this.cashierName = '',
+    this.showTokenNo = false,
+    this.tokenPrefix = '#',
     this.showGstBreakup = true,
     this.showWords = false,
     this.showStoreQr = true,
@@ -440,6 +452,12 @@ class ReceiptTemplateConfig {
     String? fssaiNo,
     bool? showCustomerDetails,
     bool? showRate,
+    bool? showCode,
+    bool? showUnit,
+    bool? showCashier,
+    String? cashierName,
+    bool? showTokenNo,
+    String? tokenPrefix,
     bool? showGstBreakup,
     bool? showWords,
     bool? showStoreQr,
@@ -470,6 +488,12 @@ class ReceiptTemplateConfig {
       fssaiNo: fssaiNo ?? this.fssaiNo,
       showCustomerDetails: showCustomerDetails ?? this.showCustomerDetails,
       showRate: showRate ?? this.showRate,
+      showCode: showCode ?? this.showCode,
+      showUnit: showUnit ?? this.showUnit,
+      showCashier: showCashier ?? this.showCashier,
+      cashierName: cashierName ?? this.cashierName,
+      showTokenNo: showTokenNo ?? this.showTokenNo,
+      tokenPrefix: tokenPrefix ?? this.tokenPrefix,
       showGstBreakup: showGstBreakup ?? this.showGstBreakup,
       showWords: showWords ?? this.showWords,
       showStoreQr: showStoreQr ?? this.showStoreQr,
@@ -503,6 +527,12 @@ class ReceiptTemplateConfig {
         'fssai_no': fssaiNo,
         'show_customer_details': showCustomerDetails,
         'show_rate': showRate,
+        'show_code': showCode,
+        'show_unit': showUnit,
+        'show_cashier': showCashier,
+        'cashier_name': cashierName,
+        'show_token_no': showTokenNo,
+        'token_prefix': tokenPrefix,
         'show_gst_breakup': showGstBreakup,
         'show_words': showWords,
         'show_store_qr': showStoreQr,
@@ -545,6 +575,12 @@ class ReceiptTemplateConfig {
       fssaiNo: json['fssai_no']?.toString() ?? '',
       showCustomerDetails: json['show_customer_details'] as bool? ?? true,
       showRate: json['show_rate'] as bool? ?? true,
+      showCode: json['show_code'] as bool? ?? true,
+      showUnit: json['show_unit'] as bool? ?? true,
+      showCashier: json['show_cashier'] as bool? ?? false,
+      cashierName: json['cashier_name']?.toString() ?? '',
+      showTokenNo: json['show_token_no'] as bool? ?? false,
+      tokenPrefix: json['token_prefix']?.toString() ?? '#',
       showGstBreakup: json['show_gst_breakup'] as bool? ?? true,
       showWords: json['show_words'] as bool? ?? false,
       showStoreQr: json['show_store_qr'] as bool? ?? true,
@@ -823,7 +859,7 @@ enum AuditModule {
 }
 
 enum AuditActionFilter {
-  all('All'),
+  all('All Actions'),
   create('Create'),
   update('Update'),
   sales('Sales'),
@@ -855,6 +891,9 @@ class AuditLogEntry {
   final String action; // 'create' | 'update' | 'delete' | 'return'
   final String entityType;
   final String entityName;
+  final String? recordUiId;
+  final String? customerName;
+  final String? paymentSummary;
   final bool isSalesEvent;
   final String actionTitle;
   final String summary;
@@ -870,6 +909,9 @@ class AuditLogEntry {
     this.action = 'update',
     this.entityType = '',
     this.entityName = '',
+    this.recordUiId,
+    this.customerName,
+    this.paymentSummary,
     this.isSalesEvent = false,
     required this.actionTitle,
     required this.summary,
@@ -1095,7 +1137,7 @@ class CatalogUnitItem {
 
 enum CustomFieldScope {
   product('Products & Inventory', 'Product attribute fields'),
-  purchase('Purchases', 'Purchase entry & GRN fields'),
+  purchase('Purchases', 'Purchase entry fields'),
   supplier('Suppliers', 'Supplier profile fields'),
   customer('Customers', 'Customer profile fields');
 

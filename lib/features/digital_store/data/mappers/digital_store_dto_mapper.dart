@@ -139,6 +139,7 @@ class DigitalStoreDtoMapper {
       pickupEnabled: pickup != null ? (pickup['enabled'] != false) : true,
       pickupSpeed: (pickup?['speed'] ?? 'Ready in 30 mins').toString(),
       pickupMinOrder: _toDouble(pickup?['min_order_amount'], 0),
+      pickupRadiusKm: _toDouble(pickup?['radius'], 5),
       deliveryEnabled: delivery != null ? (delivery['enabled'] != false) : true,
       pricingModel: pricingModel,
       baseCharge: _toDouble(delivery?['delivery_charge'], 30),
@@ -236,6 +237,36 @@ class DigitalStoreDtoMapper {
     final embeddedDelivery = deliveryOptions.isNotEmpty
         ? deliveryOptions
         : _asList(shop['delivery_options']);
+    String? cleanMedia(dynamic v) {
+      final s = v?.toString().trim() ?? '';
+      if (s.isEmpty || s.toLowerCase() == 'null' || s.toLowerCase() == 'undefined') {
+        return null;
+      }
+      return s;
+    }
+
+    final rawAddr = _asMap(shop['address']);
+    final logoUrl = cleanMedia(
+      shop['logo_url'] ??
+          shop['logoUrl'] ??
+          shop['logo'] ??
+          addInfos['logo_url'] ??
+          addInfos['logo'],
+    );
+    final bannerUrl = cleanMedia(
+      shop['banner_url'] ??
+          shop['bannerUrl'] ??
+          shop['banner'] ??
+          addInfos['banner_url'] ??
+          addInfos['banner'],
+    );
+    final isConfigured = shop['visible_online'] == true ||
+        shop['can_show_digital_store_dashboard'] == true ||
+        shop['is_digital_store_configured'] == true ||
+        shop['has_operating_hours'] == true ||
+        shop['has_delivery_options'] == true ||
+        embeddedHours.isNotEmpty ||
+        embeddedDelivery.isNotEmpty;
 
     return DigitalStoreProfile(
       shopId: shopId,
@@ -252,6 +283,18 @@ class DigitalStoreDtoMapper {
       gstRegistered: gstInfos['registered'] == true,
       gstNumber: gstNumber.isNotEmpty ? gstNumber : null,
       storeUrl: storeUrl,
+      logoUrl: (logoUrl != null && logoUrl.isNotEmpty) ? logoUrl : null,
+      bannerUrl: (bannerUrl != null && bannerUrl.isNotEmpty) ? bannerUrl : null,
+      website: addInfos['website']?.toString(),
+      instagram: addInfos['instagram']?.toString(),
+      facebook: (addInfos['facebook'] ?? addInfos['twitter'])?.toString(),
+      latitude: rawAddr['latitude'] is num
+          ? (rawAddr['latitude'] as num).toDouble()
+          : null,
+      longitude: rawAddr['longitude'] is num
+          ? (rawAddr['longitude'] as num).toDouble()
+          : null,
+      needsSetup: !isConfigured,
       visibleOnline: shop['visible_online'] == true,
       followersCount: followersCount ??
           _toInt(shop['followers_count'] ?? shop['follower_count'], 0),
@@ -282,8 +325,9 @@ class DigitalStoreDtoMapper {
         return 'ANNOUNCEMENT';
       case StoreAnnouncementType.offer:
         return 'OFFER';
-      case StoreAnnouncementType.maintenance:
       case StoreAnnouncementType.urgent:
+        return 'URGENT';
+      case StoreAnnouncementType.maintenance:
         return 'UPDATES';
     }
   }
@@ -335,12 +379,14 @@ class DigitalStoreDtoMapper {
         DateTime.now();
     final updatedAt = DateTime.tryParse((json['updated_at'] ?? '').toString()) ??
         createdAt;
-    final rawTitle = (json['call_to_action'] ?? json['title'])?.toString().trim();
+    final rawTitle = (json['title'] ?? json['call_to_action'])?.toString().trim();
+    final rawImg = (json['image_url'] ?? json['banner_url'])?.toString().trim();
 
     return StoreAnnouncement(
       id: (json['id'] ?? '').toString(),
       title: (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : null,
       message: (json['message'] ?? '').toString(),
+      imageUrl: (rawImg != null && rawImg.isNotEmpty) ? rawImg : null,
       type: announcementTypeFromApi(json['type']?.toString()),
       status: announcementStatusFromApi(
         json['status']?.toString(),

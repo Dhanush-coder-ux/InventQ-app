@@ -63,7 +63,7 @@ enum AppModuleKey {
   dashboard('DASHBOARD', 'Dashboard', '/', Icons.dashboard_outlined, 'KPI overview and daily summary'),
   products('PRODUCTS', 'Products', '/products', Icons.inventory_2_outlined, 'Catalog, variants, and pricing'),
   suppliers('SUPPLIERS', 'Suppliers', '/suppliers', Icons.local_shipping_outlined, 'Vendor directory and payables ledger'),
-  purchases('PURCHASES', 'Purchases', '/purchases', Icons.shopping_bag_outlined, 'Purchase entries, POs, and GRNs'),
+  purchases('PURCHASES', 'Purchases', '/purchases', Icons.shopping_bag_outlined, 'Purchase entries and returns'),
   inventory('INVENTORY', 'Live Stock', '/inventory', Icons.warehouse_outlined, 'Real-time stock and adjustments'),
   billing('BILLING', 'Billing POS', '/billing', Icons.point_of_sale_rounded, 'POS terminal and quick checkout'),
   sales('SALES', 'Sales & Invoices', '/sales', Icons.receipt_long_outlined, 'Invoices, payments, and returns'),

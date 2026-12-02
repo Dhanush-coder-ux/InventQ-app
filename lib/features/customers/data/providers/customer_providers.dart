@@ -4,17 +4,29 @@ import '../models/customer_ledger_model.dart';
 import '../models/customer_model.dart';
 import '../repositories/customer_repository.dart';
 import '../../../sales/data/models/sale_record_model.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 
 final customerListQueryProvider = StateProvider<String>((ref) => '');
 
 final customerListFilterProvider =
     StateProvider<CustomerFilter>((ref) => CustomerFilter.all);
 
+final customerFromDateProvider = StateProvider<DateTime?>((ref) => null);
+
+final customerToDateProvider = StateProvider<DateTime?>((ref) => null);
+
 final customersListProvider = FutureProvider<List<CustomerModel>>((ref) async {
   final repo = ref.watch(customerRepositoryProvider);
   final query = ref.watch(customerListQueryProvider);
   final filter = ref.watch(customerListFilterProvider);
-  return repo.getCustomers(query: query, filter: filter);
+  final fromDate = ref.watch(customerFromDateProvider);
+  final toDate = ref.watch(customerToDateProvider);
+  return repo.getCustomers(
+    query: query,
+    filter: filter,
+    fromDate: fromDate,
+    toDate: toDate,
+  );
 });
 
 /// Aggregate KPIs computed from all non-walk-in customers.
@@ -67,6 +79,7 @@ final customerLedgerProvider =
 
 final customFieldDefinitionsProvider =
     FutureProvider<List<CustomFieldDefinition>>((ref) async {
+  ref.watch(settingsDataVersionProvider);
   final repo = ref.watch(customerRepositoryProvider);
   return repo.getCustomFieldDefinitions();
 });

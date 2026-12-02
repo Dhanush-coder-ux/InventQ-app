@@ -209,6 +209,31 @@ class ApiAuthRepository implements IAuthRepository {
   }
 
   @override
+  Future<UserModel> completeDirectTokens({
+    required String accessToken,
+    String? refreshToken,
+    String? sessionId,
+  }) async {
+    if (accessToken.trim().isEmpty) {
+      throw const UnauthorizedException(
+        message: 'Callback access token is missing. Please sign in again.',
+      );
+    }
+    await _storage.saveTokens(
+      accessToken: accessToken.trim(),
+      refreshToken: refreshToken?.trim(),
+      sessionId: sessionId?.trim(),
+    );
+    final user = await getCurrentUser();
+    if (user == null) {
+      throw const UnauthorizedException(
+        message: 'Unable to read merchant identity from callback token.',
+      );
+    }
+    return user;
+  }
+
+  @override
   Future<List<ShopModel>> getUserShops() async {
     final session = await _storage.readSession();
     final userId = session.userId ??

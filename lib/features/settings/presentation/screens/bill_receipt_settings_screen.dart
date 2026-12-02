@@ -6,6 +6,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../billing/data/services/document_field_resolver.dart';
 import '../../../billing/data/services/receipt_print_service.dart';
 import '../../../billing/presentation/widgets/thermal_receipt_view.dart';
 import '../../data/models/settings_model.dart';
@@ -37,10 +38,37 @@ class _BillReceiptSettingsScreenState
       );
       return;
     }
+    if (tpl.customFields.any((f) => f.label.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All custom receipt fields must have a label.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
     setState(() => _saving = true);
     try {
-      await ref.read(settingsRepositoryProvider).saveReceiptTemplate(tpl);
+      final repo = ref.read(settingsRepositoryProvider);
+      await repo.saveReceiptTemplate(tpl);
+      // Sync paper width & template preferences to the default receipt printer (matches React printerService)
+      final printers = await repo.getPrinters();
+      final defaultPrinter = printers
+              .where((p) => p.isDefault && p.role == PrinterRole.receipt)
+              .firstOrNull ??
+          printers.where((p) => p.isDefault).firstOrNull;
+      if (defaultPrinter != null &&
+          (tpl.paperWidth == PaperWidth.mm58 ||
+              tpl.paperWidth == PaperWidth.mm80)) {
+        await repo.savePrinter(
+          defaultPrinter.copyWith(
+            paperWidth: tpl.paperWidth,
+            templateId: tpl.templateId,
+            includeDigitalStoreQr: tpl.showStoreQr,
+          ),
+        );
+      }
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,32 +90,32 @@ class _BillReceiptSettingsScreenState
   Future<void> _printTestSlip() async {
     final tpl = _draft;
     if (tpl == null) return;
+    final answers = await promptDocumentCustomFields(
+      context,
+      fields: tpl.customFields,
+      title: 'Sample Receipt Details',
+    );
+    if (answers == null || !mounted) return;
+
+    var sample = ReceiptPrintService.buildDiagnosticSampleSale();
+    if (answers.isNotEmpty) {
+      sample = sample.copyWith(additionalInfos: {'custom_field_values': answers});
+    }
+
     final shop = ref.read(authControllerProvider.select((s) => s.currentShop));
     final gst = ref.read(gstConfigProvider).valueOrNull;
     final printers = ref.read(printersListProvider).valueOrNull ?? const [];
     final defaultPrinter = printers.where((p) => p.isDefault).firstOrNull;
     final res = await ref.read(receiptPrintServiceProvider).printSale(
-          sale: ReceiptPrintService.buildDiagnosticSampleSale(),
+          sale: sample,
           shopInfo: ShopPrintMetadata.resolve(shop: shop, gstConfig: gst),
           template: tpl,
+          gstConfig: gst,
           printer: defaultPrinter,
         );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(res.message)),
-    );
-  }
-
-  void _addCustomField() {
-    final tpl = _draft;
-    if (tpl == null) return;
-    if (tpl.customFields.length >= 10) return;
-    final next = DocumentCustomField(
-      id: 'rf_${DateTime.now().millisecondsSinceEpoch}',
-      label: 'Doctor / Ref Name',
-    );
-    setState(
-      () => _draft = tpl.copyWith(customFields: [...tpl.customFields, next]),
     );
   }
 
@@ -217,6 +245,14 @@ class _BillReceiptSettingsScreenState
                             ),
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
+                              value: d.showPhone,
+                              activeTrackColor: AppColors.primary,
+                              title: const Text('Show Store Phone'),
+                              onChanged: (v) =>
+                                  setState(() => _draft = d.copyWith(showPhone: v)),
+                            ),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
                               value: d.showGstin,
                               activeTrackColor: AppColors.primary,
                               title: const Text('Show Shop GSTIN'),
@@ -225,11 +261,20 @@ class _BillReceiptSettingsScreenState
                             ),
                             TextFormField(
                               decoration: const InputDecoration(
-                                labelText: 'Header Subtitle / Tagline',
+                                labelText: 'Store Tagline (optional)',
+                              ),
+                              initialValue: d.tagline,
+                              onChanged: (v) =>
+                                  setState(() => _draft = d.copyWith(tagline: v)),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            TextFormField(
+                              decoration: const InputDecoration(
+                                labelText: 'Header Title / Copy Type',
                               ),
                               initialValue: d.headerNote,
                               onChanged: (v) =>
-                                  _draft = _draft!.copyWith(headerNote: v),
+                                  setState(() => _draft = d.copyWith(headerNote: v)),
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             TextFormField(
@@ -238,95 +283,19 @@ class _BillReceiptSettingsScreenState
                               ),
                               initialValue: d.fssaiNo,
                               onChanged: (v) =>
-                                  _draft = _draft!.copyWith(fssaiNo: v),
+                                  setState(() => _draft = d.copyWith(fssaiNo: v)),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
 
-                      // Custom Receipt Fields
+                      // Meta, Cashier & Token
                       AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Custom Receipt Fields',
-                                    style: AppTypography.h4,
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: _addCustomField,
-                                  icon: const Icon(Icons.add, size: 17),
-                                  label: const Text('Add'),
-                                ),
-                              ],
-                            ),
-                            if (d.customFields.isEmpty)
-                              Text(
-                                'Add fields such as Doctor Name, Vehicle No, or Batch note.',
-                                style: AppTypography.caption,
-                              )
-                            else
-                              ...List.generate(d.customFields.length, (i) {
-                                final f = d.customFields[i];
-                                return Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: TextFormField(
-                                          initialValue: f.label,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Field Label',
-                                            isDense: true,
-                                          ),
-                                          onChanged: (v) {
-                                            final list = [...d.customFields];
-                                            list[i] = f.copyWith(label: v);
-                                            _draft = d.copyWith(customFields: list);
-                                          },
-                                        ),
-                                      ),
-                                      if (i > 0)
-                                        IconButton(
-                                          icon: const Icon(Icons.arrow_upward, size: 17),
-                                          onPressed: () {
-                                            final list = [...d.customFields];
-                                            final moved = list.removeAt(i);
-                                            list.insert(i - 1, moved);
-                                            setState(() => _draft = d.copyWith(customFields: list));
-                                          },
-                                        ),
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.delete_outline,
-                                          color: AppColors.error,
-                                          size: 18,
-                                        ),
-                                        onPressed: () {
-                                          final list = [...d.customFields]..removeAt(i);
-                                          setState(() => _draft = d.copyWith(customFields: list));
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Items, Tax & QR
-                      AppCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Items, Totals & QR Codes', style: AppTypography.h4),
+                            Text('Bill Metadata & Columns', style: AppTypography.h4),
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
                               value: d.showCustomerDetails,
@@ -335,6 +304,58 @@ class _BillReceiptSettingsScreenState
                               onChanged: (v) => setState(
                                 () => _draft = d.copyWith(showCustomerDetails: v),
                               ),
+                            ),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: d.showCashier,
+                              activeTrackColor: AppColors.primary,
+                              title: const Text('Show Cashier Name'),
+                              onChanged: (v) => setState(
+                                () => _draft = d.copyWith(showCashier: v),
+                              ),
+                            ),
+                            if (d.showCashier) ...[
+                              TextFormField(
+                                decoration: const InputDecoration(labelText: 'Cashier Name'),
+                                initialValue: d.cashierName,
+                                onChanged: (v) =>
+                                    setState(() => _draft = d.copyWith(cashierName: v)),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: d.showTokenNo,
+                              activeTrackColor: AppColors.primary,
+                              title: const Text('Show Token / Order No'),
+                              onChanged: (v) => setState(
+                                () => _draft = d.copyWith(showTokenNo: v),
+                              ),
+                            ),
+                            if (d.showTokenNo) ...[
+                              TextFormField(
+                                decoration: const InputDecoration(labelText: 'Token Prefix'),
+                                initialValue: d.tokenPrefix,
+                                onChanged: (v) =>
+                                    setState(() => _draft = d.copyWith(tokenPrefix: v)),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: d.showCode,
+                              activeTrackColor: AppColors.primary,
+                              title: const Text('Show Item Barcode / SKU'),
+                              onChanged: (v) =>
+                                  setState(() => _draft = d.copyWith(showCode: v)),
+                            ),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: d.showUnit,
+                              activeTrackColor: AppColors.primary,
+                              title: const Text('Show Item Unit'),
+                              onChanged: (v) =>
+                                  setState(() => _draft = d.copyWith(showUnit: v)),
                             ),
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
@@ -370,6 +391,28 @@ class _BillReceiptSettingsScreenState
                               onChanged: (v) =>
                                   setState(() => _draft = d.copyWith(showWords: v)),
                             ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+
+                      // Custom Receipt Fields (shared full editor)
+                      AppCard(
+                        child: DocumentCustomFieldsEditor(
+                          title: 'Custom Receipt Fields',
+                          fields: d.customFields,
+                          onChanged: (next) =>
+                              setState(() => _draft = d.copyWith(customFields: next)),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+
+                      // QR & Footer
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('QR Codes & Receipt Footer', style: AppTypography.h4),
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
                               value: d.showUpiQr,
@@ -386,7 +429,14 @@ class _BillReceiptSettingsScreenState
                                 ),
                                 initialValue: d.upiId,
                                 onChanged: (v) =>
-                                    _draft = _draft!.copyWith(upiId: v),
+                                    setState(() => _draft = d.copyWith(upiId: v)),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              TextFormField(
+                                decoration: const InputDecoration(labelText: 'UPI QR Caption'),
+                                initialValue: d.upiCaption,
+                                onChanged: (v) =>
+                                    setState(() => _draft = d.copyWith(upiCaption: v)),
                               ),
                               const SizedBox(height: AppSpacing.sm),
                             ],
@@ -399,13 +449,30 @@ class _BillReceiptSettingsScreenState
                                 () => _draft = d.copyWith(showStoreQr: v),
                               ),
                             ),
-                            TextFormField(
-                              decoration: const InputDecoration(
-                                labelText: 'Footer Greeting',
+                            if (d.showStoreQr) ...[
+                              TextFormField(
+                                decoration: const InputDecoration(
+                                  labelText: 'Storefront URL',
+                                  hintText: 'https://store.inventq.in/myshop',
+                                ),
+                                initialValue: d.storeUrl,
+                                onChanged: (v) =>
+                                    setState(() => _draft = d.copyWith(storeUrl: v)),
                               ),
+                              const SizedBox(height: AppSpacing.sm),
+                              TextFormField(
+                                decoration: const InputDecoration(labelText: 'Store QR Caption'),
+                                initialValue: d.storeCaption,
+                                onChanged: (v) =>
+                                    setState(() => _draft = d.copyWith(storeCaption: v)),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            TextFormField(
+                              decoration: const InputDecoration(labelText: 'Footer Greeting'),
                               initialValue: d.footerNote,
                               onChanged: (v) =>
-                                  _draft = _draft!.copyWith(footerNote: v),
+                                  setState(() => _draft = d.copyWith(footerNote: v)),
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             TextFormField(
@@ -415,7 +482,16 @@ class _BillReceiptSettingsScreenState
                               initialValue: d.terms,
                               maxLines: 2,
                               onChanged: (v) =>
-                                  _draft = _draft!.copyWith(terms: v),
+                                  setState(() => _draft = d.copyWith(terms: v)),
+                            ),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: d.showComputerGenerated,
+                              activeTrackColor: AppColors.primary,
+                              title: const Text('Computer-Generated Receipt Notice'),
+                              onChanged: (v) => setState(
+                                () => _draft = d.copyWith(showComputerGenerated: v),
+                              ),
                             ),
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,

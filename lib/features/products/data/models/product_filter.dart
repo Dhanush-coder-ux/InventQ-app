@@ -19,6 +19,8 @@ class ProductFilter {
   final TrackingFilterType trackingType;
   final String? brand;
   final ProductSortBy sortBy;
+  final bool activeOnly;
+  final bool excludeNonTracking;
 
   const ProductFilter({
     this.query = '',
@@ -27,6 +29,8 @@ class ProductFilter {
     this.trackingType = TrackingFilterType.all,
     this.brand,
     this.sortBy = ProductSortBy.newest,
+    this.activeOnly = false,
+    this.excludeNonTracking = false,
   });
 
   bool get hasActiveFilters =>
@@ -54,6 +58,8 @@ class ProductFilter {
     String? brand,
     bool clearBrand = false,
     ProductSortBy? sortBy,
+    bool? activeOnly,
+    bool? excludeNonTracking,
   }) {
     return ProductFilter(
       query: query ?? this.query,
@@ -62,6 +68,8 @@ class ProductFilter {
       trackingType: trackingType ?? this.trackingType,
       brand: clearBrand ? null : (brand ?? this.brand),
       sortBy: sortBy ?? this.sortBy,
+      activeOnly: activeOnly ?? this.activeOnly,
+      excludeNonTracking: excludeNonTracking ?? this.excludeNonTracking,
     );
   }
 }

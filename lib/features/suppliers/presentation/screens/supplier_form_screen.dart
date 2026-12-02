@@ -48,6 +48,10 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
   bool _loaded = false;
   bool _saving = false;
   final Map<String, String> _customFieldValues = {};
+  final Map<String, TextEditingController> _cfControllers = {};
+
+  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static final _gstinRegex = RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$');
 
   bool get _isEdit => widget.supplierId != null;
 
@@ -68,10 +72,18 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
       _pocDesignationCtrl,
       _pocEmailCtrl,
       _pocMobileCtrl,
+      ..._cfControllers.values,
     ]) {
       c.dispose();
     }
+    _cfControllers.clear();
     super.dispose();
+  }
+
+  TextEditingController _cfControllerFor(CustomFieldDefinition def) {
+    return _cfControllers.putIfAbsent(def.id, () {
+      return TextEditingController(text: _customFieldValues[def.id] ?? '');
+    });
   }
 
   void _populateFromExisting(SupplierModel s) {
@@ -89,24 +101,28 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
     _zipcodeCtrl.text = s.address.zipcode;
     _countryCtrl.text = s.address.country.isEmpty ? 'India' : s.address.country;
     _notesCtrl.text = s.internalNotes ?? '';
+    for (final v in s.customFields) {
+      _customFieldValues[v.fieldId] = v.value;
+      _cfControllers[v.fieldId]?.text = v.value;
+    }
     if (s.contactPerson != null) {
       _pocNameCtrl.text = s.contactPerson!.name;
       _pocDesignationCtrl.text = s.contactPerson!.designation ?? '';
       _pocEmailCtrl.text = s.contactPerson!.email ?? '';
       _pocMobileCtrl.text = s.contactPerson!.mobileNumber ?? '';
     }
-    for (final v in s.customFields) {
-      _customFieldValues[v.fieldId] = v.value;
-    }
   }
 
   Future<void> _save(List<CustomFieldDefinition> defs) async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Validate required custom fields
+    // Validate required custom fields (boolean fields default to 'false' when untouched)
     for (final def in defs) {
+      if (def.type == CustomFieldType.boolean) {
+        _customFieldValues.putIfAbsent(def.id, () => 'false');
+      }
       if (def.required) {
-        final v = _customFieldValues[def.id]?.trim() ?? '';
+        final v = (_cfControllers[def.id]?.text ?? _customFieldValues[def.id] ?? '').trim();
         if (v.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('${def.labelName} is required.')),
@@ -121,14 +137,18 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
     try {
       final repo = ref.read(supplierRepositoryProvider);
       final cfValues = defs
-          .where((d) => (_customFieldValues[d.id]?.trim() ?? '').isNotEmpty)
-          .map(
-            (d) => CustomFieldValue(
+          .map((d) {
+            final textVal = _cfControllers[d.id]?.text ?? _customFieldValues[d.id] ?? '';
+            final clean = d.type == CustomFieldType.boolean
+                ? (textVal.trim().isEmpty ? 'false' : textVal.trim())
+                : textVal.trim();
+            return CustomFieldValue(
               fieldId: d.id,
               label: d.labelName,
-              value: _customFieldValues[d.id]!.trim(),
-            ),
-          )
+              value: clean,
+            );
+          })
+          .where((cf) => cf.value.isNotEmpty)
           .toList();
 
       final poc = _pocNameCtrl.text.trim().isEmpty
@@ -256,7 +276,9 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                     validator: (v) {
                       final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
                       if (digits.isEmpty) return 'Mobile number is required';
-                      if (digits.length < 10) return 'Enter at least 10 digits';
+                      if (digits.length < 10 || digits.length > 15) {
+                        return 'Enter a valid 10–15 digit phone number';
+                      }
                       return null;
                     },
                   ),
@@ -268,7 +290,7 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                     keyboardType: TextInputType.emailAddress,
                     validator: (v) {
                       final clean = v?.trim() ?? '';
-                      if (clean.isNotEmpty && !clean.contains('@')) {
+                      if (clean.isNotEmpty && !_emailRegex.hasMatch(clean)) {
                         return 'Enter a valid email address';
                       }
                       return null;
@@ -289,9 +311,9 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                       }
                     },
                     validator: (v) {
-                      final clean = v?.trim() ?? '';
-                      if (clean.isNotEmpty && clean.length != 15) {
-                        return 'GSTIN must be 15 characters';
+                      final clean = (v?.trim() ?? '').toUpperCase();
+                      if (clean.isNotEmpty && !_gstinRegex.hasMatch(clean)) {
+                        return 'Enter a valid 15-char GSTIN';
                       }
                       return null;
                     },
@@ -358,6 +380,14 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                           hint: '560022',
                           controller: _zipcodeCtrl,
                           keyboardType: TextInputType.number,
+                          validator: (v) {
+                            final clean = (v ?? '').trim();
+                            if (clean.isNotEmpty &&
+                                !RegExp(r'^\d{6}$').hasMatch(clean)) {
+                              return 'Enter 6-digit pincode';
+                            }
+                            return null;
+                          },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -406,6 +436,14 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                       hint: 'Phone number',
                       controller: _pocMobileCtrl,
                       keyboardType: TextInputType.phone,
+                      validator: (v) {
+                        final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
+                        if (digits.isNotEmpty &&
+                            (digits.length < 10 || digits.length > 15)) {
+                          return 'Enter a valid 10–15 digit phone';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 12),
                     AppTextField(
@@ -413,6 +451,13 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                       hint: 'name@supplier.com',
                       controller: _pocEmailCtrl,
                       keyboardType: TextInputType.emailAddress,
+                      validator: (v) {
+                        final clean = v?.trim() ?? '';
+                        if (clean.isNotEmpty && !_emailRegex.hasMatch(clean)) {
+                          return 'Enter a valid contact email';
+                        }
+                        return null;
+                      },
                     ),
                   ],
                 ],
@@ -495,15 +540,45 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
             ),
           ),
         );
-      case CustomFieldType.number:
-      case CustomFieldType.text:
+      case CustomFieldType.select:
+        if (def.options.isNotEmpty) {
+          final current = val.isNotEmpty ? val : def.defaultValue;
+          return Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: DropdownButtonFormField<String>(
+              initialValue: def.options.contains(current) ? current : null,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: title),
+              items: def.options
+                  .map((o) => DropdownMenuItem(value: o, child: Text(o)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() => _customFieldValues[def.id] = v);
+                }
+              },
+            ),
+          );
+        }
+        final fallbackCtrl = _cfControllerFor(def);
         return Padding(
           padding: const EdgeInsets.only(top: 10),
           child: AppTextField(
             label: title,
             hint: 'Enter ${def.labelName}',
-            controller: TextEditingController(text: val)
-              ..selection = TextSelection.collapsed(offset: val.length),
+            controller: fallbackCtrl,
+            onChanged: (v) => _customFieldValues[def.id] = v,
+          ),
+        );
+      case CustomFieldType.number:
+      case CustomFieldType.text:
+        final ctrl = _cfControllerFor(def);
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: AppTextField(
+            label: title,
+            hint: 'Enter ${def.labelName}',
+            controller: ctrl,
             keyboardType: def.type == CustomFieldType.number
                 ? const TextInputType.numberWithOptions(decimal: true)
                 : TextInputType.text,
@@ -515,8 +590,11 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
 
   void _openManageCustomFields(List<CustomFieldDefinition> defs) {
     final labelCtrl = TextEditingController();
+    final optionsCtrl = TextEditingController();
+    CustomFieldDefinition? editingDef;
     CustomFieldType selectedType = CustomFieldType.text;
     bool required = false;
+    bool visibleOnline = false;
 
     AppBottomSheet.show(
       context: context,
@@ -533,34 +611,76 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(d.labelName, style: AppTypography.bodyMedium),
                     subtitle: Text(
-                      '${d.type.name.toUpperCase()}${d.required ? ' · Required' : ''}${d.hasValues ? ' · In use (locked)' : ''}',
+                      '${d.type.name.toUpperCase()}'
+                      '${d.required ? ' · Required' : ''}'
+                      '${d.visibleOnline ? ' · Online' : ''}'
+                      '${d.hasValues ? ' · In use (type locked)' : ''}',
                       style: AppTypography.caption,
                     ),
-                    trailing: IconButton(
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        color: d.hasValues ? AppColors.textMuted : AppColors.error,
-                      ),
-                      onPressed: d.hasValues
-                          ? () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Cannot delete a custom field that already has values.'),
-                                ),
-                              );
-                            }
-                          : () async {
-                              await ref
-                                  .read(supplierRepositoryProvider)
-                                  .deleteCustomFieldDefinition(d.id);
-                              ref.invalidate(supplierCustomFieldDefinitionsProvider);
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit field',
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                          onPressed: () {
+                            setModalState(() {
+                              editingDef = d;
+                              labelCtrl.text = d.labelName;
+                              selectedType = d.type;
+                              required = d.required;
+                              visibleOnline = d.visibleOnline;
+                            });
+                          },
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: d.hasValues ? AppColors.textMuted : AppColors.error,
+                          ),
+                          onPressed: d.hasValues
+                              ? () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Cannot delete a custom field that already has values.'),
+                                    ),
+                                  );
+                                }
+                              : () async {
+                                  await ref
+                                      .read(supplierRepositoryProvider)
+                                      .deleteCustomFieldDefinition(d.id);
+                                  ref.invalidate(supplierCustomFieldDefinitionsProvider);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                },
+                        ),
+                      ],
                     ),
                   );
                 }),
                 const Divider(height: 24),
-                Text('Add New Field', style: AppTypography.h4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      editingDef != null ? 'Edit Field' : 'Add New Field',
+                      style: AppTypography.h4,
+                    ),
+                    if (editingDef != null)
+                      TextButton(
+                        onPressed: () {
+                          setModalState(() {
+                            editingDef = null;
+                            labelCtrl.clear();
+                            selectedType = CustomFieldType.text;
+                            required = false;
+                            visibleOnline = false;
+                          });
+                        },
+                        child: const Text('Cancel Edit'),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 10),
                 AppTextField(
                   label: 'Field Label',
@@ -571,37 +691,64 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                 Wrap(
                   spacing: 8,
                   children: CustomFieldType.values.map((t) {
+                    final locked = editingDef?.hasValues == true;
                     return ChoiceChip(
                       label: Text(t.name.toUpperCase()),
                       selected: selectedType == t,
-                      onSelected: (_) => setModalState(() => selectedType = t),
+                      onSelected: locked
+                          ? null
+                          : (_) => setModalState(() => selectedType = t),
                     );
                   }).toList(),
                 ),
+                if (selectedType == CustomFieldType.select) ...[
+                  const SizedBox(height: 10),
+                  AppTextField(
+                    label: 'Dropdown Options (comma-separated)',
+                    hint: 'Small, Medium, Large',
+                    controller: optionsCtrl,
+                  ),
+                ],
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text('Required field', style: AppTypography.bodyMedium),
                   value: required,
                   onChanged: (v) => setModalState(() => required = v ?? false),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Visible Online', style: AppTypography.bodyMedium),
+                  value: visibleOnline,
+                  activeThumbColor: AppColors.primary,
+                  onChanged: (v) => setModalState(() => visibleOnline = v),
+                ),
                 const SizedBox(height: 10),
                 AppButton(
-                  text: 'Add Field Definition',
+                  text: editingDef != null ? 'Update Field Definition' : 'Add Field Definition',
                   isFullWidth: true,
                   onPressed: () async {
                     final label = labelCtrl.text.trim();
                     if (label.isEmpty) return;
-                    final fieldName = label
-                        .toLowerCase()
-                        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-                        .replaceAll(RegExp(r'^_|_$'), '');
+                    final fieldName = editingDef?.fieldName ??
+                        label
+                            .toLowerCase()
+                            .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+                            .replaceAll(RegExp(r'^_|_$'), '');
+                    final parsedOpts = optionsCtrl.text
+                        .split(',')
+                        .map((e) => e.trim())
+                        .where((e) => e.isNotEmpty)
+                        .toList();
                     await ref.read(supplierRepositoryProvider).upsertCustomFieldDefinition(
                           CustomFieldDefinition(
-                            id: '',
+                            id: editingDef?.id ?? '',
                             fieldName: fieldName,
                             labelName: label,
                             type: selectedType,
                             required: required,
+                            visibleOnline: visibleOnline,
+                            hasValues: editingDef?.hasValues ?? false,
+                            options: parsedOpts,
                           ),
                         );
                     ref.invalidate(supplierCustomFieldDefinitionsProvider);
@@ -613,6 +760,9 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      labelCtrl.dispose();
+      optionsCtrl.dispose();
+    });
   }
 }

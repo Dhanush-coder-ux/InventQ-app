@@ -333,5 +333,235 @@ void main() {
         isA<ApiDashboardRepository>(),
       );
     });
+
+    test('paginates orders beyond 100 records without truncation', () async {
+      final nowIso = DateTime.now().toIso8601String();
+      final requestedOffsets = <int>[];
+      final repo = _buildRepo((req) async {
+        if (req.path == '/analytics-dashboard/') {
+          return _json({'overview': {}, 'trends': {}});
+        }
+        if (req.path.startsWith('/orders/')) {
+          final offset = (req.queryParameters['offset'] as int?) ?? 1;
+          final limit = (req.queryParameters['limit'] as int?) ?? 200;
+          requestedOffsets.add(offset);
+          final count = offset == 1 ? limit : 50; // 200 + 50 = 250 total orders
+          return _json(
+            List.generate(count, (i) {
+              final idx = (offset - 1) * limit + i + 1;
+              return {
+                'id': 'ord_$idx',
+                'created_at': nowIso,
+                'status': 'COMPLETED',
+                'total_amount': 100.0,
+                'payment_method': 'CASH',
+                'items': [
+                  {
+                    'product_id': 'p1',
+                    'name': 'Item',
+                    'quantity': 1,
+                    'sell_price': 100.0,
+                    'buy_price': 60.0,
+                  }
+                ],
+              };
+            }),
+          );
+        }
+        return _json([]);
+      });
+
+      final data = await repo.getDashboardData(
+        shopId: 'shop_1',
+        period: DashboardPeriod.today,
+        isGstRegistered: false,
+      );
+
+      expect(requestedOffsets, equals([1, 2]));
+      expect(data.kpis.totalOrders, 250);
+      expect(data.kpis.displayedRevenue, 25000.0);
+    });
+
+    test('allocates partial refund proportionally across split payments', () async {
+      final nowIso = DateTime.now().toIso8601String();
+      final repo = _buildRepo((req) async {
+        if (req.path == '/analytics-dashboard/') {
+          return _json({'overview': {}, 'trends': {}});
+        }
+        if (req.path.startsWith('/orders/')) {
+          return _json([
+            {
+              'id': 'ord_split',
+              'created_at': nowIso,
+              'status': 'PARTIALLY_RETURNED',
+              'total_amount': 1000.0,
+              'refund_amount': 200.0,
+              'payment_infos': {
+                'CASH': {'amount': 600.0},
+                'UPI': {'amount': 400.0},
+              },
+              'items': [
+                {
+                  'product_id': 'p1',
+                  'name': 'Item A',
+                  'quantity': 5,
+                  'returned_quantity': 1,
+                  'sell_price': 200.0,
+                  'buy_price': 120.0,
+                }
+              ],
+            }
+          ]);
+        }
+        return _json([]);
+      });
+
+      final data = await repo.getDashboardData(
+        shopId: 'shop_1',
+        period: DashboardPeriod.today,
+        isGstRegistered: false,
+      );
+
+      final cash = data.paymentBreakdown.firstWhere((e) => e.method == 'Cash');
+      final upi = data.paymentBreakdown.firstWhere((e) => e.method == 'UPI');
+      // 200 refund split 60/40 => Cash 600 - 120 = 480, UPI 400 - 80 = 320
+      expect(cash.amount, closeTo(480.0, 0.01));
+      expect(upi.amount, closeTo(320.0, 0.01));
+      expect(data.kpis.displayedRevenue, closeTo(800.0, 0.01));
+      expect(data.kpis.partiallyReturnedOrdersCount, 1);
+      expect(data.kpis.fullyReturnedOrdersCount, 0);
+    });
+
+    test('computes Net Purchase from {purchases: [...]} envelope, item_infos, string numbers, returns, and pending outstanding', () async {
+      final nowIso = DateTime.now().toIso8601String();
+      int? firstPurchaseOffset;
+      final repo = _buildRepo((req) async {
+        if (req.path == '/analytics-dashboard/') {
+          return _json({
+            'overview': {
+              'purchase': {
+                'total_purchase': 0,
+                'total_purchase_amounts': 0,
+                'total_purchase_stocks': 0,
+                'total_outstanding_amounts': 0,
+              },
+              'supplier': {
+                'total_outstandings': '80000000.00',
+              },
+            },
+            'trends': {},
+          });
+        }
+        if (req.path.startsWith('/purchases/by/shop/')) {
+          firstPurchaseOffset = req.queryParameters['offset'] as int?;
+          return _json({
+            'purchases': [
+              {
+                'id': 'pur_1',
+                'purchase_date': nowIso,
+                'status': 'COMPLETED',
+                'payment_status': 'PENDING',
+                'item_infos': {
+                  'total_pur_cost': '80000000.00',
+                  'total_gst_amount': '0',
+                  'total_stocks': '200',
+                },
+                'items': [
+                  {'product_id': 'p1', 'quantity': '120', 'total_amount': '48000000'},
+                  {'product_id': 'p2', 'quantity': '80', 'total_amount': '32000000'},
+                ],
+              }
+            ],
+          });
+        }
+        return _json([]);
+      });
+
+      final data = await repo.getDashboardData(
+        shopId: 'shop_1',
+        period: DashboardPeriod.month,
+        isGstRegistered: true,
+      );
+
+      expect(firstPurchaseOffset, isNull);
+      expect(data.kpis.displayedPurchase, closeTo(80000000.0, 0.01));
+      expect(data.kpis.totalPurchaseCount, 1);
+      expect(data.kpis.totalPurchaseStocks, 200);
+      expect(data.kpis.supplierPayables, closeTo(80000000.0, 0.01));
+    });
+
+    test('computes Net Purchase excl. GST with GST-inclusive records, returns, debit notes, and empty/null safety', () async {
+      final nowIso = DateTime.now().toIso8601String();
+      final repo = _buildRepo((req) async {
+        if (req.path == '/analytics-dashboard/') {
+          return _json({'overview': {}, 'trends': {}});
+        }
+        if (req.path.startsWith('/purchases/by/shop/')) {
+          return _json([
+            {
+              'id': 'pur_gst_1',
+              'created_at': nowIso,
+              'status': 'COMPLETED',
+              'payment_status': 'PENDING',
+              'total_amount': '11800.00',
+              'gst_amount': '1800.00',
+              'items': [
+                {'product_id': 'p1', 'quantity': 10, 'total_amount': 11800},
+              ],
+              'returns': [
+                {'total_return_amount': '1180.00', 'gst_amount': '180.00', 'items': [{'quantity': 1}]},
+              ],
+            },
+            {
+              'id': 'pur_gst_2',
+              'created_at': nowIso,
+              'status': 'COMPLETED',
+              'payment_status': 'PAID',
+              'grand_total': 5900,
+              'tax_amount': 900,
+              'items': [
+                {'product_id': 'p2', 'quantity': 5, 'total_amount': 5900},
+              ],
+              'debit_notes': [
+                {'amount': 590},
+              ],
+            },
+            {
+              // Null/missing fields should not crash
+              'id': 'pur_empty_fields',
+              'created_at': nowIso,
+              'status': 'COMPLETED',
+            },
+          ]);
+        }
+        return _json([]);
+      });
+
+      final data = await repo.getDashboardData(
+        shopId: 'shop_1',
+        period: DashboardPeriod.month,
+        isGstRegistered: true,
+      );
+
+      // pur_gst_1: 11800 - 1180 = 10620 (excl GST: 10620 - (1800 - 180) = 9000)
+      // pur_gst_2: 5900 - 590 = 5310 (GST proportional: 900 - 90 = 810, excl GST: 4500)
+      // Total excl GST = 13500
+      expect(data.kpis.displayedPurchase, closeTo(13500.0, 0.01));
+      expect(data.kpis.totalPurchaseReturns, closeTo(1770.0, 0.01));
+      expect(data.kpis.totalPurchaseCount, 3);
+      expect(data.kpis.totalPurchaseStocks, 14); // 10 - 1 + 5
+      expect(data.kpis.supplierPayables, closeTo(10620.0, 0.01)); // pur_gst_1 pending net
+
+      // Empty dataset safety
+      final emptyRepo = _buildRepo((_) async => _json([]));
+      final emptyData = await emptyRepo.getDashboardData(
+        shopId: 'shop_1',
+        period: DashboardPeriod.month,
+      );
+      expect(emptyData.kpis.displayedPurchase, 0.0);
+      expect(emptyData.kpis.totalPurchaseCount, 0);
+      expect(emptyData.kpis.totalPurchaseStocks, 0);
+      expect(emptyData.kpis.supplierPayables, 0.0);
+    });
   });
 }

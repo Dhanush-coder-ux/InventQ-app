@@ -5,8 +5,10 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../../data/models/payment_split_model.dart';
 import '../../data/providers/pos_controller.dart';
+import '../../data/services/document_field_resolver.dart';
 import 'attach_customer_sheet.dart';
 import 'bill_discount_dialog.dart';
 
@@ -340,7 +342,18 @@ class PosPaymentTab extends ConsumerWidget {
                   onPressed: posState.isLoading
                       ? null
                       : () async {
-                          final sale = await posNotifier.checkoutInvoice();
+                          final invFields =
+                              ref.read(invoiceTemplateProvider).valueOrNull?.fields ??
+                                  const [];
+                          final answers = await promptDocumentCustomFields(
+                            context,
+                            fields: invFields,
+                            title: 'Invoice Details',
+                          );
+                          if (answers == null) return;
+                          final sale = await posNotifier.checkoutInvoice(
+                            documentCustomFields: answers,
+                          );
                           if (sale != null) onOrderConfirmed();
                         },
                 ),
@@ -354,7 +367,18 @@ class PosPaymentTab extends ConsumerWidget {
                   onPressed: posState.isLoading
                       ? null
                       : () async {
-                          final sale = await posNotifier.checkoutBill();
+                          final billFields =
+                              ref.read(receiptTemplateProvider).valueOrNull?.customFields ??
+                                  const [];
+                          final answers = await promptDocumentCustomFields(
+                            context,
+                            fields: billFields,
+                            title: 'Bill / Receipt Details',
+                          );
+                          if (answers == null) return;
+                          final sale = await posNotifier.checkoutBill(
+                            documentCustomFields: answers,
+                          );
                           if (sale != null) onOrderConfirmed();
                         },
                 ),

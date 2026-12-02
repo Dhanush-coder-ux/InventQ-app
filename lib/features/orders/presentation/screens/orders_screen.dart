@@ -178,13 +178,6 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                       child: ChoiceChip(
                         selected: isSelected,
                         showCheckmark: false,
-                        backgroundColor: Colors.white,
-                        selectedColor: AppColors.blueLighter,
-                        side: BorderSide(
-                          color: isSelected
-                              ? AppColors.bluePrimary
-                              : AppColors.border,
-                        ),
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -192,8 +185,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                               tab.label,
                               style: AppTypography.captionBold.copyWith(
                                 color: isSelected
-                                    ? AppColors.bluePrimary
-                                    : AppColors.textSecondary,
+                                    ? AppColors.chipSelectedText
+                                    : AppColors.chipUnselectedText,
                               ),
                             ),
                             if (count != null) ...[
