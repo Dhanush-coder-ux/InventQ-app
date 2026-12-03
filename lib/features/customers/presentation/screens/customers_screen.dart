@@ -217,12 +217,6 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                               onSelected: (_) => ref
                                   .read(customerListFilterProvider.notifier)
                                   .state = f,
-                              selectedColor: AppColors.primaryLighter,
-                              checkmarkColor: AppColors.primary,
-                              labelStyle: AppTypography.caption.copyWith(
-                                color: selected ? AppColors.primary : AppColors.textSecondary,
-                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                              ),
                             ),
                           );
                         }).toList(),
@@ -411,11 +405,7 @@ class _CustomerListCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (customer.gstNumber != null)
-                      const AppBadge(
-                        label: 'GST',
-                        type: AppBadgeType.info,
-                        showDot: false,
-                      ),
+                      const AttributeBadge.gst(),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -444,16 +434,18 @@ class _CustomerListCard extends StatelessWidget {
               Text(
                 '₹${customer.outstanding.toStringAsFixed(2)}',
                 style: AppTypography.monoBold.copyWith(
-                  color: customer.hasOutstanding ? AppColors.error : AppColors.success,
+                  color: customer.hasOutstanding
+                      ? PaymentStatusColors.pending.effectiveTableText
+                      : PaymentStatusColors.paid.effectiveTableText,
                 ),
               ),
               const SizedBox(height: 2),
-              AppBadge(
+              StatusBadge(
                 label: customer.hasOutstanding ? 'Outstanding' : 'Cleared',
-                type: customer.hasOutstanding
-                    ? AppBadgeType.error
-                    : AppBadgeType.success,
-                showDot: false,
+                style: customer.hasOutstanding
+                    ? PaymentStatusColors.pending
+                    : PaymentStatusColors.paid,
+                compact: true,
               ),
             ],
           ),

@@ -211,7 +211,6 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                       child: ChoiceChip(
                         label: Text(st.label),
                         selected: selected,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => ref.read(supplierFilterProvider.notifier).state =
                             filter.copyWith(status: st),
                       ),
@@ -328,7 +327,6 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                     return ChoiceChip(
                       label: Text(s.label),
                       selected: status == s,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setModalState(() => status = s),
                     );
                   }).toList(),
@@ -349,7 +347,6 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                       return ChoiceChip(
                         label: Text(t.label),
                         selected: type == t,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => setModalState(() => type = t),
                       );
                     }),
@@ -547,10 +544,17 @@ class _SupplierCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              AppBadge(
-                label: supplier.type.label,
-                type: AppBadgeType.info,
-                showDot: false,
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 115),
+                  child: StatusBadge(
+                    label: supplier.type.label,
+                    style: DigitalStoreStatusColors.onStore,
+                    compact: true,
+                    showDot: false,
+                  ),
+                ),
               ),
             ],
           ),

@@ -116,13 +116,17 @@ class InventoryOverviewCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
-                      color: AppColors.warningBg,
+                      color: StockStatusColors.lowStock.background,
                       borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      border: Border.all(color: AppColors.warning.withAlpha(60)),
+                      border: Border.all(color: StockStatusColors.lowStock.border),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.warning),
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: StockStatusColors.lowStock.dot,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Column(
@@ -130,16 +134,25 @@ class InventoryOverviewCard extends StatelessWidget {
                             children: [
                               Text(
                                 '${inventory.lowStockCount} Low Stock',
-                                style: AppTypography.captionBold.copyWith(color: const Color(0xFF92400E)),
+                                style: AppTypography.captionBold.copyWith(
+                                  color: StockStatusColors.lowStock.text,
+                                ),
                               ),
                               Text(
                                 'Needs reorder',
-                                style: AppTypography.caption.copyWith(color: const Color(0xFFB45309), fontSize: 10),
+                                style: AppTypography.caption.copyWith(
+                                  color: StockStatusColors.lowStock.effectiveTableText,
+                                  fontSize: 10,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFFB45309)),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: StockStatusColors.lowStock.effectiveTableText,
+                        ),
                       ],
                     ),
                   ),
@@ -153,13 +166,17 @@ class InventoryOverviewCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
-                      color: AppColors.errorBg,
+                      color: StockStatusColors.outOfStock.background,
                       borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      border: Border.all(color: AppColors.error.withAlpha(60)),
+                      border: Border.all(color: StockStatusColors.outOfStock.border),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.error),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 16,
+                          color: StockStatusColors.outOfStock.dot,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Column(
@@ -167,16 +184,25 @@ class InventoryOverviewCard extends StatelessWidget {
                             children: [
                               Text(
                                 '${inventory.outOfStockCount} Out of Stock',
-                                style: AppTypography.captionBold.copyWith(color: AppColors.error),
+                                style: AppTypography.captionBold.copyWith(
+                                  color: StockStatusColors.outOfStock.text,
+                                ),
                               ),
                               Text(
                                 'Zero availability',
-                                style: AppTypography.caption.copyWith(color: AppColors.error.withAlpha(200), fontSize: 10),
+                                style: AppTypography.caption.copyWith(
+                                  color: StockStatusColors.outOfStock.effectiveTableText,
+                                  fontSize: 10,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.error),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: StockStatusColors.outOfStock.effectiveTableText,
+                        ),
                       ],
                     ),
                   ),

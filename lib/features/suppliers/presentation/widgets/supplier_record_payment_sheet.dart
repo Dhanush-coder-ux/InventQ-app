@@ -298,10 +298,6 @@ class _SupplierRecordPaymentSheetState
                   return ChoiceChip(
                     label: Text(m.label),
                     selected: active,
-                    selectedColor: AppColors.primaryLighter,
-                    labelStyle: AppTypography.buttonSmall.copyWith(
-                      color: active ? AppColors.primary : AppColors.textSecondary,
-                    ),
                     onSelected: (_) => setState(() => _method = m),
                   );
                 }).toList(),

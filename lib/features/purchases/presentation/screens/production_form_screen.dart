@@ -515,7 +515,6 @@ class _ProductionFormScreenState extends ConsumerState<ProductionFormScreen> {
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _allocationMethod == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _allocationMethod = m),
                     );
                   }).toList(),
@@ -540,7 +539,6 @@ class _ProductionFormScreenState extends ConsumerState<ProductionFormScreen> {
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _paymentMethod == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _paymentMethod = m),
                     );
                   }).toList(),

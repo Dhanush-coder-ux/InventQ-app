@@ -270,9 +270,6 @@ class _HardwareKeyboardShortcutHostState
       case 'nav_settings':
         widget.router.go('/settings');
         return true;
-      case 'shortcuts_help':
-        widget.router.go('/settings/shortcuts');
-        return true;
       case 'prod_add_new':
         widget.router.go('/products/add');
         return true;

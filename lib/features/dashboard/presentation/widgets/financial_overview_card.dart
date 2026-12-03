@@ -82,9 +82,9 @@ class FinancialOverviewCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: PurchaseStatusColors.completed.background,
                       borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                      border: Border.all(color: PurchaseStatusColors.completed.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,16 +133,20 @@ class FinancialOverviewCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF7ED),
+                      color: PaymentStatusColors.pending.background,
                       borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      border: Border.all(color: const Color(0xFFFED7AA)),
+                      border: Border.all(color: PaymentStatusColors.pending.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.arrow_upward_rounded, size: 14, color: Color(0xFFC2410C)),
+                            Icon(
+                              Icons.arrow_upward_rounded,
+                              size: 14,
+                              color: PaymentStatusColors.pending.effectiveTableText,
+                            ),
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
@@ -150,7 +154,7 @@ class FinancialOverviewCard extends StatelessWidget {
                                 style: AppTypography.caption.copyWith(
                                   fontSize: 9,
                                   fontWeight: FontWeight.w600,
-                                  color: const Color(0xFFC2410C),
+                                  color: PaymentStatusColors.pending.effectiveTableText,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

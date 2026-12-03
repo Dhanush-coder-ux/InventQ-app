@@ -299,14 +299,19 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                               ),
                               const SizedBox(width: AppSpacing.xs),
                               if (b.isExpired)
-                                const AppBadge(label: 'EXPIRED', variant: BadgeVariant.error)
+                                const StatusBadge(
+                                  label: 'EXPIRED',
+                                  style: PurchaseStatusColors.cancelled,
+                                  compact: true,
+                                )
                               else if (b.isNearExpiry)
-                                AppBadge(
+                                StatusBadge(
                                   label: 'Exp in ${b.daysUntilExpiry}d',
-                                  variant: BadgeVariant.warning,
+                                  style: StockStatusColors.lowStock,
+                                  compact: true,
                                 )
                               else
-                                const AppBadge(label: 'Active', variant: BadgeVariant.success),
+                                StatusBadge.product(isActive: true, compact: true),
                             ],
                           ),
                           const SizedBox(height: 2),

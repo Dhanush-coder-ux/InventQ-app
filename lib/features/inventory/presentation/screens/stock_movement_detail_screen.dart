@@ -37,12 +37,14 @@ class StockMovementDetailScreen extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isPositive ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                  color: isPositive
+                      ? TransactionTypeColors.purchase.background
+                      : StockStatusColors.outOfStock.background,
                   borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
                   border: Border.all(
                     color: isPositive
-                        ? const Color(0xFF16A34A).withValues(alpha: 0.3)
-                        : const Color(0xFFDC2626).withValues(alpha: 0.3),
+                        ? TransactionTypeColors.purchase.border
+                        : StockStatusColors.outOfStock.border,
                   ),
                 ),
                 child: Column(
@@ -51,23 +53,30 @@ class StockMovementDetailScreen extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: record.type.backgroundColor,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: record.type.color.withValues(alpha: 0.3)),
+                            color: record.type.semanticStyle.background,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: record.type.semanticStyle.border),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(record.type.icon, size: 14, color: record.type.color),
-                              const SizedBox(width: 4),
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: record.type.dotColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
                               Text(
                                 record.type.label,
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: record.type.color,
+                                  color: record.type.semanticStyle.text,
                                 ),
                               ),
                             ],
@@ -90,7 +99,9 @@ class StockMovementDetailScreen extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w900,
-                        color: isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                        color: isPositive
+                            ? TransactionTypeColors.positiveQtyText
+                            : TransactionTypeColors.negativeQtyText,
                       ),
                     ),
                     Text(
@@ -115,18 +126,22 @@ class StockMovementDetailScreen extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
                           Expanded(
-                            child: _statBox('Opening Stock', record.stocksBefore.toInt().toString(), const Color(0xFF64748B)),
+                            child: _statBox('Opening Stock', record.stocksBefore.toInt().toString(), AppColors.textSecondary),
                           ),
                           Icon(
                             isPositive ? Icons.add_rounded : Icons.remove_rounded,
                             size: 16,
-                            color: isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                            color: isPositive
+                                ? TransactionTypeColors.positiveQtyText
+                                : TransactionTypeColors.negativeQtyText,
                           ),
                           Expanded(
                             child: _statBox(
                               'Impact',
                               record.formattedQuantity,
-                              isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                              isPositive
+                                  ? TransactionTypeColors.positiveQtyText
+                                  : TransactionTypeColors.negativeQtyText,
                             ),
                           ),
                           const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.textLight),

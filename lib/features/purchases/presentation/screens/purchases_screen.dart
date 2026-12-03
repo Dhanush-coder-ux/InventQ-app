@@ -188,7 +188,6 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
                       return ChoiceChip(
                         label: Text(s.label),
                         selected: status == s,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => setModalState(() => status = s),
                       );
                     }),
@@ -213,7 +212,6 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
                       return ChoiceChip(
                         label: Text(ps.label),
                         selected: payStatus == ps,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => setModalState(() => payStatus = ps),
                       );
                     }),
@@ -240,7 +238,6 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
                       return ChoiceChip(
                         label: Text(pm.label),
                         selected: payMethod == pm,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => setModalState(() => payMethod = pm),
                       );
                     }),
@@ -402,7 +399,6 @@ class _InvoicesTab extends ConsumerWidget {
                   child: ChoiceChip(
                     label: Text(tab.label),
                     selected: filter.kpiTab == tab,
-                    selectedColor: AppColors.primaryLighter,
                     onSelected: (_) => ref.read(purchaseFilterProvider.notifier).state =
                         filter.copyWith(kpiTab: tab),
                   ),
@@ -477,9 +473,11 @@ class _InvoicesTab extends ConsumerWidget {
                             ),
                             if (po.hasReturns) ...[
                               const SizedBox(height: 6),
-                              AppBadge(
-                                label: 'Returned ${_inr.format(po.totalReturnAmount)}',
-                                type: AppBadgeType.purchaseReturn,
+                              StatusBadge.returned(
+                                label: po.totalReturnAmount < po.grandTotal
+                                    ? 'Partially returned · ${_inr.format(po.totalReturnAmount)}'
+                                    : 'Returned ${_inr.format(po.totalReturnAmount)}',
+                                compact: true,
                               ),
                             ],
                             const Divider(height: 16),
@@ -502,7 +500,9 @@ class _InvoicesTab extends ConsumerWidget {
                                       Text(
                                         _inr.format(due),
                                         style: AppTypography.monoBold.copyWith(
-                                          color: due > 0.009 ? AppColors.error : AppColors.success,
+                                          color: due > 0.009
+                                              ? PaymentStatusColors.pending.effectiveTableText
+                                              : PurchaseStatusColors.completed.effectiveTableText,
                                         ),
                                       ),
                                     ],
@@ -543,18 +543,15 @@ class _InvoicesTab extends ConsumerWidget {
 
   Widget _statusBadge(PurchaseModel po) {
     if (po.status == PurchaseStatus.cancelled) {
-      return const AppBadge(label: 'Cancelled', type: AppBadgeType.error);
+      return StatusBadge.purchase('Cancelled', compact: true);
     }
     if (po.status == PurchaseStatus.draft) {
-      return const AppBadge(label: 'Draft', type: AppBadgeType.neutral);
+      return StatusBadge.purchase('Draft', compact: true);
     }
-    switch (po.paymentStatus) {
-      case PurchasePaymentStatus.paid:
-        return const AppBadge(label: 'Paid', type: AppBadgeType.success);
-      case PurchasePaymentStatus.partial:
-        return const AppBadge(label: 'Partial', type: AppBadgeType.warning);
-      default:
-        return const AppBadge(label: 'Pending Pay', type: AppBadgeType.error);
-    }
+    return PaymentStatusBadge(
+      totalAmount: po.effectiveNetTotal,
+      paidAmount: po.paidAmount,
+      compact: true,
+    );
   }
 }

@@ -558,7 +558,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Billing History'));
+      await tester.tap(find.text('Billing History').first);
       await tester.pumpAndSettle();
       expect(find.text('Active Plan'), findsOneWidget);
       expect(find.text('Next Renewal'), findsOneWidget);

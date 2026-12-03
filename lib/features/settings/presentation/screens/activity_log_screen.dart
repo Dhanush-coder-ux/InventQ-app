@@ -95,7 +95,6 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
                     child: ChoiceChip(
                       label: Text(a.label),
                       selected: selectedAction == a,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) {
                         setState(() => _visibleCount = _pageSize);
                         ref.read(auditActionFilterProvider.notifier).state = a;
@@ -114,7 +113,6 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
                   ChoiceChip(
                     label: const Text('All Modules'),
                     selected: selectedModule == null,
-                    selectedColor: AppColors.primaryLighter,
                     onSelected: (_) {
                       setState(() => _visibleCount = _pageSize);
                       ref.read(auditModuleFilterProvider.notifier).state = null;
@@ -127,7 +125,6 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
                       child: ChoiceChip(
                         label: Text(m.label),
                         selected: selectedModule == m,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) {
                           setState(() => _visibleCount = _pageSize);
                           ref.read(auditModuleFilterProvider.notifier).state = m;
@@ -246,14 +243,14 @@ class _AuditLogCardState extends State<_AuditLogCard> {
   }
 
   AppBadgeType _actionBadgeType(AuditLogEntry e) {
-    if (e.isSalesEvent) return AppBadgeType.success;
+    if (e.isSalesEvent) return AppBadgeType.sales;
     switch (e.action) {
       case 'create':
         return AppBadgeType.success;
       case 'update':
-        return AppBadgeType.info;
+        return AppBadgeType.stockAdjustment;
       case 'return':
-        return AppBadgeType.warning;
+        return AppBadgeType.salesReturn;
       case 'delete':
         return AppBadgeType.error;
       default:

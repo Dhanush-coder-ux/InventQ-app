@@ -49,8 +49,7 @@ import '../../features/settings/presentation/screens/receipt_printer_settings_sc
 import '../../features/settings/presentation/screens/bill_receipt_settings_screen.dart';
 import '../../features/settings/presentation/screens/invoice_template_settings_screen.dart';
 import '../../features/settings/presentation/screens/custom_fields_settings_screen.dart';
-import '../../features/settings/presentation/screens/prefixes_catalog_settings_screen.dart';
-import '../../features/settings/presentation/screens/keyboard_shortcuts_screen.dart';
+import '../../features/settings/presentation/screens/dropdown_settings_screen.dart';
 import '../../features/settings/presentation/screens/subscription_plans_screen.dart';
 import '../../features/settings/presentation/screens/activity_log_screen.dart';
 import '../../features/settings/presentation/screens/legal_document_screen.dart';
@@ -664,20 +663,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const ReceiptPrinterSettingsScreen(),
       ),
       GoRoute(
-        path: '/settings/prefixes',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const PrefixesCatalogSettingsScreen(),
-      ),
-      GoRoute(
         path: '/settings/dropdowns',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) =>
-            const PrefixesCatalogSettingsScreen(initialTab: 1),
-      ),
-      GoRoute(
-        path: '/settings/shortcuts',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const KeyboardShortcutsScreen(),
+        builder: (context, state) => const DropdownSettingsScreen(),
       ),
       GoRoute(
         path: '/settings/subscription',

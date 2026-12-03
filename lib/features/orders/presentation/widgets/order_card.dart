@@ -63,25 +63,25 @@ class OrderCard extends StatelessWidget {
                             vertical: 3.5,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.warningBg,
+                            color: StockStatusColors.lowStock.background,
                             borderRadius: BorderRadius.circular(AppRadii.full),
                             border: Border.all(
-                              color: AppColors.warning.withValues(alpha: 0.5),
+                              color: StockStatusColors.lowStock.border,
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.local_shipping_outlined,
                                 size: 12,
-                                color: Color(0xFFB45309),
+                                color: StockStatusColors.lowStock.text,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 'VERIFY',
                                 style: AppTypography.caption.copyWith(
-                                  color: const Color(0xFFB45309),
+                                  color: StockStatusColors.lowStock.text,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 10,
                                   letterSpacing: 0.4,

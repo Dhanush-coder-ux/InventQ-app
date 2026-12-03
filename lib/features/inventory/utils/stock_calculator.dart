@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/core/theme/semantic_colors.dart';
+import 'package:mobile_app/core/widgets/semantic_badges.dart' show SemanticStockState;
 
 enum StockStatusType {
   inStock,
   lowStock,
   outOfStock,
+  neverStocked,
   notTracked;
 
   String get label {
@@ -14,36 +17,46 @@ enum StockStatusType {
         return 'Low stock';
       case StockStatusType.outOfStock:
         return 'Out of stock';
+      case StockStatusType.neverStocked:
+        return 'Never stocked';
       case StockStatusType.notTracked:
-        return 'Stock Not Tracked';
+        return 'Not tracked';
     }
   }
 
-  Color get color {
+  SemanticStockState get semanticState {
     switch (this) {
       case StockStatusType.inStock:
-        return const Color(0xFF286038); // Forest green
+        return SemanticStockState.inStock;
       case StockStatusType.lowStock:
-        return const Color(0xFFB45309); // Amber
+        return SemanticStockState.lowStock;
       case StockStatusType.outOfStock:
-        return const Color(0xFFDC2626); // Rose / Red
+        return SemanticStockState.outOfStock;
+      case StockStatusType.neverStocked:
+        return SemanticStockState.neverStocked;
       case StockStatusType.notTracked:
-        return const Color(0xFF64748B); // Slate
+        return SemanticStockState.notTracked;
     }
   }
 
-  Color get backgroundColor {
+  SemanticBadgeStyle get semanticStyle {
     switch (this) {
       case StockStatusType.inStock:
-        return const Color(0xFFEAF4E6); // Light sage
+        return StockStatusColors.inStock;
       case StockStatusType.lowStock:
-        return const Color(0xFFFEF3C7); // Amber light
+        return StockStatusColors.lowStock;
       case StockStatusType.outOfStock:
-        return const Color(0xFFFEE2E2); // Rose light
+        return StockStatusColors.outOfStock;
+      case StockStatusType.neverStocked:
+        return StockStatusColors.neverStocked;
       case StockStatusType.notTracked:
-        return const Color(0xFFF1F5F9); // Slate light
+        return StockStatusColors.notTracked;
     }
   }
+
+  Color get color => semanticStyle.effectiveTableText;
+
+  Color get backgroundColor => semanticStyle.background;
 }
 
 enum ExpiryStatus {

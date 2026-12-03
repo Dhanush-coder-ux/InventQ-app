@@ -310,19 +310,6 @@ class _ProductFilterSheetState extends State<ProductFilterSheet> {
       label: Text(label),
       selected: selected,
       onSelected: (_) => onSelected(),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-        color: selected ? Colors.white : AppColors.textPrimary,
-      ),
-      selectedColor: AppColors.primary,
-      backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-        side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
-        ),
-      ),
     );
   }
 }

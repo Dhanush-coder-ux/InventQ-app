@@ -184,13 +184,14 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
                                     const SizedBox(height: 4),
                                     Wrap(
                                       spacing: 6,
+                                      runSpacing: 4,
                                       children: [
                                         if (p.hasVariants)
-                                          const AppBadge(label: 'Variants', type: AppBadgeType.info, showDot: false),
+                                          const AttributeBadge.variant(),
                                         if (p.batchTracking)
-                                          const AppBadge(label: 'Batch', type: AppBadgeType.warning, showDot: false),
+                                          const AttributeBadge.batch(),
                                         if (p.serialTracking)
-                                          const AppBadge(label: 'Serial', type: AppBadgeType.purchase, showDot: false),
+                                          const AttributeBadge.serialTracked(),
                                       ],
                                     ),
                                   ],
@@ -448,7 +449,7 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (item.variantName != null) ...[
-                AppBadge(label: 'Variant: ${item.variantName}', type: AppBadgeType.info),
+                AttributeBadge.variant(label: 'Variant: ${item.variantName}'),
                 const SizedBox(height: 10),
               ],
               if (errorMsg != null) ...[
@@ -509,7 +510,6 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                   return ChoiceChip(
                     label: Text(m.shortLabel),
                     selected: marginMode == m,
-                    selectedColor: AppColors.primaryLighter,
                     onSelected: (_) => setState(() => marginMode = m),
                   );
                 }).toList(),

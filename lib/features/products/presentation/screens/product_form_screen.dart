@@ -1482,7 +1482,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
-                      onPressed: () => context.push('/settings/custom-fields'),
+                      onPressed: () async {
+                        await context.push('/settings/custom-fields');
+                        if (mounted) {
+                          await _loadCustomFieldDefinitions();
+                        }
+                      },
                       icon: const Icon(Icons.settings_outlined, size: 16),
                       label: const Text('Manage Fields'),
                     ),

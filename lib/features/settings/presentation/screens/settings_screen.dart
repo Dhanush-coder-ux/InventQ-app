@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../navigation/presentation/widgets/shop_switcher_sheet.dart';
+import '../../data/models/settings_model.dart';
 import '../../data/providers/settings_providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -72,7 +73,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
 
     final planDesc = subAsync.when(
-      data: (s) => '${s.planName} · ${s.usage.currentUsers}/${s.usage.maxUsers} seats used',
+      data: (s) {
+        final maxU = s.usage.maxUsers;
+        final seatText = (maxU == null || maxU < 0)
+            ? '${s.usage.currentUsers} active users'
+            : '${s.usage.currentUsers}/$maxU seats used';
+        return '${s.planName} · $seatText';
+      },
       loading: () => 'Plan limits & billing history',
       error: (_, _) => 'Manage subscription plan',
     );
@@ -196,9 +203,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Icons.tune_rounded,
                     onTap: () => context.push('/settings/custom-fields'),
                   ),
-                if (matches('Business Profile & GST', gstDesc))
+                if (matches('GST Configuration Business Profile', gstDesc))
                   _settingItem(
-                    'Business Profile & GST',
+                    'GST Configuration',
                     gstDesc,
                     Icons.percent_rounded,
                     onTap: () => context.push('/settings/business'),
@@ -230,39 +237,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Icons.point_of_sale_outlined,
                     onTap: () => context.push('/settings/bill-settings'),
                   ),
-                if (matches('Printers & Receipt Templates', printersDesc))
+                if (matches('Printers Config Receipt Templates', printersDesc))
                   _settingItem(
-                    'Printers & Receipt Templates',
+                    'Printers Config',
                     printersDesc,
                     Icons.print_outlined,
                     onTap: () => context.push('/settings/printers'),
-                  ),
-                if (matches('ID Prefixes & Custom Lists', 'BIL-0001'))
-                  _settingItem(
-                    'ID Prefixes & Custom Lists',
-                    'Sequence numbers (BIL-0001), categories & units',
-                    Icons.tag_rounded,
-                    onTap: () => context.push('/settings/prefixes'),
                   ),
               ],
             ),
 
             _settingGroup(
-              'Workspace, Shortcuts & Audit',
+              'Workspace & Billing',
               [
-                if (matches('Activity Audit Log', auditDesc))
+                if (matches('Activity Log Audit', auditDesc))
                   _settingItem(
-                    'Activity Audit Log',
+                    'Activity Log',
                     auditDesc,
                     Icons.history_rounded,
                     onTap: () => context.push('/settings/activity-log'),
-                  ),
-                if (matches('Keyboard Shortcuts', 'External keyboard POS shortcuts'))
-                  _settingItem(
-                    'Keyboard Shortcuts',
-                    '23 POS & navigation shortcuts for hardware keyboards',
-                    Icons.keyboard_outlined,
-                    onTap: () => context.push('/settings/shortcuts'),
                   ),
                 if (matches('Plans & Billing', planDesc))
                   _settingItem(
@@ -270,10 +263,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     planDesc,
                     Icons.workspace_premium_outlined,
                     trailing: subAsync.valueOrNull != null
-                        ? AppBadge(
+                        ? StatusBadge(
                             label: subAsync.valueOrNull!.status.label,
-                            type: AppBadgeType.success,
-                            showDot: false,
+                            style: switch (subAsync.valueOrNull!.status) {
+                              SubscriptionStatus.active =>
+                                PurchaseStatusColors.completed,
+                              SubscriptionStatus.trialing =>
+                                PaymentStatusColors.partiallyPaid,
+                              SubscriptionStatus.pending ||
+                              SubscriptionStatus.pastDue =>
+                                PaymentStatusColors.pending,
+                              SubscriptionStatus.cancelled ||
+                              SubscriptionStatus.expired =>
+                                PurchaseStatusColors.cancelled,
+                            },
+                            compact: true,
                           )
                         : null,
                     onTap: () => context.push('/settings/subscription'),

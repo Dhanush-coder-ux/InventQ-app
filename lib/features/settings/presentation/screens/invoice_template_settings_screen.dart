@@ -367,7 +367,6 @@ class _InvoiceTemplateSettingsScreenState
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: d.signatureMode == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) =>
                           setState(() => _draft = d.copyWith(signatureMode: m)),
                     );
@@ -638,7 +637,6 @@ class _InvoiceTemplateSettingsScreenState
                   return ChoiceChip(
                     label: Text(s.label),
                     selected: d.paperSize == s,
-                    selectedColor: AppColors.primaryLighter,
                     onSelected: (_) =>
                         setState(() => _draft = d.copyWith(paperSize: s)),
                   );
@@ -651,7 +649,6 @@ class _InvoiceTemplateSettingsScreenState
                   return ChoiceChip(
                     label: Text(o.label),
                     selected: d.orientation == o,
-                    selectedColor: AppColors.primaryLighter,
                     onSelected: (_) =>
                         setState(() => _draft = d.copyWith(orientation: o)),
                   );

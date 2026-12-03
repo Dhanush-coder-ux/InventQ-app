@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+export 'semantic_colors.dart';
+
 class AppColors {
   AppColors._();
 
@@ -96,12 +98,16 @@ class AppColors {
   static const Color txAdjustmentText = Color(0xFF78430A);
   static const Color txAdjustmentDot = Color(0xFFF0A414);
 
-  // ─── Global Green Glassmorphism Chips ─────────────────────────────
-  static const Color chipSelectedPrimary = Color(0xFF246B45);
-  static const Color chipSelectedBg = Color(0xFFE8F2EB);
-  static const Color chipSelectedBorder = Color(0x52246B45);
-  static const Color chipSelectedText = Color(0xFF164A2E);
-  static const Color chipUnselectedBg = Color(0xFFF6F9F7);
-  static const Color chipUnselectedBorder = Color(0xFFD5E1D9);
-  static const Color chipUnselectedText = Color(0xFF43554B);
+  // ─── Global High-Contrast Filter & Choice Chips ───────────────────
+  static const Color chipSelectedPrimary = Color(0xFF197A45);
+  static const Color chipSelectedBg = Color(0xFFDBFBE8);
+  static const Color chipSelectedBorder = Color(0xFF7EE2A8);
+  static const Color chipSelectedText = Color(0xFF0F5132);
+  static const Color chipUnselectedBg = Color(0xFFFFFFFF);
+  static const Color chipUnselectedBorder = Color(0xFFCBD3DE);
+  static const Color chipUnselectedText = Color(0xFF38414F);
+  static const Color chipUnselectedIcon = Color(0xFF5A6472);
+  static const Color chipDisabledBg = Color(0xFFEEF1F5);
+  static const Color chipDisabledBorder = Color(0xFFCBD3DE);
+  static const Color chipDisabledText = Color(0xFF5A6472);
 }

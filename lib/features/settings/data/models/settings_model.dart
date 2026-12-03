@@ -641,8 +641,8 @@ class IdPrefixConfig {
 
 enum SubscriptionCycle {
   monthly('Monthly', 'mo', 1.0),
-  annual('Annual (Save 17%)', 'yr', 10.0),
-  biennial('2-Year (Save 25%)', '2yr', 18.0);
+  annual('Annual', 'yr', 10.0),
+  biennial('2-Year', '2yr', 18.0);
 
   final String label;
   final String shortUnit;
@@ -654,6 +654,7 @@ enum SubscriptionCycle {
 enum SubscriptionStatus {
   active('ACTIVE'),
   trialing('14-DAY TRIAL'),
+  pending('PENDING'),
   pastDue('PAST DUE'),
   expired('EXPIRED'),
   cancelled('CANCELLED');
@@ -675,6 +676,11 @@ class SubscriptionPlanItem {
   final int maxSkus;
   final int maxDigitalStores;
   final String? badge;
+  final String? buttonText;
+  final String currency;
+  final double gstPercent;
+  final String? annualSavingsText;
+  final String? biennialSavingsText;
   final List<String> features;
 
   const SubscriptionPlanItem({
@@ -689,8 +695,18 @@ class SubscriptionPlanItem {
     required this.maxSkus,
     required this.maxDigitalStores,
     this.badge,
+    this.buttonText,
+    this.currency = 'INR',
+    this.gstPercent = 18.0,
+    this.annualSavingsText,
+    this.biennialSavingsText,
     required this.features,
   });
+
+  bool get isUsersUnlimited => maxUsers < 0;
+  bool get isLocationsUnlimited => maxLocations < 0;
+  bool get isSkusUnlimited => maxSkus < 0;
+  bool get isDigitalStoresUnlimited => maxDigitalStores < 0;
 
   double priceForCycle(SubscriptionCycle cycle) {
     switch (cycle) {
@@ -706,13 +722,13 @@ class SubscriptionPlanItem {
 
 class PlanUsageMetrics {
   final int currentUsers;
-  final int maxUsers;
+  final int? maxUsers;
   final int currentLocations;
-  final int maxLocations;
+  final int? maxLocations;
   final int currentSkus;
-  final int maxSkus;
+  final int? maxSkus;
   final int currentDigitalStores;
-  final int maxDigitalStores;
+  final int? maxDigitalStores;
 
   const PlanUsageMetrics({
     required this.currentUsers,
@@ -726,16 +742,37 @@ class PlanUsageMetrics {
   });
 }
 
+class SubscriptionAddonTransactionItem {
+  final String addonId;
+  final String name;
+  final int quantity;
+  final double price;
+  final String billingCycle;
+
+  const SubscriptionAddonTransactionItem({
+    required this.addonId,
+    required this.name,
+    required this.quantity,
+    required this.price,
+    this.billingCycle = 'monthly',
+  });
+}
+
 class SubscriptionTransaction {
   final String id;
   final String receiptNo;
   final String planName;
   final SubscriptionCycle cycle;
   final double amount;
+  final double gstAmount;
+  final String? taxNote;
   final String status;
   final DateTime createdAt;
   final String? planId;
   final String? paymentMethod;
+  final String? paymentReference;
+  final String? invoiceUrl;
+  final List<SubscriptionAddonTransactionItem> addons;
 
   const SubscriptionTransaction({
     required this.id,
@@ -743,10 +780,15 @@ class SubscriptionTransaction {
     required this.planName,
     required this.cycle,
     required this.amount,
+    this.gstAmount = 0,
+    this.taxNote,
     required this.status,
     required this.createdAt,
     this.planId,
     this.paymentMethod,
+    this.paymentReference,
+    this.invoiceUrl,
+    this.addons = const [],
   });
 }
 
@@ -756,7 +798,12 @@ class SubscriptionAddonItem {
   final String description;
   final double price;
   final String billingCycle; // 'monthly' | 'year'
+  final String type; // 'location' | 'user' | 'sku' | 'badge'
+  final int minQuantity;
   final int maxQuantity;
+  final double gstPercent;
+  final bool isEligible;
+  final String? eligibilityNote;
 
   const SubscriptionAddonItem({
     required this.id,
@@ -764,7 +811,78 @@ class SubscriptionAddonItem {
     required this.description,
     required this.price,
     required this.billingCycle,
+    this.type = 'addon',
+    this.minQuantity = 0,
     this.maxQuantity = 10,
+    this.gstPercent = 18.0,
+    this.isEligible = true,
+    this.eligibilityNote,
+  });
+}
+
+class PromotionalOfferItem {
+  final String id;
+  final String badge;
+  final String title;
+  final String targetPlanId;
+  final SubscriptionCycle? targetCycle;
+  final double? price;
+  final double? worthPrice;
+  final String? periodLabel;
+  final String? subtext;
+  final String? savingsText;
+  final String? note;
+  final bool isComplimentary;
+  final bool available;
+
+  const PromotionalOfferItem({
+    required this.id,
+    required this.badge,
+    required this.title,
+    required this.targetPlanId,
+    this.targetCycle,
+    this.price,
+    this.worthPrice,
+    this.periodLabel,
+    this.subtext,
+    this.savingsText,
+    this.note,
+    this.isComplimentary = false,
+    this.available = true,
+  });
+}
+
+class PromotionalOffersConfig {
+  final String? badgeLimit;
+  final String? heading;
+  final String? subtitle;
+  final String? termsNote;
+  final List<PromotionalOfferItem> items;
+
+  const PromotionalOffersConfig({
+    this.badgeLimit,
+    this.heading,
+    this.subtitle,
+    this.termsNote,
+    this.items = const [],
+  });
+
+  bool get hasOffers => items.any((i) => i.available);
+}
+
+class SubscriptionActiveAddon {
+  final String addonId;
+  final String name;
+  final int quantity;
+  final double price;
+  final String status;
+
+  const SubscriptionActiveAddon({
+    required this.addonId,
+    required this.name,
+    required this.quantity,
+    this.price = 0,
+    this.status = 'active',
   });
 }
 
@@ -792,10 +910,17 @@ class SubscriptionState {
   final DateTime nextBillingDate;
   final bool cancelAtPeriodEnd;
   final bool trialAvailable;
+  final double basePrice;
+  final double totalPrice;
+  final double gstRate;
+  final bool isVerifiedBadgeActive;
+  final String? marketplacePolicy;
+  final PromotionalOffersConfig? promotionalOffers;
   final PlanUsageMetrics usage;
   final List<SubscriptionPlanItem> availablePlans;
   final List<SubscriptionAddonItem> availableAddons;
   final Map<String, int> activeAddons;
+  final List<SubscriptionActiveAddon> activeAddonItems;
   final List<SubscriptionTransaction> transactions;
 
   const SubscriptionState({
@@ -806,10 +931,17 @@ class SubscriptionState {
     required this.nextBillingDate,
     this.cancelAtPeriodEnd = false,
     this.trialAvailable = false,
+    this.basePrice = 0,
+    this.totalPrice = 0,
+    this.gstRate = 18.0,
+    this.isVerifiedBadgeActive = false,
+    this.marketplacePolicy,
+    this.promotionalOffers,
     required this.usage,
     required this.availablePlans,
     this.availableAddons = const [],
     this.activeAddons = const {},
+    this.activeAddonItems = const [],
     required this.transactions,
   });
 
@@ -821,10 +953,17 @@ class SubscriptionState {
     DateTime? nextBillingDate,
     bool? cancelAtPeriodEnd,
     bool? trialAvailable,
+    double? basePrice,
+    double? totalPrice,
+    double? gstRate,
+    bool? isVerifiedBadgeActive,
+    String? marketplacePolicy,
+    PromotionalOffersConfig? promotionalOffers,
     PlanUsageMetrics? usage,
     List<SubscriptionPlanItem>? availablePlans,
     List<SubscriptionAddonItem>? availableAddons,
     Map<String, int>? activeAddons,
+    List<SubscriptionActiveAddon>? activeAddonItems,
     List<SubscriptionTransaction>? transactions,
   }) {
     return SubscriptionState(
@@ -835,10 +974,18 @@ class SubscriptionState {
       nextBillingDate: nextBillingDate ?? this.nextBillingDate,
       cancelAtPeriodEnd: cancelAtPeriodEnd ?? this.cancelAtPeriodEnd,
       trialAvailable: trialAvailable ?? this.trialAvailable,
+      basePrice: basePrice ?? this.basePrice,
+      totalPrice: totalPrice ?? this.totalPrice,
+      gstRate: gstRate ?? this.gstRate,
+      isVerifiedBadgeActive:
+          isVerifiedBadgeActive ?? this.isVerifiedBadgeActive,
+      marketplacePolicy: marketplacePolicy ?? this.marketplacePolicy,
+      promotionalOffers: promotionalOffers ?? this.promotionalOffers,
       usage: usage ?? this.usage,
       availablePlans: availablePlans ?? this.availablePlans,
       availableAddons: availableAddons ?? this.availableAddons,
       activeAddons: activeAddons ?? this.activeAddons,
+      activeAddonItems: activeAddonItems ?? this.activeAddonItems,
       transactions: transactions ?? this.transactions,
     );
   }

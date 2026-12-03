@@ -1,5 +1,7 @@
+import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -10,6 +12,9 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../customers/data/providers/customer_providers.dart';
+import '../../../purchases/data/providers/purchase_providers.dart';
+import '../../../suppliers/data/providers/supplier_providers.dart';
 import '../../data/models/settings_model.dart';
 import '../../data/providers/settings_providers.dart';
 
@@ -27,17 +32,90 @@ class _CustomFieldsSettingsScreenState
   String _search = '';
   String _filterType = 'ALL';
   String _filterCategory = 'ALL';
+  final _searchCtrl = TextEditingController();
   bool _loading = true;
   String? _error;
   List<CustomFieldDefinition> _fields = const [];
+  int _requestToken = 0;
+  String? _activeRequestKey;
 
   @override
   void initState() {
     super.initState();
-    _loadFields();
+    _loadFields(force: true);
   }
 
-  Future<void> _loadFields() async {
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  String _currentRequestKey() {
+    final cat = _scope == CustomFieldScope.product ? _filterCategory : 'NONE';
+    return '${_scope.name}|$cat|$_filterType|${_search.trim()}';
+  }
+
+  String _friendlyLoadError(Object error) {
+    if (error is NetworkUnavailableException) {
+      return 'Unable to reach the server. Check your internet connection and tap Retry.';
+    }
+    if (error is UnauthorizedException) {
+      return 'Your session expired. Please sign in again to load custom fields.';
+    }
+    if (error is SubscriptionExpiredException) {
+      return error.userMessage;
+    }
+    if (error is ValidationException ||
+        (error is ApiException && error.statusCode == 422)) {
+      return 'Could not validate the custom fields request. Please tap Retry.';
+    }
+    if (error is ApiException && error.statusCode != null && error.statusCode! >= 500) {
+      return 'Server error while loading custom fields. Please try again shortly.';
+    }
+    return 'Something went wrong while loading custom fields. Please tap Retry.';
+  }
+
+  String _friendlyMutationError(Object error) {
+    if (error is ArgumentError) {
+      return (error.message ?? error.toString()).toString();
+    }
+    if (error is StateError) {
+      return error.message;
+    }
+    if (error is ValidationException || error is ConflictException) {
+      return (error as ApiException).userMessage;
+    }
+    if (error is ApiException) {
+      return error.statusCode != null && error.statusCode! >= 500
+          ? 'Server error while saving changes. Please try again.'
+          : 'Could not complete the operation. Please check your input and retry.';
+    }
+    return 'Operation failed. Please try again.';
+  }
+
+  void _invalidateModuleFormProviders() {
+    ref.read(settingsDataVersionProvider.notifier).state++;
+    switch (_scope) {
+      case CustomFieldScope.product:
+        break;
+      case CustomFieldScope.purchase:
+        ref.invalidate(purchaseCustomFieldsProvider);
+      case CustomFieldScope.supplier:
+        ref.invalidate(supplierCustomFieldDefinitionsProvider);
+      case CustomFieldScope.customer:
+        ref.invalidate(customFieldDefinitionsProvider);
+    }
+  }
+
+  Future<void> _loadFields({bool force = false}) async {
+    final reqKey = _currentRequestKey();
+    if (!force && _loading && _activeRequestKey == reqKey) {
+      return;
+    }
+    final token = ++_requestToken;
+    _activeRequestKey = reqKey;
+
     setState(() {
       _loading = true;
       _error = null;
@@ -49,16 +127,24 @@ class _CustomFieldsSettingsScreenState
             search: _search,
             fieldType: _filterType,
           );
-      if (!mounted) return;
+      if (!mounted || token != _requestToken) return;
       setState(() {
         _fields = list;
         _loading = false;
+        _activeRequestKey = null;
       });
-    } catch (e) {
-      if (!mounted) return;
+    } catch (e, st) {
+      developer.log(
+        'Error loading custom fields ($_scope, $_filterType, $_filterCategory)',
+        name: 'CustomFieldsSettingsScreen',
+        error: e,
+        stackTrace: st,
+      );
+      if (!mounted || token != _requestToken) return;
       setState(() {
-        _error = e.toString();
+        _error = _friendlyLoadError(e);
         _loading = false;
+        _activeRequestKey = null;
       });
     }
   }
@@ -75,8 +161,8 @@ class _CustomFieldsSettingsScreenState
       ),
     );
     if (saved == null || !mounted) return;
-    ref.read(settingsDataVersionProvider.notifier).state++;
-    await _loadFields();
+    _invalidateModuleFormProviders();
+    await _loadFields(force: true);
   }
 
   Future<void> _confirmDelete(CustomFieldDefinition field) async {
@@ -136,7 +222,7 @@ class _CustomFieldsSettingsScreenState
           .read(settingsRepositoryProvider)
           .deleteCustomField(_scope, field.id);
       if (!mounted) return;
-      ref.read(settingsDataVersionProvider.notifier).state++;
+      _invalidateModuleFormProviders();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -147,12 +233,18 @@ class _CustomFieldsSettingsScreenState
           backgroundColor: AppColors.success,
         ),
       );
-      await _loadFields();
-    } catch (e) {
+      await _loadFields(force: true);
+    } catch (e, st) {
+      developer.log(
+        'Error deleting custom field ${field.id}',
+        name: 'CustomFieldsSettingsScreen',
+        error: e,
+        stackTrace: st,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
+          content: Text(_friendlyMutationError(e)),
           backgroundColor: AppColors.error,
         ),
       );
@@ -187,13 +279,13 @@ class _CustomFieldsSettingsScreenState
                     child: ChoiceChip(
                       label: Text(s.label),
                       selected: _scope == s,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) {
+                        if (_scope == s && _error == null) return;
                         setState(() {
                           _scope = s;
                           _filterCategory = 'ALL';
                         });
-                        _loadFields();
+                        _loadFields(force: true);
                       },
                     ),
                   );
@@ -203,14 +295,18 @@ class _CustomFieldsSettingsScreenState
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
               child: AppSearchBar(
+                controller: _searchCtrl,
                 hint: 'Search fields by label or snake_case key...',
                 onChanged: (v) {
+                  if (_search == v) return;
                   _search = v;
-                  _loadFields();
+                  _loadFields(force: true);
                 },
                 onClear: () {
+                  if (_search.isEmpty && _searchCtrl.text.isEmpty) return;
+                  _searchCtrl.clear();
                   _search = '';
-                  _loadFields();
+                  _loadFields(force: true);
                 },
               ),
             ),
@@ -232,10 +328,10 @@ class _CustomFieldsSettingsScreenState
                       child: FilterChip(
                         label: Text(t.$2),
                         selected: _filterType == t.$1,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) {
+                          if (_filterType == t.$1 && _error == null) return;
                           setState(() => _filterType = t.$1);
-                          _loadFields();
+                          _loadFields(force: true);
                         },
                       ),
                     ),
@@ -246,7 +342,11 @@ class _CustomFieldsSettingsScreenState
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                 child: DropdownButtonFormField<String>(
-                  initialValue: _filterCategory,
+                  initialValue: (_filterCategory == 'ALL' ||
+                          _filterCategory == 'global' ||
+                          categories.any((c) => c.id == _filterCategory))
+                      ? _filterCategory
+                      : 'ALL',
                   isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Category Scope',
@@ -269,9 +369,9 @@ class _CustomFieldsSettingsScreenState
                     ),
                   ],
                   onChanged: (v) {
-                    if (v == null) return;
+                    if (v == null || v == _filterCategory) return;
                     setState(() => _filterCategory = v);
-                    _loadFields();
+                    _loadFields(force: true);
                   },
                 ),
               ),
@@ -284,13 +384,35 @@ class _CustomFieldsSettingsScreenState
                           title: 'Could not load custom fields',
                           description: _error!,
                           actionText: 'Retry',
-                          onActionPressed: _loadFields,
+                          onActionPressed: () => _loadFields(force: true),
                         )
                       : _fields.isEmpty
-                          ? const AppEmptyState(
+                          ? AppEmptyState(
                               icon: Icons.tune_rounded,
                               title: 'No custom fields yet',
-                              description: 'Tap Add Field to define attributes for this module.',
+                              description: (_search.trim().isNotEmpty ||
+                                      _filterType != 'ALL' ||
+                                      _filterCategory != 'ALL')
+                                  ? 'No custom fields match the active search or filters.'
+                                  : 'Tap Add Field to define attributes for this module.',
+                              actionText: (_search.trim().isNotEmpty ||
+                                      _filterType != 'ALL' ||
+                                      _filterCategory != 'ALL')
+                                  ? 'Reset Filters'
+                                  : null,
+                              onActionPressed: (_search.trim().isNotEmpty ||
+                                      _filterType != 'ALL' ||
+                                      _filterCategory != 'ALL')
+                                  ? () {
+                                      setState(() {
+                                        _searchCtrl.clear();
+                                        _search = '';
+                                        _filterType = 'ALL';
+                                        _filterCategory = 'ALL';
+                                      });
+                                      _loadFields(force: true);
+                                    }
+                                  : null,
                             )
                           : ListView.builder(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
@@ -457,13 +579,23 @@ class _CustomFieldEditorSheetState
           : await repo.updateCustomField(widget.scope, def);
       if (!mounted) return;
       Navigator.of(context).pop(res);
-    } catch (e) {
+    } catch (e, st) {
+      developer.log(
+        'Error saving custom field in ${widget.scope.name}',
+        name: 'CustomFieldsSettingsScreen',
+        error: e,
+        stackTrace: st,
+      );
       if (!mounted) return;
+      final msg = e is ArgumentError
+          ? (e.message ?? e.toString()).toString()
+          : (e is ApiException
+                ? (e.statusCode == 409 || e.statusCode == 422
+                      ? e.userMessage
+                      : 'Could not save custom field. Please try again.')
+                : 'Could not save custom field. Please try again.');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
-          backgroundColor: AppColors.error,
-        ),
+        SnackBar(content: Text(msg), backgroundColor: AppColors.error),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

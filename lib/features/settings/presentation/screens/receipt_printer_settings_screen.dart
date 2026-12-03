@@ -745,7 +745,6 @@ class _ReceiptPrinterSettingsScreenState
                       return ChoiceChip(
                         label: Text(w.label),
                         selected: tpl.paperWidth == w,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => save(tpl.copyWith(paperWidth: w)),
                       );
                     }).toList(),

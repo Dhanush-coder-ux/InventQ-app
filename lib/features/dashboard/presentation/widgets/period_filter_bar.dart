@@ -205,22 +205,24 @@ class PeriodFilterBar extends ConsumerWidget {
                             ),
                             decoration: BoxDecoration(
                               color: selectedSupplierId != null
-                                  ? AppColors.primaryLighter
-                                  : AppColors.surface,
+                                  ? AppColors.chipSelectedBg
+                                  : AppColors.chipUnselectedBg,
                               borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                               border: Border.all(
                                 color: selectedSupplierId != null
-                                    ? AppColors.primary
-                                    : AppColors.borderLight,
+                                    ? AppColors.chipSelectedBorder
+                                    : AppColors.chipUnselectedBorder,
                               ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.local_shipping_outlined,
                                   size: 12,
-                                  color: AppColors.primaryDark,
+                                  color: selectedSupplierId != null
+                                      ? AppColors.chipSelectedPrimary
+                                      : AppColors.chipUnselectedIcon,
                                 ),
                                 const SizedBox(width: 4),
                                 ConstrainedBox(
@@ -232,15 +234,17 @@ class PeriodFilterBar extends ConsumerWidget {
                                     style: AppTypography.captionBold.copyWith(
                                       fontSize: 10.5,
                                       color: selectedSupplierId != null
-                                          ? AppColors.primaryDark
-                                          : AppColors.textSecondary,
+                                          ? AppColors.chipSelectedText
+                                          : AppColors.chipUnselectedText,
                                     ),
                                   ),
                                 ),
-                                const Icon(
+                                Icon(
                                   Icons.keyboard_arrow_down_rounded,
                                   size: 14,
-                                  color: AppColors.textSecondary,
+                                  color: selectedSupplierId != null
+                                      ? AppColors.chipSelectedPrimary
+                                      : AppColors.chipUnselectedIcon,
                                 ),
                               ],
                             ),
@@ -248,21 +252,26 @@ class PeriodFilterBar extends ConsumerWidget {
                         ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
+                          horizontal: 8,
+                          vertical: 2.5,
                         ),
                         decoration: BoxDecoration(
                           color: isGstRegistered
-                              ? AppColors.primarySubtle
-                              : AppColors.warningBg,
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                              ? AttributeLabelColors.gst.background
+                              : StockStatusColors.lowStock.background,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isGstRegistered
+                                ? AttributeLabelColors.gst.border
+                                : StockStatusColors.lowStock.border,
+                          ),
                         ),
                         child: Text(
                           isGstRegistered ? 'GST Registered' : 'Non-GST',
                           style: AppTypography.captionBold.copyWith(
                             color: isGstRegistered
-                                ? AppColors.primaryDark
-                                : AppColors.warning,
+                                ? AttributeLabelColors.gst.text
+                                : StockStatusColors.lowStock.text,
                             fontSize: 10.5,
                           ),
                         ),

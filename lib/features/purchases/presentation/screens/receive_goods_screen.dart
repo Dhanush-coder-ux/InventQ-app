@@ -616,7 +616,6 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                           return ChoiceChip(
                             label: Text(w),
                             selected: _warehouse == w,
-                            selectedColor: AppColors.primaryLighter,
                             onSelected: (_) => setState(() => _warehouse = w),
                           );
                         }).toList(),
@@ -789,7 +788,6 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
                           return ChoiceChip(
                             label: Text(m.label),
                             selected: _paymentMethod == m,
-                            selectedColor: AppColors.primaryLighter,
                             onSelected: (_) => setState(() => _paymentMethod = m),
                           );
                         }).toList(),

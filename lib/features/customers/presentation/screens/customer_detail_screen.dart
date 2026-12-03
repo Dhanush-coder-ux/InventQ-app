@@ -589,10 +589,15 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                         style: AppTypography.monoBold,
                       ),
                       const SizedBox(height: 4),
-                      AppBadge(
+                      StatusBadge(
                         label: sale.status,
-                        type: AppBadgeType.success,
-                        showDot: false,
+                        style: sale.status.toUpperCase() == 'REFUNDED' ||
+                                sale.status.toUpperCase().contains('RETURN')
+                            ? MetaLabelColors.salesReturned
+                            : sale.status.toUpperCase() == 'PENDING'
+                                ? PaymentStatusColors.pending
+                                : PurchaseStatusColors.completed,
+                        compact: true,
                       ),
                     ],
                   ),
@@ -686,11 +691,14 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  AppBadge(
+                                  StatusBadge(
                                     label: entry.paymentMethod.replaceAll('_', ' '),
-                                    type: isCreditOrRefund
-                                        ? AppBadgeType.error
-                                        : AppBadgeType.success,
+                                    style: entry.isRefund
+                                        ? MetaLabelColors.salesReturned
+                                        : (isCreditOrRefund
+                                            ? PaymentStatusColors.pending
+                                            : PaymentStatusColors.paid),
+                                    compact: true,
                                     showDot: false,
                                   ),
                                 ],

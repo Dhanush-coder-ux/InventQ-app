@@ -98,50 +98,50 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: AppRadii.roundedSheet),
       ),
 
-      // ─── Chips (Unified Forest-Green Glassmorphism) ────────────────
+      // ─── Chips (High-Contrast Forest-Green Filter & Choice Chips) ────
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.chipUnselectedBg,
-        selectedColor: AppColors.chipSelectedBg.withValues(alpha: 0.92),
-        secondarySelectedColor: AppColors.chipSelectedBg.withValues(alpha: 0.92),
-        disabledColor: AppColors.surfaceMuted,
-        deleteIconColor: AppColors.chipUnselectedText,
+        selectedColor: AppColors.chipSelectedBg,
+        secondarySelectedColor: AppColors.chipSelectedBg,
+        disabledColor: AppColors.chipDisabledBg,
+        deleteIconColor: AppColors.chipUnselectedIcon,
         checkmarkColor: AppColors.chipSelectedPrimary,
         iconTheme: const IconThemeData(
-          color: AppColors.chipSelectedPrimary,
+          color: AppColors.chipUnselectedIcon,
           size: 16,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-        labelStyle: WidgetStateTextStyle.resolveWith((states) {
-          final isSelected = states.contains(WidgetState.selected);
-          final isDisabled = states.contains(WidgetState.disabled);
-          return TextStyle(
-            fontFamily: AppTypography.caption.fontFamily,
-            fontSize: 12.5,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isDisabled
-                ? AppColors.textMuted
-                : (isSelected
-                    ? AppColors.chipSelectedText
-                    : AppColors.chipUnselectedText),
-          );
-        }),
-        secondaryLabelStyle: WidgetStateTextStyle.resolveWith((states) {
-          final isSelected = states.contains(WidgetState.selected);
-          return TextStyle(
-            fontFamily: AppTypography.caption.fontFamily,
-            fontSize: 12.5,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected
-                ? AppColors.chipSelectedText
-                : AppColors.chipUnselectedText,
-          );
-        }),
+        labelStyle: TextStyle(
+          fontFamily: AppTypography.caption.fontFamily,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return AppColors.chipDisabledText;
+            }
+            if (states.contains(WidgetState.selected)) {
+              return AppColors.chipSelectedText;
+            }
+            return AppColors.chipUnselectedText;
+          }),
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: AppTypography.caption.fontFamily,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return AppColors.chipDisabledText;
+            }
+            return AppColors.chipSelectedText;
+          }),
+        ),
         side: WidgetStateBorderSide.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           final isDisabled = states.contains(WidgetState.disabled);
           if (isDisabled) {
-            return const BorderSide(color: AppColors.borderLight, width: 1);
+            return const BorderSide(color: AppColors.chipDisabledBorder, width: 1.0);
           }
           return BorderSide(
             color: isSelected
@@ -154,8 +154,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppRadii.full),
         ),
         elevation: 0,
-        pressElevation: 1,
-        shadowColor: AppColors.chipSelectedPrimary.withValues(alpha: 0.12),
+        pressElevation: 0,
+        shadowColor: AppColors.chipSelectedPrimary.withValues(alpha: 0.10),
         surfaceTintColor: Colors.transparent,
         showCheckmark: true,
       ),

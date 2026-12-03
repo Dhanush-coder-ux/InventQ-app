@@ -460,11 +460,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       padding: const EdgeInsets.only(right: AppSpacing.xxs),
       child: Chip(
         label: Text(label),
-        deleteIcon: const Icon(Icons.close, size: 12),
+        deleteIcon: const Icon(Icons.close, size: 13, color: AppColors.chipSelectedPrimary),
         onDeleted: onClear,
-        padding: EdgeInsets.zero,
+        backgroundColor: AppColors.chipSelectedBg,
+        side: const BorderSide(color: AppColors.chipSelectedBorder, width: 1.0),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        labelStyle: const TextStyle(fontSize: 10),
+        labelStyle: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: AppColors.chipSelectedText,
+        ),
       ),
     );
   }

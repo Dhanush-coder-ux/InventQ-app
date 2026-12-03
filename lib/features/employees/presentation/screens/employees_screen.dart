@@ -659,11 +659,6 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      selectedColor: AppColors.primaryLighter,
-      labelStyle: AppTypography.captionBold.copyWith(
-        color: selected ? AppColors.primaryDark : AppColors.textSecondary,
-      ),
-      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
       onSelected: (_) => onTap(),
     );
   }

@@ -91,11 +91,26 @@ class PurchaseDetailScreen extends ConsumerWidget {
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          AppBadge(label: po.status.label, type: _statusBadgeType(po.status)),
-                          AppBadge(label: po.paymentStatus.label, type: _payBadgeType(po.paymentStatus)),
-                          AppBadge(label: po.version.toUpperCase(), type: AppBadgeType.info, showDot: false),
+                          StatusBadge.purchase(po.status.label, compact: true),
+                          if (po.status != PurchaseStatus.draft && po.status != PurchaseStatus.cancelled)
+                            PaymentStatusBadge(
+                              totalAmount: po.effectiveNetTotal,
+                              paidAmount: po.paidAmount,
+                              compact: true,
+                            ),
+                          VersionTag(
+                            versionLabel: po.version.toLowerCase(),
+                            isCorrected: po.version.toLowerCase() != 'v1' &&
+                                po.version.toLowerCase() != 'v1.0',
+                            compact: true,
+                          ),
                           if (po.hasReturns)
-                            const AppBadge(label: 'Returned', type: AppBadgeType.purchaseReturn),
+                            StatusBadge.returned(
+                              label: po.totalReturnAmount > 0 && po.totalReturnAmount < po.grandTotal
+                                  ? 'Partially returned'
+                                  : 'Returned',
+                              compact: true,
+                            ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -182,35 +197,6 @@ class PurchaseDetailScreen extends ConsumerWidget {
     );
   }
 
-  AppBadgeType _statusBadgeType(PurchaseStatus s) {
-    switch (s) {
-      case PurchaseStatus.completed:
-        return AppBadgeType.success;
-      case PurchaseStatus.partial:
-        return AppBadgeType.info;
-      case PurchaseStatus.pending:
-        return AppBadgeType.warning;
-      case PurchaseStatus.cancelled:
-        return AppBadgeType.error;
-      case PurchaseStatus.draft:
-        return AppBadgeType.neutral;
-    }
-  }
-
-  AppBadgeType _payBadgeType(PurchasePaymentStatus s) {
-    switch (s) {
-      case PurchasePaymentStatus.paid:
-        return AppBadgeType.success;
-      case PurchasePaymentStatus.partial:
-        return AppBadgeType.warning;
-      case PurchasePaymentStatus.pending:
-      case PurchasePaymentStatus.cancelled:
-        return AppBadgeType.error;
-      case PurchasePaymentStatus.draft:
-        return AppBadgeType.neutral;
-    }
-  }
-
   Future<void> _confirmCancel(BuildContext context, WidgetRef ref, PurchaseModel po) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -293,10 +279,8 @@ class _OverviewTab extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text('Total Landed Cost', style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700)),
-                        AppBadge(
+                        AttributeBadge.gst(
                           label: po.isGstRegistered ? 'Excl. GST (ITC)' : 'Incl. GST',
-                          type: po.isGstRegistered ? AppBadgeType.info : AppBadgeType.warning,
-                          showDot: false,
                         ),
                       ],
                     ),
@@ -431,10 +415,10 @@ class _ItemsTab extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   if (item.variantName != null)
-                    AppBadge(label: 'V: ${item.variantName}', type: AppBadgeType.info, showDot: false),
+                    AttributeBadge.variant(label: 'Variant: ${item.variantName}'),
                   if (item.batchNumber != null)
-                    AppBadge(label: 'B: ${item.batchNumber}', type: AppBadgeType.warning, showDot: false),
-                  AppBadge(label: 'GST ${item.gstRate.toStringAsFixed(0)}%', type: AppBadgeType.neutral, showDot: false),
+                    AttributeBadge.batch(label: 'Batch: ${item.batchNumber}'),
+                  AttributeBadge.gst(label: 'GST ${item.gstRate.toStringAsFixed(0)}%'),
                 ],
               ),
               if (item.serialNumbers.isNotEmpty) ...[
@@ -443,10 +427,7 @@ class _ItemsTab extends StatelessWidget {
                   spacing: 4,
                   runSpacing: 4,
                   children: item.serialNumbers
-                      .map((s) => Chip(
-                            label: Text(s, style: AppTypography.caption),
-                            visualDensity: VisualDensity.compact,
-                          ))
+                      .map((s) => AttributeBadge.serialTracked(label: s))
                       .toList(),
                 ),
               ],
@@ -513,7 +494,7 @@ class _ReturnsTab extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  AppBadge(label: ret.uiId, type: AppBadgeType.purchaseReturn, showDot: false),
+                  StatusBadge.returned(label: ret.uiId, compact: true),
                   const Spacer(),
                   Text(DateFormat('dd MMM yyyy').format(ret.createdAt), style: AppTypography.caption),
                 ],

@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile_app/features/settings/presentation/screens/activity_log_screen.dart';
+import 'package:mobile_app/features/settings/presentation/screens/dropdown_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/gst_business_settings_screen.dart';
-import 'package:mobile_app/features/settings/presentation/screens/prefixes_catalog_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/receipt_printer_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/subscription_plans_screen.dart';
@@ -30,9 +30,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Settings & Configuration'), findsOneWidget);
-    expect(find.text('Business Profile & GST'), findsOneWidget);
-    expect(find.text('Printers & Receipt Templates'), findsOneWidget);
-    expect(find.text('ID Prefixes & Custom Lists'), findsOneWidget);
+    expect(find.text('Shop Profile'), findsOneWidget);
+    expect(find.text('Dropdown Settings'), findsOneWidget);
+    expect(find.text('Custom Fields'), findsOneWidget);
+    expect(find.text('GST Configuration'), findsOneWidget);
+    expect(find.text('Invoice Settings'), findsOneWidget);
+    expect(find.text('Bill Settings'), findsOneWidget);
+    expect(find.text('Printers Config'), findsOneWidget);
+    expect(find.text('ID Prefixes & Custom Lists'), findsNothing);
+    expect(find.text('Keyboard Shortcuts'), findsNothing);
 
     await tester.scrollUntilVisible(
       find.text('Sign Out'),
@@ -40,6 +46,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle(const Duration(milliseconds: 250));
+    expect(find.text('Activity Log'), findsOneWidget);
+    expect(find.text('Plans & Billing'), findsOneWidget);
     expect(find.text('Sign Out'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -86,19 +94,26 @@ void main() {
     expect(find.text('GRAND TOTAL'), findsOneWidget);
   });
 
-  testWidgets('PrefixesCatalogSettingsScreen renders ID prefixes and categories cleanly on 360x820', (tester) async {
+  testWidgets('DropdownSettingsScreen renders categories and units without ID prefixes or custom lists on 360x820', (tester) async {
     tester.view.physicalSize = const Size(360, 820);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(wrap(const PrefixesCatalogSettingsScreen()));
+    await tester.pumpWidget(wrap(const DropdownSettingsScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('PUR-0001'), findsOneWidget);
-
-    await tester.tap(find.text('Categories & Units'));
-    await tester.pumpAndSettle();
+    expect(find.text('Dropdown Settings'), findsOneWidget);
     expect(find.text('Product Categories'), findsOneWidget);
+    expect(find.textContaining('ID Prefix'), findsNothing);
+    expect(find.textContaining('Custom Lists'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Measurement Units & Sub-Units'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Measurement Units & Sub-Units'), findsOneWidget);
   });
 
   testWidgets('SubscriptionPlansScreen renders current plan and live usage on 360x820', (tester) async {

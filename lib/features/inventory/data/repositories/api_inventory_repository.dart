@@ -222,6 +222,7 @@ class ApiInventoryRepository implements IInventoryRepository {
         case StockStatusType.outOfStock:
           outOfStock++;
           break;
+        case StockStatusType.neverStocked:
         case StockStatusType.notTracked:
           break;
       }

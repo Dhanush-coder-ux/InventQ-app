@@ -21,12 +21,14 @@ class StockImpactBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: isIncrement ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+        color: isIncrement
+            ? TransactionTypeColors.purchase.background
+            : StockStatusColors.outOfStock.background,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isIncrement
-              ? const Color(0xFF16A34A).withValues(alpha: 0.3)
-              : const Color(0xFFDC2626).withValues(alpha: 0.3),
+              ? TransactionTypeColors.purchase.border
+              : StockStatusColors.outOfStock.border,
         ),
       ),
       child: Column(
@@ -51,7 +53,7 @@ class StockImpactBanner extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
@@ -59,7 +61,9 @@ class StockImpactBanner extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 9,
                     fontWeight: FontWeight.w700,
-                    color: isIncrement ? AppColors.success : AppColors.error,
+                    color: isIncrement
+                        ? TransactionTypeColors.positiveQtyText
+                        : TransactionTypeColors.negativeQtyText,
                   ),
                 ),
               ),
@@ -68,17 +72,21 @@ class StockImpactBanner extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _metricColumn('Opening Stock', currentStock.toInt().toString(), const Color(0xFF64748B))),
+              Expanded(child: _metricColumn('Opening Stock', currentStock.toInt().toString(), AppColors.textSecondary)),
               Icon(
                 isIncrement ? Icons.add_circle_outline_rounded : Icons.remove_circle_outline_rounded,
                 size: 20,
-                color: isIncrement ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                color: isIncrement
+                    ? TransactionTypeColors.positiveQtyText
+                    : TransactionTypeColors.negativeQtyText,
               ),
               Expanded(
                 child: _metricColumn(
                   'Adjustment',
                   '${isIncrement ? '+' : '−'}${changeQuantity.toInt()}',
-                  isIncrement ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                  isIncrement
+                      ? TransactionTypeColors.positiveQtyText
+                      : TransactionTypeColors.negativeQtyText,
                 ),
               ),
               const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.textLight),

@@ -11,7 +11,6 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../../purchases/data/models/purchase_model.dart';
 import '../../../customers/data/models/custom_field.dart';
 import '../../../purchases/data/providers/purchase_providers.dart';
 import '../../../purchases/data/providers/purchase_sync_helper.dart';
@@ -227,7 +226,6 @@ class SupplierDetailScreen extends ConsumerWidget {
                     return ChoiceChip(
                       label: Text(item.$2),
                       selected: mode == item.$1,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setModalState(() => mode = item.$1),
                     );
                   }).toList(),
@@ -572,14 +570,7 @@ class _SupplierPurchasesTab extends ConsumerWidget {
                           style: AppTypography.monoBold,
                         ),
                       ),
-                      AppBadge(
-                        label: po.status.label,
-                        type: po.status == PurchaseStatus.cancelled
-                            ? AppBadgeType.error
-                            : (po.status == PurchaseStatus.draft
-                                ? AppBadgeType.neutral
-                                : AppBadgeType.purchase),
-                      ),
+                      StatusBadge.purchase(po.status.label, compact: true),
                     ],
                   ),
                   const SizedBox(height: 6),

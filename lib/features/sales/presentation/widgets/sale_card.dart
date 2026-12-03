@@ -95,7 +95,7 @@ class SaleCard extends StatelessWidget {
                       ),
                       if (sale.billingType == 'INVOICE') ...[
                         const SizedBox(width: 4),
-                        const AppBadge(label: 'GST', type: AppBadgeType.neutral, showDot: false),
+                        const AttributeBadge.gst(),
                       ],
                     ],
                   ),
@@ -109,30 +109,24 @@ class SaleCard extends StatelessWidget {
   }
 
   Widget _originPill({required bool isOnline, required bool isReturn}) {
-    Color bg = AppColors.info.withValues(alpha: 0.1);
-    Color text = AppColors.info;
-    String label = 'In-Store';
-
     if (isReturn) {
-      bg = AppColors.error.withValues(alpha: 0.1);
-      text = AppColors.error;
-      label = 'Return';
-    } else if (isOnline) {
-      bg = AppColors.bluePrimary.withValues(alpha: 0.1);
-      text = AppColors.bluePrimary;
-      label = 'Online';
+      return const TransactionBadge(
+        kind: SemanticTransactionKind.salesReturn,
+        label: 'Sales Return',
+        compact: true,
+      );
     }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: AppTypography.caption.copyWith(fontSize: 9, fontWeight: FontWeight.bold, color: text),
-      ),
+    if (isOnline) {
+      return StatusBadge.digitalStore(
+        isListed: true,
+        listedLabel: 'Online',
+        compact: true,
+      );
+    }
+    return const TransactionBadge(
+      kind: SemanticTransactionKind.sales,
+      label: 'In-Store',
+      compact: true,
     );
   }
 }

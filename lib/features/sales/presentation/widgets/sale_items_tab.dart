@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/sale_record_model.dart';
 
@@ -66,11 +67,13 @@ class SaleItemsTab extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     if (item.variantName != null)
-                      _chip(Icons.layers_outlined, item.variantName!, AppColors.primary),
+                      AttributeBadge.variant(label: item.variantName!),
                     if (item.batchName != null)
-                      _chip(Icons.inventory_2_outlined, 'Batch: ${item.batchName}', AppColors.info),
+                      AttributeBadge.batch(label: 'Batch: ${item.batchName}'),
                     if (item.serialNumbers.isNotEmpty)
-                      _chip(Icons.qr_code, 'SN: ${item.serialNumbers.join(", ")}', AppColors.bluePrimary),
+                      AttributeBadge.serialTracked(
+                        label: 'SN: ${item.serialNumbers.join(", ")}',
+                      ),
                   ],
                 ),
               ],
@@ -116,31 +119,6 @@ class SaleItemsTab extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-
-  Widget _chip(IconData icon, String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 3),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.caption.copyWith(fontSize: 9, fontWeight: FontWeight.bold, color: color),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

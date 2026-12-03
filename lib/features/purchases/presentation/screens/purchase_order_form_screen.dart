@@ -450,7 +450,6 @@ class _PurchaseOrderFormScreenState
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _allocationMethod == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _allocationMethod = m),
                     );
                   }).toList(),
@@ -464,7 +463,6 @@ class _PurchaseOrderFormScreenState
                     return ChoiceChip(
                       label: Text(mode.label),
                       selected: _gstMode == mode,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _gstMode = mode),
                     );
                   }).toList(),
@@ -511,7 +509,6 @@ class _PurchaseOrderFormScreenState
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _paymentMethod == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _paymentMethod = m),
                     );
                   }).toList(),

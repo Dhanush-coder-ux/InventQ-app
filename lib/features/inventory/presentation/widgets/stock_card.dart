@@ -5,6 +5,7 @@ import 'package:mobile_app/features/inventory/data/models/stock_item_model.dart'
 import 'package:mobile_app/features/inventory/presentation/widgets/stock_status_badge.dart';
 import 'package:mobile_app/features/inventory/presentation/widgets/batch_stock_card.dart';
 import 'package:mobile_app/features/inventory/presentation/widgets/variant_stock_row.dart';
+import 'package:mobile_app/core/widgets/app_badge.dart' hide StockStatusBadge;
 import 'package:mobile_app/core/theme/app_colors.dart';
 import 'package:mobile_app/core/theme/app_typography.dart';
 import 'package:mobile_app/core/theme/app_spacing.dart';
@@ -113,36 +114,9 @@ class _StockCardState extends State<StockCard> {
                             runSpacing: 4,
                             children: [
                               if (item.brand != null && item.brand!.isNotEmpty)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                                  ),
-                                  child: Text(
-                                    item.brand!,
-                                    style: const TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryLight,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  'GST ${item.gstRate}',
-                                  style: const TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
+                                AttributeBadge.brand(label: item.brand!),
+                              AttributeBadge.gst(
+                                label: 'GST ${item.gstRate}%',
                               ),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

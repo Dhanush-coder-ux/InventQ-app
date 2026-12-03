@@ -198,7 +198,7 @@ class SalesScreen extends ConsumerWidget {
 
   Widget _filterChip(WidgetRef ref, String label, bool isSelected, VoidCallback onTap) {
     return ChoiceChip(
-      label: Text(label, style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+      label: Text(label),
       selected: isSelected,
       onSelected: (_) => onTap(),
     );

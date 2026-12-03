@@ -29,13 +29,19 @@ class SubscriptionAlertBanner extends ConsumerWidget {
     if (sub == null) return const SizedBox.shrink();
 
     if (sub.status != SubscriptionStatus.expired &&
-        sub.status != SubscriptionStatus.pastDue) {
+        sub.status != SubscriptionStatus.pastDue &&
+        sub.status != SubscriptionStatus.pending) {
       return const SizedBox.shrink();
     }
 
     final isExpired = sub.status == SubscriptionStatus.expired;
-    final bgColor = isExpired ? AppColors.errorBg : AppColors.warningBg;
-    final fgColor = isExpired ? AppColors.error : AppColors.warning;
+    final isPending = sub.status == SubscriptionStatus.pending;
+    final bgColor = isExpired
+        ? AppColors.errorBg
+        : (isPending ? AppColors.infoBg : AppColors.warningBg);
+    final fgColor = isExpired
+        ? AppColors.error
+        : (isPending ? AppColors.info : AppColors.warning);
 
     return Container(
       width: double.infinity,
@@ -51,7 +57,9 @@ class SubscriptionAlertBanner extends ConsumerWidget {
           Icon(
             isExpired
                 ? Icons.lock_clock_outlined
-                : Icons.warning_amber_rounded,
+                : (isPending
+                      ? Icons.hourglass_top_rounded
+                      : Icons.warning_amber_rounded),
             size: 18,
             color: fgColor,
           ),
@@ -60,7 +68,9 @@ class SubscriptionAlertBanner extends ConsumerWidget {
             child: Text(
               isExpired
                   ? 'Plan Expired — POS billing, product creation, employee invites, and digital store listings are paused.'
-                  : 'Payment Past Due — Renew soon to prevent workspace lock.',
+                  : (isPending
+                        ? 'Payment Pending — Complete Razorpay checkout to activate your selected subscription.'
+                        : 'Payment Past Due — Renew soon to prevent workspace lock.'),
               style: AppTypography.captionBold.copyWith(color: fgColor),
             ),
           ),
@@ -73,7 +83,9 @@ class SubscriptionAlertBanner extends ConsumerWidget {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             onPressed: () => context.push('/settings/subscription'),
-            child: Text(isExpired ? 'Renew Now' : 'Pay Now'),
+            child: Text(
+              isExpired ? 'Renew Now' : (isPending ? 'Complete Payment' : 'Pay Now'),
+            ),
           ),
         ],
       ),

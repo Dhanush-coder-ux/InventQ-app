@@ -247,8 +247,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       child: _kpiCard(
                         'Low Stock',
                         '${metrics['lowStock'] ?? 0}',
-                        const Color(0xFFB45309),
-                        const Color(0xFFFEF3C7),
+                        StockStatusColors.lowStock.effectiveTableText,
+                        StockStatusColors.lowStock.background,
                         isSelected: currentStockFilter.stockStatus == StockStatusType.lowStock,
                         onTap: () {
                           ref.read(stockFilterProvider.notifier).update(
@@ -262,8 +262,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       child: _kpiCard(
                         'Out of Stock',
                         '${metrics['outOfStock'] ?? 0}',
-                        const Color(0xFFDC2626),
-                        const Color(0xFFFEE2E2),
+                        StockStatusColors.outOfStock.effectiveTableText,
+                        StockStatusColors.outOfStock.background,
                         isSelected: currentStockFilter.stockStatus == StockStatusType.outOfStock,
                         onTap: () {
                           ref.read(stockFilterProvider.notifier).update(
@@ -572,19 +572,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
   Widget _flowChip(String label, bool isSelected, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(16),
+          color: isSelected ? AppColors.chipSelectedBg : AppColors.chipUnselectedBg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isSelected ? AppColors.chipSelectedBorder : AppColors.chipUnselectedBorder,
+            width: isSelected ? 1.2 : 1.0,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? Colors.white : AppColors.textPrimary,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: isSelected ? AppColors.chipSelectedText : AppColors.chipUnselectedText,
           ),
         ),
       ),

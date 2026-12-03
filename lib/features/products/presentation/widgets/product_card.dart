@@ -206,21 +206,31 @@ class ProductCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
 
-          // Tracking Pills Row
+          // Tracking Pills Row (Antaris v2 Attribute Labels & Stock tracking)
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: 4,
             children: [
+              if (product.gstRate > 0)
+                AttributeBadge.gst(
+                  label: 'GST ${product.gstRate.toStringAsFixed(0)}%',
+                ),
               if (product.hasVariants)
-                _buildTrackingTag('Variants (${product.variants.length})', Icons.alt_route),
+                AttributeBadge.variant(
+                  label: 'Variant (${product.variants.length})',
+                ),
               if (product.batchTracking)
-                _buildTrackingTag('Batches (${product.batches.length})', Icons.date_range),
+                AttributeBadge.batch(
+                  label: 'Batch (${product.batches.length})',
+                ),
               if (product.serialTracking)
-                _buildTrackingTag('Serials (${product.serials.length})', Icons.pin),
-              if (!product.trackStock)
-                _buildTrackingTag('Service', Icons.build_circle_outlined),
+                AttributeBadge.serialTracked(
+                  label: 'Serial tracked (${product.serials.length})',
+                ),
+              if (product.brand.isNotEmpty)
+                AttributeBadge.brand(label: product.brand),
               if (product.location != null && product.location!.isNotEmpty)
-                _buildTrackingTag(product.location!, Icons.place_outlined),
+                AttributeBadge.brand(label: product.location!),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -275,20 +285,22 @@ class ProductCard extends StatelessWidget {
                       style: AppTypography.caption.copyWith(
                         fontWeight: FontWeight.w600,
                         color: product.isOutOfStock
-                            ? AppColors.error
+                            ? StockStatusColors.outOfStock.effectiveTableText
                             : product.isLowStock
-                                ? AppColors.warning
+                                ? StockStatusColors.lowStock.effectiveTableText
                                 : AppColors.textPrimary,
                       ),
                     ),
                   const SizedBox(width: AppSpacing.xs),
-                  AppBadge(
+                  StatusBadge(
                     label: '${product.marginPercent.toStringAsFixed(0)}% mg',
-                    type: product.marginPercent >= 20
-                        ? AppBadgeType.success
+                    style: product.marginPercent >= 20
+                        ? PurchaseStatusColors.completed
                         : product.marginPercent >= 10
-                            ? AppBadgeType.warning
-                            : AppBadgeType.neutral,
+                            ? StockStatusColors.lowStock
+                            : PurchaseStatusColors.draft,
+                    compact: true,
+                    showDot: false,
                   ),
                 ],
               ),
@@ -301,43 +313,26 @@ class ProductCard extends StatelessWidget {
 
   Widget _buildStockBadge() {
     if (!product.trackStock) {
-      return const AppBadge(label: 'Service', variant: BadgeVariant.neutral);
+      return const StockStatusBadge(
+        state: SemanticStockState.notTracked,
+        compact: true,
+      );
     }
     if (product.isOutOfStock) {
-      return const AppBadge(label: 'Out of Stock', variant: BadgeVariant.error);
+      return const StockStatusBadge(
+        state: SemanticStockState.outOfStock,
+        compact: true,
+      );
     }
     if (product.isLowStock) {
-      return const AppBadge(label: 'Low Stock', variant: BadgeVariant.warning);
+      return const StockStatusBadge(
+        state: SemanticStockState.lowStock,
+        compact: true,
+      );
     }
-    return const AppBadge(label: 'In Stock', variant: BadgeVariant.success);
-  }
-
-  Widget _buildTrackingTag(String label, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceSubtle,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-        border: Border.all(color: AppColors.border, width: 0.5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: AppColors.textSecondary),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.caption.copyWith(
-                fontSize: 10,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return const StockStatusBadge(
+      state: SemanticStockState.inStock,
+      compact: true,
     );
   }
 }

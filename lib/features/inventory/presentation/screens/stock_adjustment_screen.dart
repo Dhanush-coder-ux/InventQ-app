@@ -656,13 +656,6 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                     return ChoiceChip(
                       label: Text(reason.label),
                       selected: isSelected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected ? Colors.white : AppColors.textPrimary,
-                      ),
                       onSelected: (_) => setState(() => _selectedReason = reason),
                     );
                   }).toList(),
@@ -799,9 +792,23 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
                       children: availableSerials.map((s) {
                         final isChosen = _selectedExistingSerials.contains(s.serialNumber);
                         return FilterChip(
-                          label: Text(s.serialNumber, style: const TextStyle(fontSize: 11, fontFamily: 'JetBrainsMono')),
+                          label: Text(s.serialNumber),
                           selected: isChosen,
-                          selectedColor: const Color(0xFFFEE2E2),
+                          selectedColor: PurchaseStatusColors.cancelled.background,
+                          checkmarkColor: PurchaseStatusColors.cancelled.text,
+                          side: BorderSide(
+                            color: isChosen
+                                ? PurchaseStatusColors.cancelled.border
+                                : AppColors.chipUnselectedBorder,
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'JetBrainsMono',
+                            color: isChosen
+                                ? PurchaseStatusColors.cancelled.text
+                                : AppColors.chipUnselectedText,
+                          ),
                           onSelected: (val) {
                             setState(() {
                               if (val) {

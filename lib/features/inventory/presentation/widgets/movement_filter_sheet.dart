@@ -268,19 +268,23 @@ class _MovementFilterSheetState extends State<MovementFilterSheet> {
   Widget _chip(String label, bool isSelected, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(16),
+          color: isSelected ? AppColors.chipSelectedBg : AppColors.chipUnselectedBg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isSelected ? AppColors.chipSelectedBorder : AppColors.chipUnselectedBorder,
+            width: isSelected ? 1.2 : 1.0,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? Colors.white : AppColors.textPrimary,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: isSelected ? AppColors.chipSelectedText : AppColors.chipUnselectedText,
           ),
         ),
       ),

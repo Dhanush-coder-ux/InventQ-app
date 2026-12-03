@@ -387,8 +387,6 @@ class _CustomerBalanceSummaryScreenState
                               onSelected: (_) => ref
                                   .read(customerListFilterProvider.notifier)
                                   .state = f,
-                              selectedColor: AppColors.primaryLighter,
-                              checkmarkColor: AppColors.primary,
                             ),
                           );
                         }).toList(),
@@ -630,16 +628,16 @@ class _SummaryCustomerCard extends StatelessWidget {
                     inr.format(customer.outstanding),
                     style: AppTypography.monoBold.copyWith(
                       color: customer.hasOutstanding
-                          ? AppColors.error
-                          : AppColors.success,
+                          ? PaymentStatusColors.pending.effectiveTableText
+                          : PaymentStatusColors.paid.effectiveTableText,
                     ),
                   ),
-                  AppBadge(
+                  StatusBadge(
                     label: customer.hasOutstanding ? 'Outstanding' : 'Cleared',
-                    type: customer.hasOutstanding
-                        ? AppBadgeType.error
-                        : AppBadgeType.success,
-                    showDot: false,
+                    style: customer.hasOutstanding
+                        ? PaymentStatusColors.pending
+                        : PaymentStatusColors.paid,
+                    compact: true,
                   ),
                 ],
               ),

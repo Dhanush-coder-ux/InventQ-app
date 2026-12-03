@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_typography.dart';
-import '../theme/app_spacing.dart';
+
+import '../theme/semantic_colors.dart';
+import 'semantic_badges.dart';
+
+export 'semantic_badges.dart';
 
 enum AppBadgeType {
   purchase,
@@ -23,6 +25,8 @@ class AppBadge extends StatelessWidget {
   final String label;
   final AppBadgeType type;
   final bool showDot;
+  final double? fontSize;
+  final EdgeInsetsGeometry? padding;
 
   const AppBadge({
     super.key,
@@ -30,128 +34,78 @@ class AppBadge extends StatelessWidget {
     AppBadgeType? type,
     AppBadgeType? variant,
     this.showDot = true,
+    this.fontSize,
+    this.padding,
   }) : type = variant ?? type ?? AppBadgeType.neutral;
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = _getColors();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-      decoration: BoxDecoration(
-        color: colors.bg,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        border: Border.all(color: colors.border, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showDot) ...[
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: colors.dot,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.caption.copyWith(
-                color: colors.text,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
+  factory AppBadge.fromTransactionType(
+    String rawType, {
+    Key? key,
+    bool showDot = true,
+    double? fontSize,
+    EdgeInsetsGeometry? padding,
+  }) {
+    final normalized = rawType.trim().toUpperCase().replaceAll(' ', '_');
+    final AppBadgeType resolved = switch (normalized) {
+      'PURCHASE' || 'INWARD' || 'GRN' || 'RESTORE' => AppBadgeType.purchase,
+      'SALES' || 'SALE' || 'POS' || 'INVOICE' || 'ORDER' => AppBadgeType.sales,
+      'SALES_RETURN' || 'SALE_RETURN' || 'CREDIT_NOTE' => AppBadgeType.salesReturn,
+      'PURCHASE_RETURN' || 'DEBIT_NOTE' => AppBadgeType.purchaseReturn,
+      'OPENING' || 'OPENING_STOCK' => AppBadgeType.stockOpening,
+      'ADJUSTMENT' || 'STOCK_ADJUSTMENT' => AppBadgeType.stockAdjustment,
+      'COMPLETED' || 'PAID' || 'ACTIVE' || 'SUCCESS' => AppBadgeType.success,
+      'PENDING' || 'PARTIAL' || 'PARTIALLY_PAID' || 'LOW_STOCK' || 'WARNING' =>
+        AppBadgeType.warning,
+      'CANCELLED' || 'CANCELED' || 'FAILED' || 'ERROR' || 'OUT_OF_STOCK' =>
+        AppBadgeType.error,
+      _ => AppBadgeType.neutral,
+    };
+    return AppBadge(
+      key: key,
+      label: rawType,
+      type: resolved,
+      showDot: showDot,
+      fontSize: fontSize,
+      padding: padding,
     );
   }
 
-  ({Color bg, Color border, Color text, Color dot}) _getColors() {
+  @override
+  Widget build(BuildContext context) {
+    final style = _styleFor(type);
+    return SemanticPillBadge(
+      label: label,
+      style: style,
+      showDot: showDot,
+      fontSize: fontSize ?? 11.0,
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+    );
+  }
+
+  static SemanticBadgeStyle _styleFor(AppBadgeType type) {
     switch (type) {
       case AppBadgeType.purchase:
-        return (
-          bg: AppColors.txPurchaseBg,
-          border: AppColors.txPurchaseBorder,
-          text: AppColors.txPurchaseText,
-          dot: AppColors.txPurchaseDot,
-        );
+        return TransactionTypeColors.purchase;
       case AppBadgeType.sales:
-        return (
-          bg: AppColors.txSalesBg,
-          border: AppColors.txSalesBorder,
-          text: AppColors.txSalesText,
-          dot: AppColors.txSalesDot,
-        );
+        return TransactionTypeColors.sales;
       case AppBadgeType.salesReturn:
-        return (
-          bg: AppColors.txSalesReturnBg,
-          border: AppColors.txSalesReturnBorder,
-          text: AppColors.txSalesReturnText,
-          dot: AppColors.txSalesReturnDot,
-        );
+        return TransactionTypeColors.salesReturn;
       case AppBadgeType.purchaseReturn:
-        return (
-          bg: AppColors.txPurchaseReturnBg,
-          border: AppColors.txPurchaseReturnBorder,
-          text: AppColors.txPurchaseReturnText,
-          dot: AppColors.txPurchaseReturnDot,
-        );
+        return TransactionTypeColors.purchaseReturn;
       case AppBadgeType.stockOpening:
-        return (
-          bg: AppColors.txOpeningBg,
-          border: AppColors.txOpeningBorder,
-          text: AppColors.txOpeningText,
-          dot: AppColors.txOpeningDot,
-        );
+        return TransactionTypeColors.opening;
       case AppBadgeType.stockAdjustment:
-        return (
-          bg: AppColors.txAdjustmentBg,
-          border: AppColors.txAdjustmentBorder,
-          text: AppColors.txAdjustmentText,
-          dot: AppColors.txAdjustmentDot,
-        );
+        return TransactionTypeColors.adjustment;
       case AppBadgeType.success:
-        return (
-          bg: AppColors.successBg,
-          border: AppColors.success.withValues(alpha: 0.3),
-          text: AppColors.success,
-          dot: AppColors.success,
-        );
+        return PurchaseStatusColors.completed;
       case AppBadgeType.warning:
-        return (
-          bg: AppColors.warningBg,
-          border: AppColors.warning.withValues(alpha: 0.3),
-          text: AppColors.warning,
-          dot: AppColors.warning,
-        );
+        return PaymentStatusColors.partiallyPaid;
       case AppBadgeType.error:
-        return (
-          bg: AppColors.errorBg,
-          border: AppColors.error.withValues(alpha: 0.3),
-          text: AppColors.error,
-          dot: AppColors.error,
-        );
+        return PurchaseStatusColors.cancelled;
       case AppBadgeType.info:
-        return (
-          bg: AppColors.infoBg,
-          border: AppColors.info.withValues(alpha: 0.3),
-          text: AppColors.info,
-          dot: AppColors.info,
-        );
+        return TransactionTypeColors.sales;
       case AppBadgeType.neutral:
-        return (
-          bg: AppColors.surfaceMuted,
-          border: AppColors.border,
-          text: AppColors.textSecondary,
-          dot: AppColors.textMuted,
-        );
+        return PurchaseStatusColors.draft;
     }
   }
 }

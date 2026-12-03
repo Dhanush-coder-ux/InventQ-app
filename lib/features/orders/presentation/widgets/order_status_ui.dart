@@ -21,8 +21,9 @@ AppBadgeType orderStatusBadgeType(OrderStatus status) {
     case OrderStatus.delivered:
     case OrderStatus.completed:
       return AppBadgeType.success;
-    case OrderStatus.canceled:
     case OrderStatus.refunded:
+      return AppBadgeType.salesReturn;
+    case OrderStatus.canceled:
     case OrderStatus.rejected:
       return AppBadgeType.error;
   }

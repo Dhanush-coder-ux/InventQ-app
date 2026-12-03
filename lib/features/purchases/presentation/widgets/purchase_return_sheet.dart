@@ -342,7 +342,6 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
                 return ChoiceChip(
                   label: Text(r),
                   selected: _reason == r,
-                  selectedColor: AppColors.primaryLighter,
                   onSelected: (_) => setState(() => _reason = r),
                 );
               }).toList(),
@@ -410,7 +409,6 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
                   return ChoiceChip(
                     label: Text(m.label),
                     selected: _refundMethod == m,
-                    selectedColor: AppColors.primaryLighter,
                     onSelected: (_) => setState(() => _refundMethod = m),
                   );
                 }).toList(),

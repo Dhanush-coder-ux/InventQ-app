@@ -51,14 +51,6 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab> {
                 child: ChoiceChip(
                   label: Text(role.label),
                   selected: selected,
-                  selectedColor: AppColors.primaryLighter,
-                  labelStyle: AppTypography.bodySmall.copyWith(
-                    color: selected ? AppColors.primaryDark : AppColors.textSecondary,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                  side: BorderSide(
-                    color: selected ? AppColors.primary : AppColors.border,
-                  ),
                   onSelected: (_) => setState(() => _selectedRole = role),
                 ),
               );

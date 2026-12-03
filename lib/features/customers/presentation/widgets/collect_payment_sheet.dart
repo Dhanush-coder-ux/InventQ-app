@@ -453,7 +453,6 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
                             label: Text(m),
                             selected: selected,
                             onSelected: (_) => setState(() => _paymentMethod = m),
-                            selectedColor: AppColors.primaryLighter,
                           );
                         }).toList(),
                       ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -126,11 +125,6 @@ class _OrderDateFilterSheetState extends State<OrderDateFilterSheet> {
               return ChoiceChip(
                 selected: selected,
                 label: Text(p.label),
-                selectedColor: AppColors.primaryLighter,
-                labelStyle: AppTypography.bodySmall.copyWith(
-                  color: selected ? AppColors.primary : AppColors.textPrimary,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
                 onSelected: (_) {
                   setState(() {
                     _start = p.start;

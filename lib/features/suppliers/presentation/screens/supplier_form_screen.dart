@@ -328,7 +328,6 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                       return ChoiceChip(
                         label: Text(t.label),
                         selected: _type == t,
-                        selectedColor: AppColors.primaryLighter,
                         onSelected: (_) => setState(() => _type = t),
                       );
                     }).toList(),

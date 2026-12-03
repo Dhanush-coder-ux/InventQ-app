@@ -323,24 +323,34 @@ class MockSettingsRepository implements ISettingsRepository {
       SubscriptionPlanItem(
         id: 'digital_store',
         name: 'Digital Store',
-        tagline: 'For online-only storefronts & local orders',
+        tagline:
+            'For businesses that want to take their products online without changing their existing system.',
         monthlyPrice: 399,
         annualPrice: 3990,
-        biennialPrice: 7180,
+        biennialPrice: 7980,
         maxUsers: 1,
         maxLocations: 1,
         maxSkus: 500,
         maxDigitalStores: 1,
+        buttonText: 'Start Digital Store',
+        annualSavingsText: 'Save 17% vs ₹4,788 monthly billing',
         features: [
-          'Live Digital Storefront & QR link',
-          'Unlimited online orders',
-          'Store pickup & local delivery zones',
+          '1 digital store',
+          'Up to 500 SKUs with 3 product images each',
+          'Online product catalogue',
+          'Online orders update your sales and stock automatically',
+          'Post offers and new launches to your customers on ShopIQ',
+          '0% commission on online orders',
+          'Store profile & business information',
+          'Marketplace visibility & customer reviews',
+          '1 user · Email Support',
         ],
       ),
       SubscriptionPlanItem(
         id: 'basic',
-        name: 'Basic POS',
-        tagline: 'Core POS billing, inventory & digital store',
+        name: 'Basic',
+        tagline:
+            'Everything a single location business needs to run the business and grow online.',
         monthlyPrice: 699,
         annualPrice: 3500,
         biennialPrice: 5999,
@@ -349,28 +359,42 @@ class MockSettingsRepository implements ISettingsRepository {
         maxSkus: 500,
         maxDigitalStores: 1,
         badge: 'MOST POPULAR',
+        buttonText: 'Start Business',
+        annualSavingsText: 'Save 58% vs ₹8,388 at monthly billing',
+        biennialSavingsText: 'Save 64% vs ₹16,776 monthly billing',
         features: [
-          'POS Billing, GST Invoices & Returns',
-          '2 Team Members · 1 Store · 500 SKUs',
-          'Free Verified Badge on Annual / 2-Year',
+          '1 business location',
+          '2 users — 1 Admin + 1 Biller',
+          'Up to 500 SKUs',
+          'Dashboard & business overview',
+          'Sales, billing & purchase management',
+          'Inventory management & stock movements',
+          'Customer & supplier outstanding tracking',
+          'GST bills and Business reports',
+          'Email + WhatsApp Support',
         ],
       ),
       SubscriptionPlanItem(
         id: 'pro',
         name: 'Pro Retail Plan',
-        tagline: 'Complete omnichannel ERP for growing stores',
+        tagline:
+            'For growing businesses that manage multiple locations and larger product catalogues.',
         monthlyPrice: 1499,
         annualPrice: 7990,
-        biennialPrice: 14380,
+        biennialPrice: 15980,
         maxUsers: 5,
         maxLocations: 3,
         maxSkus: 1000,
         maxDigitalStores: 2,
+        buttonText: 'Go Pro',
+        annualSavingsText: 'Save 56% vs ₹17,988 monthly billing',
         features: [
           'Up to 5 team members & RBAC',
           'Multi-branch support (3 shops)',
-          'Batch, Serial, PO & GRN workflows',
-          'Thermal Bluetooth & LAN printers',
+          'Up to 1,000 SKUs for each store',
+          '2 digital stores',
+          'Store-wise inventory, sales & reports',
+          'Priority call support',
         ],
       ),
     ];
@@ -381,6 +405,12 @@ class MockSettingsRepository implements ISettingsRepository {
       status: SubscriptionStatus.active,
       cycle: SubscriptionCycle.annual,
       nextBillingDate: now.add(const Duration(days: 245)),
+      basePrice: 7990,
+      totalPrice: 9428.20,
+      gstRate: 18.0,
+      marketplacePolicy:
+          'No commission on retailer sales. Customers see the retailer\'s selling price; applicable delivery or payment-processing costs are handled separately according to the platform\'s payment and delivery terms.',
+      promotionalOffers: SettingsDtoMapper.defaultFirst100Offers(),
       usage: const PlanUsageMetrics(
         currentUsers: 4,
         maxUsers: 5,
@@ -399,18 +429,28 @@ class MockSettingsRepository implements ISettingsRepository {
           receiptNo: 'SUB-2026-0092',
           planName: 'Pro Retail Plan',
           cycle: SubscriptionCycle.annual,
-          amount: 11990,
+          amount: 9428,
+          gstAmount: 1438,
+          taxNote: 'Incl. 18% GST',
           status: 'PAID',
           createdAt: now.subtract(const Duration(days: 120)),
+          planId: 'pro',
+          paymentMethod: 'Razorpay Online',
+          paymentReference: 'pay_mock_2026_0092',
         ),
         SubscriptionTransaction(
           id: 'tx_2',
           receiptNo: 'SUB-2025-0411',
-          planName: 'Basic POS',
+          planName: 'Basic',
           cycle: SubscriptionCycle.monthly,
-          amount: 599,
+          amount: 825,
+          gstAmount: 126,
+          taxNote: 'Incl. 18% GST',
           status: 'PAID',
           createdAt: now.subtract(const Duration(days: 150)),
+          planId: 'basic',
+          paymentMethod: 'Razorpay Online',
+          paymentReference: 'pay_mock_2025_0411',
         ),
       ],
     );
@@ -1142,11 +1182,34 @@ class MockSettingsRepository implements ISettingsRepository {
       (p) => p.id == planId,
       orElse: () => throw ArgumentError('Selected plan does not exist.'),
     );
-    final amount = plan.priceForCycle(cycle);
+    var subtotal = plan.priceForCycle(cycle);
+    for (final entry in addons.entries) {
+      if (entry.value <= 0) continue;
+      final addon = _subscription.availableAddons
+          .where((a) => a.id == entry.key)
+          .firstOrNull;
+      if (addon == null) continue;
+      final isComplimentary =
+          addon.id == 'verified_badge' &&
+          plan.id == 'basic' &&
+          (cycle == SubscriptionCycle.annual ||
+              cycle == SubscriptionCycle.biennial);
+      if (isComplimentary) continue;
+      var unitCost = addon.price;
+      if (addon.billingCycle == 'monthly') {
+        if (cycle == SubscriptionCycle.annual) unitCost *= 10;
+        if (cycle == SubscriptionCycle.biennial) unitCost *= 20;
+      } else if (addon.billingCycle == 'year' &&
+          cycle == SubscriptionCycle.biennial) {
+        unitCost *= 2;
+      }
+      subtotal += unitCost * entry.value;
+    }
+    final totalWithGst = subtotal * (1 + (_subscription.gstRate / 100.0));
     return RazorpayOrderInit(
       orderId: 'order_mock_${DateTime.now().millisecondsSinceEpoch}',
       keyId: 'rzp_test_inventq',
-      amountInPaise: (amount * 100).round(),
+      amountInPaise: (totalWithGst * 100).round(),
       mockPayment: true,
     );
   }
@@ -1163,7 +1226,25 @@ class MockSettingsRepository implements ISettingsRepository {
     if (orderId.trim().isEmpty || paymentId.trim().isEmpty) {
       throw ArgumentError('Payment verification credentials are incomplete.');
     }
-    _subscription = _subscription.copyWith(activeAddons: addons);
+    final activeItems = <SubscriptionActiveAddon>[];
+    for (final entry in addons.entries) {
+      if (entry.value <= 0) continue;
+      final meta = _subscription.availableAddons
+          .where((a) => a.id == entry.key)
+          .firstOrNull;
+      activeItems.add(
+        SubscriptionActiveAddon(
+          addonId: entry.key,
+          name: meta?.name ?? entry.key,
+          quantity: entry.value,
+          price: meta?.price ?? 0,
+        ),
+      );
+    }
+    _subscription = _subscription.copyWith(
+      activeAddons: addons,
+      activeAddonItems: activeItems,
+    );
     return switchPlan(planId, cycle);
   }
 
@@ -1199,6 +1280,8 @@ class MockSettingsRepository implements ISettingsRepository {
     );
     final prevPlanName = _subscription.planName;
     final price = plan.priceForCycle(cycle);
+    final gstAmount = double.parse((price * (_subscription.gstRate / 100.0)).toStringAsFixed(2));
+    final totalWithGst = double.parse((price + gstAmount).toStringAsFixed(2));
 
     await _employeeRepo.updateSeatQuotaForTest(maxUsers: plan.maxUsers, isExpired: false);
 
@@ -1207,9 +1290,14 @@ class MockSettingsRepository implements ISettingsRepository {
       receiptNo: 'SUB-2026-0${100 + _nextTxSeq}',
       planName: plan.name,
       cycle: cycle,
-      amount: price,
+      amount: totalWithGst,
+      gstAmount: gstAmount,
+      taxNote: 'Incl. ${_subscription.gstRate.toStringAsFixed(0)}% GST',
       status: 'PAID',
       createdAt: DateTime.now(),
+      planId: plan.id,
+      paymentMethod: 'Razorpay Online',
+      paymentReference: 'pay_mock_${DateTime.now().millisecondsSinceEpoch}',
     );
     _nextTxSeq++;
 
@@ -1218,6 +1306,8 @@ class MockSettingsRepository implements ISettingsRepository {
       planName: plan.name,
       status: SubscriptionStatus.active,
       cycle: cycle,
+      basePrice: price,
+      totalPrice: totalWithGst,
       cancelAtPeriodEnd: false,
       nextBillingDate: DateTime.now().add(
         Duration(

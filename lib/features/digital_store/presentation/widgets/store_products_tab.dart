@@ -10,7 +10,6 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
-import '../../../products/data/models/product_model.dart';
 import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/digital_store_model.dart';
 import '../../data/providers/digital_store_providers.dart';
@@ -274,13 +273,6 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
     }
   }
 
-  AppBadgeType _stockBadgeType(ProductModel p) {
-    if (!p.trackStock) return AppBadgeType.neutral;
-    if (p.isOutOfStock) return AppBadgeType.error;
-    if (p.isLowStock) return AppBadgeType.warning;
-    return AppBadgeType.success;
-  }
-
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(storeProductFilterProvider);
@@ -434,11 +426,6 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      selectedColor: AppColors.primaryLighter,
-      labelStyle: AppTypography.captionBold.copyWith(
-        color: selected ? AppColors.primaryDark : AppColors.textSecondary,
-      ),
-      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
       onSelected: (_) => onTap(),
     );
   }
@@ -591,23 +578,34 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  AppBadge(
+                  StatusBadge.digitalStore(isListed: p.visibleOnline, compact: true),
+                  StockStatusBadge(
+                    state: !p.trackStock
+                        ? SemanticStockState.notTracked
+                        : (p.isOutOfStock
+                            ? SemanticStockState.outOfStock
+                            : (p.isLowStock
+                                ? SemanticStockState.lowStock
+                                : SemanticStockState.inStock)),
                     label: p.trackStock
                         ? '${p.effectiveStock.toStringAsFixed(0)} ${p.unitName}'
-                        : 'Untracked',
-                    type: _stockBadgeType(p),
+                        : 'Not tracked',
+                    compact: true,
                   ),
                   if (!hasImage)
-                    const AppBadge(
+                    const StatusBadge(
                       label: 'No Image',
-                      type: AppBadgeType.warning,
+                      style: StockStatusColors.lowStock,
+                      compact: true,
                       showDot: false,
                     ),
                   if (policyOverride != null)
-                    AppBadge(
+                    StatusBadge(
                       label: policyOverride.title,
-                      type: AppBadgeType.info,
+                      style: DigitalStoreStatusColors.onStore,
+                      compact: true,
                       showDot: false,
                     ),
                 ],

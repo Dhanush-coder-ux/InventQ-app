@@ -82,7 +82,7 @@ void main() {
       final after = await settingsRepo.switchPlan('basic', SubscriptionCycle.monthly);
       expect(after.activePlanId, 'basic');
       expect(after.usage.maxUsers, 2);
-      expect(after.transactions.first.planName, 'Basic POS');
+      expect(after.transactions.first.planName, 'Basic');
       expect((await employeeRepo.getSeatQuota()).maxUsers, 2);
 
       final cancelled = await settingsRepo.toggleCancelRenewal();

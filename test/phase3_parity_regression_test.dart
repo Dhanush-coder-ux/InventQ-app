@@ -232,23 +232,26 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Downgrade Disabled Mid-Cycle'),
+        find.text('Downgrade not available'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Downgrade Disabled Mid-Cycle'), findsOneWidget);
+      expect(find.text('Downgrade not available'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Upgrade / Checkout'),
+        find.text('Upgrade to Pro'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('Upgrade / Checkout').first);
+      await tester.ensureVisible(find.text('Upgrade to Pro').first);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Prorated due today:'), findsWidgets);
+      await tester.tap(find.text('Upgrade to Pro').first);
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Upgrade / Checkout').first);
+      expect(find.text('Confirm & Pay'), findsOneWidget);
+      await tester.tap(find.text('Confirm & Pay'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Prorated upgrade'), findsOneWidget);
       expect(find.text('Cancel Checkout'), findsOneWidget);
       await tester.tap(find.text('Cancel Checkout'));
       await tester.pumpAndSettle();

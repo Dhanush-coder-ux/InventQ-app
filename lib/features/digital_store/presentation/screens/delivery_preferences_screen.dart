@@ -224,7 +224,6 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                             return ChoiceChip(
                               label: Text(m.label),
                               selected: _pricingModel == m,
-                              selectedColor: AppColors.primaryLighter,
                               onSelected: (_) => setState(() => _pricingModel = m),
                             );
                           }).toList(),
@@ -334,7 +333,6 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                             return ChoiceChip(
                               label: Text(preset),
                               selected: _speedCtrl.text.trim() == preset,
-                              selectedColor: AppColors.primaryLighter,
                               onSelected: (_) => setState(() => _speedCtrl.text = preset),
                             );
                           }).toList(),
@@ -353,7 +351,6 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                             return ChoiceChip(
                               label: Text(mode.label),
                               selected: _fulfillmentMode == mode,
-                              selectedColor: AppColors.primaryLighter,
                               onSelected: (_) => setState(() => _fulfillmentMode = mode),
                             );
                           }).toList(),

@@ -239,7 +239,6 @@ class _GstBusinessSettingsScreenState
                             return ChoiceChip(
                               label: Text('${rate.toStringAsFixed(0)}%'),
                               selected: active,
-                              selectedColor: AppColors.primaryLighter,
                               onSelected: (_) => setState(() => _defaultGstRate = rate),
                             );
                           }).toList(),

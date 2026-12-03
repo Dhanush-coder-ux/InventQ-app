@@ -80,7 +80,6 @@ class StoreAnnouncementsTab extends ConsumerWidget {
                           ),
                           label: Text(t.label),
                           selected: active,
-                          selectedColor: AppColors.primaryLighter,
                           onSelected: (_) => setSheetState(() => selectedType = t),
                         );
                       }).toList(),
@@ -221,7 +220,6 @@ class StoreAnnouncementsTab extends ConsumerWidget {
                             (st) => ChoiceChip(
                               label: Text(st.label),
                               selected: selectedStatus == st,
-                              selectedColor: AppColors.primaryLighter,
                               onSelected: (_) => setSheetState(() => selectedStatus = st),
                             ),
                           )
@@ -415,11 +413,6 @@ class StoreAnnouncementsTab extends ConsumerWidget {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      selectedColor: AppColors.primaryLighter,
-      labelStyle: AppTypography.captionBold.copyWith(
-        color: selected ? AppColors.primaryDark : AppColors.textSecondary,
-      ),
-      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
       onSelected: (_) => onTap(),
     );
   }

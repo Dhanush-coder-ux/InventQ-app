@@ -138,7 +138,7 @@ class _SalesFilterSheetState extends State<SalesFilterSheet> {
 
   Widget _choiceChip(String label, bool isSelected, VoidCallback onTap) {
     return ChoiceChip(
-      label: Text(label, style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+      label: Text(label),
       selected: isSelected,
       onSelected: (_) => onTap(),
     );

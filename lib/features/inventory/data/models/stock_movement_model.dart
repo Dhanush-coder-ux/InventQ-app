@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/core/theme/semantic_colors.dart';
 
 enum MovementType {
   opening,
@@ -37,43 +38,34 @@ enum MovementType {
     }
   }
 
-  Color get color {
+  SemanticBadgeStyle get semanticStyle {
     switch (this) {
       case MovementType.opening:
+        return TransactionTypeColors.opening;
       case MovementType.purchase:
       case MovementType.poPurchase:
-      case MovementType.saleReturn:
       case MovementType.production:
-        return const Color(0xFF16A34A); // Emerald / Green
+        return TransactionTypeColors.purchase;
       case MovementType.sales:
-      case MovementType.purchaseCancel:
-        return const Color(0xFFDC2626); // Rose / Red
       case MovementType.transfer:
-        return const Color(0xFF2563EB); // Blue
+        return TransactionTypeColors.sales;
+      case MovementType.saleReturn:
+        return TransactionTypeColors.salesReturn;
+      case MovementType.purchaseCancel:
+        return TransactionTypeColors.purchaseReturn;
       case MovementType.stockAdjustment:
       case MovementType.purchaseUpdate:
-        return const Color(0xFF7C3AED); // Violet
+        return TransactionTypeColors.adjustment;
     }
   }
 
-  Color get backgroundColor {
-    switch (this) {
-      case MovementType.opening:
-      case MovementType.purchase:
-      case MovementType.poPurchase:
-      case MovementType.saleReturn:
-      case MovementType.production:
-        return const Color(0xFFDCFCE7);
-      case MovementType.sales:
-      case MovementType.purchaseCancel:
-        return const Color(0xFFFEE2E2);
-      case MovementType.transfer:
-        return const Color(0xFFDBEAFE);
-      case MovementType.stockAdjustment:
-      case MovementType.purchaseUpdate:
-        return const Color(0xFFF3E8FF);
-    }
-  }
+  Color get color => semanticStyle.text;
+
+  Color get backgroundColor => semanticStyle.background;
+
+  Color get borderColor => semanticStyle.border;
+
+  Color get dotColor => semanticStyle.dot ?? semanticStyle.text;
 
   IconData get icon {
     switch (this) {

@@ -271,7 +271,6 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
                         return FilterChip(
                           label: Text(cat),
                           selected: selected,
-                          selectedColor: AppColors.primaryLighter,
                           onSelected: (next) {
                             setState(() {
                               if (next) {

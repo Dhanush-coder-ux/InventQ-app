@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'package:dio/dio.dart';
 import '../../../../core/constants/api_endpoints.dart';
@@ -430,6 +431,9 @@ class ApiSettingsRepository implements ISettingsRepository {
     }
   }
 
+  static const int maxCustomFieldsPageLimit = 100;
+  static const int defaultCustomFieldsPageSize = 50;
+
   @override
   Future<List<CustomFieldDefinition>> getCustomFields(
     CustomFieldScope scope, {
@@ -439,28 +443,92 @@ class ApiSettingsRepository implements ISettingsRepository {
   }) async {
     final shopId = _requireShopId();
     final endpoint = _customFieldEndpoint(scope);
-    final query = <String, dynamic>{
-      if (scope == CustomFieldScope.product) 'limit': 200,
-      if (categoryId != null && categoryId != 'ALL' && scope == CustomFieldScope.product)
-        'category_id': categoryId,
-      if (search.trim().isNotEmpty && scope == CustomFieldScope.product)
-        'search': search.trim(),
-      if (fieldType != null && fieldType != 'ALL' && scope == CustomFieldScope.product)
-        'field_type': fieldType,
-    };
-    final res = await _apiClient.get(
-      '$endpoint/$shopId',
-      queryParameters: query.isEmpty ? null : query,
+    final trimmedSearch = search.trim();
+    final int safeLimit = defaultCustomFieldsPageSize.clamp(
+      1,
+      maxCustomFieldsPageLimit,
     );
-    final rawMap = ApiResponseParser.extractMap(res);
-    final rawList = (rawMap != null && rawMap['items'] is List)
-        ? (rawMap['items'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : ApiResponseParser.extractList(res);
-    final q = search.trim().toLowerCase();
-    return rawList.map(SettingsDtoMapper.customFieldFromApi).where((f) {
+
+    final collected = <CustomFieldDefinition>[];
+    final seenKeys = <String>{};
+
+    try {
+      if (scope == CustomFieldScope.product) {
+        const maxPagesGuard = 100;
+        for (var page = 1; page <= maxPagesGuard; page++) {
+          final query = <String, dynamic>{
+            'page': page,
+            'limit': safeLimit,
+            if (categoryId != null && categoryId != 'ALL')
+              'category_id': categoryId,
+            if (trimmedSearch.isNotEmpty) 'search': trimmedSearch,
+            if (fieldType != null && fieldType != 'ALL')
+              'field_type': fieldType,
+          };
+          final res = await _apiClient.get(
+            '$endpoint/$shopId',
+            queryParameters: query,
+          );
+          final rawMap = ApiResponseParser.extractMap(res);
+          final isPaginatedEnvelope =
+              rawMap != null && rawMap['items'] is List;
+          final rawList = isPaginatedEnvelope
+              ? (rawMap['items'] as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+              : ApiResponseParser.extractList(res);
+
+          for (final item in rawList) {
+            final def = SettingsDtoMapper.customFieldFromApi(item);
+            final key = def.id.isNotEmpty
+                ? def.id
+                : '${scope.name}:${def.fieldName}';
+            if (seenKeys.add(key)) {
+              collected.add(def);
+            }
+          }
+
+          if (!isPaginatedEnvelope || rawList.isEmpty) {
+            break;
+          }
+
+          final totalPages = _asPositiveInt(rawMap['total_pages']);
+          final total = _asPositiveInt(rawMap['total']);
+          if (totalPages > 0 && page >= totalPages) {
+            break;
+          }
+          if (total > 0 && collected.length >= total) {
+            break;
+          }
+          if (totalPages == 0 && total == 0 && rawList.length < safeLimit) {
+            break;
+          }
+        }
+      } else {
+        final res = await _apiClient.get('$endpoint/$shopId');
+        for (final item in ApiResponseParser.extractList(res)) {
+          final def = SettingsDtoMapper.customFieldFromApi(item);
+          final key = def.id.isNotEmpty
+              ? def.id
+              : '${scope.name}:${def.fieldName}';
+          if (seenKeys.add(key)) {
+            collected.add(def);
+          }
+        }
+      }
+    } catch (e, st) {
+      developer.log(
+        'Failed fetching custom fields for scope=${scope.name}, shop=$shopId',
+        name: 'ApiSettingsRepository',
+        error: e,
+        stackTrace: st,
+      );
+      rethrow;
+    }
+
+    final q = trimmedSearch.toLowerCase();
+    return collected.where((f) {
       if (categoryId == 'global' && f.categoryId != null) return false;
       if (categoryId != null &&
           categoryId != 'ALL' &&
@@ -478,6 +546,19 @@ class ApiSettingsRepository implements ISettingsRepository {
       }
       return true;
     }).toList();
+  }
+
+  int _asPositiveInt(dynamic raw) {
+    if (raw is int) return raw > 0 ? raw : 0;
+    if (raw is num) {
+      final v = raw.toInt();
+      return v > 0 ? v : 0;
+    }
+    if (raw is String) {
+      final v = int.tryParse(raw.trim()) ?? 0;
+      return v > 0 ? v : 0;
+    }
+    return 0;
   }
 
   String _customFieldEndpoint(CustomFieldScope scope) {
@@ -1047,6 +1128,7 @@ class ApiSettingsRepository implements ISettingsRepository {
       current: current,
       plans: plansList,
       transactions: txList,
+      plansCatalogMeta: plansMap,
       liveUsers: employees.isNotEmpty ? employees.length : null,
       liveSkus: products.isNotEmpty ? products.length : null,
       liveLocations: shopsList.isNotEmpty ? shopsList.length : 1,

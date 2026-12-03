@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/pricing_calculator.dart';
+import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/cart_item_model.dart';
 import 'line_discount_dialog.dart';
@@ -92,30 +93,21 @@ class PosCartItemCard extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (item.variantName != null)
-                    _tagChip(
-                      icon: Icons.layers_outlined,
-                      label: item.variantName!,
-                      color: AppColors.primary,
-                    ),
+                    AttributeBadge.variant(label: item.variantName!),
                   if (item.batchNumber != null)
-                    _tagChip(
-                      icon: Icons.inventory_2_outlined,
-                      label: 'Batch: ${item.batchNumber}',
-                      color: AppColors.info,
-                    ),
+                    AttributeBadge.batch(label: 'Batch: ${item.batchNumber}'),
                   if (item.expiryDate != null)
-                    _tagChip(
-                      icon: Icons.event_outlined,
+                    StatusBadge(
                       label: 'Exp: ${DateFormat('dd MMM yy').format(item.expiryDate!)}',
-                      color: item.expiryDate!.isBefore(DateTime.now())
-                          ? AppColors.error
-                          : AppColors.warning,
+                      style: item.expiryDate!.isBefore(DateTime.now())
+                          ? PurchaseStatusColors.cancelled
+                          : StockStatusColors.lowStock,
+                      compact: true,
+                      showDot: false,
                     ),
                   if (item.serialNumbers.isNotEmpty)
-                    _tagChip(
-                      icon: Icons.qr_code,
+                    AttributeBadge.serialTracked(
                       label: 'SN (${item.serialNumbers.length}): ${item.serialNumbers.join(", ")}',
-                      color: AppColors.primary,
                     ),
                   if (item.subUnits.isNotEmpty && !item.isSerialTracked && onUnitChanged != null)
                     Container(
@@ -342,36 +334,6 @@ class PosCartItemCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _tagChip({required IconData icon, required String label, required Color color}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 3),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.caption.copyWith(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

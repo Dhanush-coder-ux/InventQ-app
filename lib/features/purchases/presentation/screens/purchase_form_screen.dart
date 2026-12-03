@@ -570,7 +570,6 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _gstMode == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _gstMode = m),
                     );
                   }).toList(),
@@ -690,7 +689,6 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _allocationMethod == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() => _allocationMethod = m),
                     );
                   }).toList(),
@@ -731,7 +729,6 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                     return ChoiceChip(
                       label: Text(m.label),
                       selected: _paymentMethod == m,
-                      selectedColor: AppColors.primaryLighter,
                       onSelected: (_) => setState(() {
                         _paymentMethod = m;
                         if (m == PurchasePaymentMethod.none) _paidAmountCtrl.clear();

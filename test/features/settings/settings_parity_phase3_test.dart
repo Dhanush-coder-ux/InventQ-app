@@ -20,10 +20,9 @@ import 'package:mobile_app/features/settings/data/repositories/printer_settings_
 import 'package:mobile_app/features/settings/presentation/screens/activity_log_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/bill_receipt_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/custom_fields_settings_screen.dart';
+import 'package:mobile_app/features/settings/presentation/screens/dropdown_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/gst_business_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/invoice_template_settings_screen.dart';
-import 'package:mobile_app/features/settings/presentation/screens/keyboard_shortcuts_screen.dart';
-import 'package:mobile_app/features/settings/presentation/screens/prefixes_catalog_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/receipt_printer_settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile_app/features/settings/presentation/screens/shop_profile_screen.dart';
@@ -395,14 +394,13 @@ void main() {
         for (final screen in const <Widget>[
           SettingsScreen(),
           ShopProfileScreen(),
-          PrefixesCatalogSettingsScreen(),
+          DropdownSettingsScreen(),
           CustomFieldsSettingsScreen(),
           GstBusinessSettingsScreen(),
           InvoiceTemplateSettingsScreen(),
           BillReceiptSettingsScreen(),
           ReceiptPrinterSettingsScreen(),
           ActivityLogScreen(),
-          KeyboardShortcutsScreen(),
           SubscriptionPlansScreen(),
         ]) {
           await tester.pumpWidget(

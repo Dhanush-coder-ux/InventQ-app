@@ -349,16 +349,14 @@ class ProductDetailScreen extends ConsumerWidget {
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            if (p.visibleOnline)
-                              const AppBadge(
-                                label: 'Online Active',
-                                variant: BadgeVariant.success,
-                              )
-                            else
-                              const AppBadge(
-                                label: 'In-Store Only',
-                                variant: BadgeVariant.neutral,
+                            StatusBadge.digitalStore(isListed: p.visibleOnline, compact: true),
+                            if (p.gstRate > 0)
+                              AttributeBadge.gst(
+                                label: 'GST ${p.gstRate.toStringAsFixed(0)}%',
                               ),
+                            if (p.hasVariants) const AttributeBadge.variant(),
+                            if (p.batchTracking) const AttributeBadge.batch(),
+                            if (p.serialTracking) const AttributeBadge.serialTracked(),
                             if (p.sku.isNotEmpty)
                               _monoChip('SKU: ${p.sku}'),
                             if (p.barcode.isNotEmpty)
@@ -899,13 +897,14 @@ class ProductDetailScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: AppSpacing.xs),
-                          AppBadge(
+                          StockStatusBadge(
+                            state: v.stock > 0
+                                ? SemanticStockState.inStock
+                                : SemanticStockState.outOfStock,
                             label: v.stock > 0
                                 ? '${v.stock.toInt()} in stock'
                                 : 'Out of stock',
-                            variant: v.stock > 0
-                                ? BadgeVariant.success
-                                : BadgeVariant.error,
+                            compact: true,
                           ),
                         ],
                       ),
@@ -1019,20 +1018,19 @@ class ProductDetailScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           if (b.isExpired)
-                            const AppBadge(
+                            const StatusBadge(
                               label: 'EXPIRED',
-                              variant: BadgeVariant.error,
+                              style: PurchaseStatusColors.cancelled,
+                              compact: true,
                             )
                           else if (b.isNearExpiry)
-                            AppBadge(
+                            StatusBadge(
                               label: 'Exp in ${b.daysUntilExpiry}d',
-                              variant: BadgeVariant.warning,
+                              style: StockStatusColors.lowStock,
+                              compact: true,
                             )
                           else
-                            const AppBadge(
-                              label: 'Active',
-                              variant: BadgeVariant.success,
-                            ),
+                            StatusBadge.product(isActive: true, compact: true),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm + 2),
@@ -1135,11 +1133,12 @@ class ProductDetailScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        AppBadge(
+                        StatusBadge(
                           label: s.status.name.toUpperCase(),
-                          variant: isAvail
-                              ? BadgeVariant.success
-                              : BadgeVariant.neutral,
+                          style: isAvail
+                              ? StockStatusColors.inStock
+                              : PurchaseStatusColors.draft,
+                          compact: true,
                         ),
                       ],
                     ),

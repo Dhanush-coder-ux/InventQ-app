@@ -44,62 +44,78 @@ class StockMovementCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: record.type.backgroundColor,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: record.type.color.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(record.type.icon, size: 12, color: record.type.color),
-                            const SizedBox(width: 4),
-                            Text(
-                              record.type.label,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: record.type.color,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: record.type.semanticStyle.background,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: record.type.semanticStyle.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: record.type.dotColor,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 5),
+                              Text(
+                                record.type.label,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: record.type.semanticStyle.text,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        record.reference,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          fontFamily: 'JetBrainsMono',
-                          color: AppColors.textSecondary,
+                        Text(
+                          record.reference,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'JetBrainsMono',
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 6),
 
-                  // Impact Pill
+                  // Impact Pill (Antaris v2 signed qty pill)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: BoxDecoration(
-                      color: isPositive ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
-                      borderRadius: BorderRadius.circular(12),
+                      color: isPositive
+                          ? TransactionTypeColors.purchase.background
+                          : StockStatusColors.outOfStock.background,
+                      borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: isPositive
-                            ? const Color(0xFF16A34A).withValues(alpha: 0.3)
-                            : const Color(0xFFDC2626).withValues(alpha: 0.3),
+                            ? TransactionTypeColors.purchase.border
+                            : StockStatusColors.outOfStock.border,
                       ),
                     ),
                     child: Text(
                       '${record.formattedQuantity} units',
                       style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: isPositive ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: isPositive
+                            ? TransactionTypeColors.positiveQtyText
+                            : TransactionTypeColors.negativeQtyText,
                       ),
                     ),
                   ),

@@ -487,23 +487,22 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
                                         spacing: 6,
                                         runSpacing: 6,
                                         children: [
-                                          AppBadge(
-                                            label: profile.isGstRegistered
-                                                ? 'GST: ${profile.gstin}'
-                                                : 'Non-GST Store',
-                                            type: profile.isGstRegistered
-                                                ? AppBadgeType.success
-                                                : AppBadgeType.neutral,
-                                            showDot: false,
-                                          ),
-                                          AppBadge(
-                                            label: profile.visibleOnline
-                                                ? 'Online Store Active'
-                                                : 'Storefront Offline',
-                                            type: profile.visibleOnline
-                                                ? AppBadgeType.info
-                                                : AppBadgeType.warning,
-                                            showDot: false,
+                                          if (profile.isGstRegistered)
+                                            AttributeBadge.gst(
+                                              label: 'GST: ${profile.gstin}',
+                                            )
+                                          else
+                                            const StatusBadge(
+                                              label: 'Non-GST Store',
+                                              style: PurchaseStatusColors.draft,
+                                              showDot: false,
+                                              compact: true,
+                                            ),
+                                          StatusBadge.digitalStore(
+                                            isListed: profile.visibleOnline,
+                                            listedLabel: 'Online Store Active',
+                                            unlistedLabel: 'Storefront Offline',
+                                            compact: true,
                                           ),
                                         ],
                                       ),

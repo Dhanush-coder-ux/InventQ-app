@@ -163,7 +163,6 @@ class _BillReceiptSettingsScreenState
                                 return ChoiceChip(
                                   label: Text(w.label),
                                   selected: d.paperWidth == w,
-                                  selectedColor: AppColors.primaryLighter,
                                   onSelected: (_) =>
                                       setState(() => _draft = d.copyWith(paperWidth: w)),
                                 );
@@ -178,7 +177,6 @@ class _BillReceiptSettingsScreenState
                                   return ChoiceChip(
                                     label: Text(o[0].toUpperCase() + o.substring(1)),
                                     selected: d.orientation == o,
-                                    selectedColor: AppColors.primaryLighter,
                                     onSelected: (_) => setState(
                                       () => _draft = d.copyWith(orientation: o),
                                     ),
@@ -201,7 +199,6 @@ class _BillReceiptSettingsScreenState
                                 return ChoiceChip(
                                   label: Text(pair.$2),
                                   selected: d.templateId == pair.$1,
-                                  selectedColor: AppColors.primaryLighter,
                                   onSelected: (_) => setState(
                                     () => _draft = d.copyWith(templateId: pair.$1),
                                   ),

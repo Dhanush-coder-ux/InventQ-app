@@ -35,12 +35,26 @@ class SettingsDtoMapper {
     return const <Map<String, dynamic>>[];
   }
 
-  static int _toInt(dynamic v, [int fallback = 0]) {
-    if (v == null) return fallback;
+  static int? _toIntOrNull(dynamic v) {
+    if (v == null) return null;
     if (v is int) return v;
     if (v is num) return v.toInt();
-    if (v is String) return int.tryParse(v.trim()) ?? fallback;
-    return fallback;
+    if (v is String) {
+      final clean = v.trim().toLowerCase();
+      if (clean == 'unlimited' || clean == 'infinity' || clean == 'inf') {
+        return -1;
+      }
+      return int.tryParse(clean);
+    }
+    return null;
+  }
+
+  static int _toInt(dynamic v, [int fallback = 0]) {
+    return _toIntOrNull(v) ?? fallback;
+  }
+
+  static String _stripHtmlTags(String input) {
+    return input.replaceAll(RegExp(r'<[^>]*>'), '').replaceAll('&amp;', '&').trim();
   }
 
   static double _toDouble(dynamic v, [double fallback = 0.0]) {
@@ -267,24 +281,37 @@ class SettingsDtoMapper {
     SubscriptionPlanItem(
       id: 'digital_store',
       name: 'Digital Store',
-      tagline: 'Online digital storefront & local pickup orders',
+      tagline:
+          'For businesses that want to take their products online without changing their existing system.',
       monthlyPrice: 399,
       annualPrice: 3990,
-      biennialPrice: 7180,
+      biennialPrice: 7980,
       maxUsers: 1,
       maxLocations: 1,
       maxSkus: 500,
       maxDigitalStores: 1,
+      buttonText: 'Start Digital Store',
+      annualSavingsText: 'Save 17% vs ₹4,788 monthly billing',
       features: [
-        '1 Store Location & 1 Team Member',
-        'Up to 500 SKUs · 1 Digital Store',
-        'Online orders & store QR link',
+        '1 digital store',
+        'Up to 500 SKUs with 3 product images each',
+        'Online product catalogue',
+        'Online orders update your sales and stock automatically',
+        'Post offers and new launches to your customers on ShopIQ',
+        '0% commission on online orders',
+        'Online orders from customers',
+        'Store profile & business information',
+        'Marketplace visibility',
+        'Customer reviews',
+        '1 user',
+        'Email Support',
       ],
     ),
     SubscriptionPlanItem(
       id: 'basic',
       name: 'Basic',
-      tagline: 'Core POS billing, inventory & digital store',
+      tagline:
+          'Everything a single location business needs to run the business and grow online.',
       monthlyPrice: 699,
       annualPrice: 3500,
       biennialPrice: 5999,
@@ -293,27 +320,49 @@ class SettingsDtoMapper {
       maxSkus: 500,
       maxDigitalStores: 1,
       badge: 'MOST POPULAR',
+      buttonText: 'Start Business',
+      annualSavingsText: 'Save 58% vs ₹8,388 at monthly billing',
+      biennialSavingsText: 'Save 64% vs ₹16,776 monthly billing',
       features: [
-        '2 Team Members · 1 Store · 500 SKUs',
-        'POS Billing, GST Invoices & Returns',
-        'Free Verified Badge on Annual / 2-Year',
+        '1 business location',
+        '2 users — 1 Admin + 1 Biller',
+        'Up to 500 SKUs',
+        'Dashboard & business overview',
+        'Sales & billing',
+        'Purchase management',
+        'Inventory management & stock movements',
+        'Supplier management & outstanding',
+        'Customer management & outstanding',
+        'Sales & purchase returns',
+        'Custom bill fields, signature and QR codes on bills',
+        'GST bills and Business reports',
+        'Staff logins with their own access',
+        'Email + WhatsApp Support',
       ],
     ),
     SubscriptionPlanItem(
       id: 'pro',
       name: 'Pro',
-      tagline: 'Multi-location ERP with staff RBAC & purchases',
+      tagline:
+          'For growing businesses that manage multiple locations and larger product catalogues.',
       monthlyPrice: 1499,
       annualPrice: 7990,
-      biennialPrice: 14380,
+      biennialPrice: 15980,
       maxUsers: 4,
       maxLocations: 2,
       maxSkus: 1000,
       maxDigitalStores: 2,
+      buttonText: 'Go Pro',
+      annualSavingsText: 'Save 56% vs ₹17,988 monthly billing',
       features: [
-        '4 Team Members · 2 Stores · 1,000 SKUs',
-        '2 Digital Storefronts · Full GRN & Purchases',
-        'Thermal LAN & Bluetooth receipt printing',
+        '2 business locations',
+        '4 users',
+        'Up to 1000 SKUs for each store',
+        '2 digital stores',
+        'Multi-store management',
+        'Store-wise inventory',
+        'Store-wise sales & reports',
+        'Priority call support',
       ],
     ),
   ];
@@ -322,33 +371,96 @@ class SettingsDtoMapper {
     SubscriptionAddonItem(
       id: 'extra_store',
       name: 'Extra Store / Location',
-      description: 'Add another retail branch or warehouse location',
+      description: 'Add another business location with its own stock and billing.',
       price: 599,
       billingCycle: 'monthly',
+      type: 'location',
+      maxQuantity: 10,
     ),
     SubscriptionAddonItem(
       id: 'extra_user',
-      name: 'Extra Team Member',
-      description: 'Add an additional cashier or manager login',
+      name: 'Extra User',
+      description: 'Add billing staff, managers or other business users.',
       price: 199,
       billingCycle: 'monthly',
+      type: 'user',
+      maxQuantity: 25,
     ),
     SubscriptionAddonItem(
       id: 'sku_expansion',
-      name: 'SKU Expansion (+500 SKUs)',
-      description: 'Expand active product catalog capacity',
+      name: 'SKU Expansion',
+      description: 'Increase catalogue capacity from 500 to up to 5,000 SKUs.',
       price: 299,
       billingCycle: 'monthly',
+      type: 'sku',
+      maxQuantity: 10,
     ),
     SubscriptionAddonItem(
       id: 'verified_badge',
       name: 'Verified Business Badge',
-      description: 'Display trust badge on Digital Storefront (Free with Basic Annual)',
+      description:
+          'Issued after successful business verification. Not automatically granted by payment.',
       price: 699,
       billingCycle: 'year',
+      type: 'badge',
       maxQuantity: 1,
     ),
   ];
+
+  static PromotionalOffersConfig defaultFirst100Offers({
+    double? basicAnnualPrice,
+    double? basicBiennialPrice,
+    bool available = true,
+  }) {
+    return PromotionalOffersConfig(
+      badgeLimit: 'First 100 Retailers',
+      heading: 'First 100 Retailers: Basic Plan Offers',
+      subtitle:
+          'Choose annual billing or a 2-year term and get a complimentary verified badge.',
+      termsNote:
+          'Annual and 2-year Basic prices are limited to the first 100 retailers. Badge requires successful verification. Taxes extra.',
+      items: [
+        PromotionalOfferItem(
+          id: 'first_100_basic_annual',
+          badge: 'FIRST 100 ONLY',
+          title: 'Basic Annual Plan',
+          targetPlanId: 'basic',
+          targetCycle: SubscriptionCycle.annual,
+          price: basicAnnualPrice ?? 3500,
+          periodLabel: '/ year + 18% GST',
+          savingsText: 'Save 58% vs ₹8,388 at monthly billing',
+          note: 'Annual Basic subscription · Tap to select',
+          available: available,
+        ),
+        PromotionalOfferItem(
+          id: 'first_100_basic_biennial',
+          badge: 'FIRST 100 ONLY',
+          title: 'Basic 2-Year Plan',
+          targetPlanId: 'basic',
+          targetCycle: SubscriptionCycle.biennial,
+          price: basicBiennialPrice ?? 5999,
+          periodLabel: '/ 2-year + 18% GST',
+          subtext: 'total for 24 months',
+          savingsText: 'Save 64% vs ₹16,776 monthly billing',
+          note: 'Basic plan for full 2-year term · Tap to select',
+          available: available,
+        ),
+        PromotionalOfferItem(
+          id: 'first_100_verified_badge',
+          badge: 'COMPLIMENTARY ADD-ON',
+          title: 'Verified Business Badge',
+          targetPlanId: 'basic',
+          price: 0,
+          worthPrice: 699,
+          savingsText: 'Worth ₹699/year · ₹0 for first 100',
+          note:
+              'Issued after successful business verification. Not automatically granted by payment.',
+          isComplimentary: true,
+          available: available,
+        ),
+      ],
+    );
+  }
 
   static const List<KeyboardShortcutItem> defaultKeyboardShortcuts = [
     // General
@@ -630,7 +742,13 @@ class SettingsDtoMapper {
     switch (normalized) {
       case 'trialing':
       case 'trial_available':
+      case 'trial':
         return SubscriptionStatus.trialing;
+      case 'pending':
+      case 'pending_payment':
+      case 'created':
+      case 'awaiting_payment':
+        return SubscriptionStatus.pending;
       case 'past_due':
       case 'pastdue':
       case 'grace_period':
@@ -649,39 +767,191 @@ class SettingsDtoMapper {
   static SubscriptionPlanItem planFromApi(Map<String, dynamic> json) {
     final limits = _asMap(json['limits']);
     final features = json['included_features'] is List
-        ? (json['included_features'] as List).map((e) => e.toString()).toList()
+        ? (json['included_features'] as List)
+              .map((e) => _stripHtmlTags(e.toString()))
+              .where((s) => s.isNotEmpty)
+              .toList()
         : const <String>[];
-    final monthly = _toDouble(json['monthly_price'], 0);
-    final annual = _toDouble(json['annual_price'], monthly * 10);
-    final biennial = _toDouble(json['biennial_price'], annual * 1.8);
+    final id = (json['id'] ?? '').toString();
+    final fallback = reactFallbackPlans.where((p) => p.id == id).firstOrNull;
+    final monthly = _toDouble(json['monthly_price'], fallback?.monthlyPrice ?? 0);
+    final annual = _toDouble(
+      json['annual_price'],
+      fallback?.annualPrice ?? monthly * 10,
+    );
+    final biennial = _toDouble(
+      json['biennial_price'],
+      fallback?.biennialPrice ?? annual * 2,
+    );
 
     return SubscriptionPlanItem(
-      id: (json['id'] ?? '').toString(),
-      name: (json['name'] ?? '').toString(),
-      tagline: (json['description'] ?? '').toString(),
+      id: id,
+      name: (json['name'] ?? fallback?.name ?? '').toString(),
+      tagline: (json['description'] ?? fallback?.tagline ?? '').toString(),
       monthlyPrice: monthly,
       annualPrice: annual,
       biennialPrice: biennial,
-      maxUsers: _toInt(limits['max_users'], 1),
-      maxLocations: _toInt(limits['max_locations'], 1),
-      maxSkus: _toInt(limits['max_skus'], 250),
-      maxDigitalStores: _toInt(limits['max_digital_stores'], 1),
-      badge: json['badge']?.toString(),
-      features: features,
+      maxUsers: _toInt(limits['max_users'], fallback?.maxUsers ?? 1),
+      maxLocations: _toInt(limits['max_locations'], fallback?.maxLocations ?? 1),
+      maxSkus: _toInt(limits['max_skus'], fallback?.maxSkus ?? 500),
+      maxDigitalStores: _toInt(
+        limits['max_digital_stores'],
+        fallback?.maxDigitalStores ?? 1,
+      ),
+      badge: _cleanStr(json['badge']) ?? fallback?.badge,
+      buttonText: _cleanStr(json['button_text']) ?? fallback?.buttonText,
+      currency: (json['currency'] ?? 'INR').toString().toUpperCase(),
+      gstPercent: _toDouble(json['gst_percent'] ?? json['gst_rate'], 18.0),
+      annualSavingsText:
+          _cleanStr(json['annual_savings_text']) ?? fallback?.annualSavingsText,
+      biennialSavingsText:
+          _cleanStr(json['biennial_savings_text']) ??
+          fallback?.biennialSavingsText,
+      features: features.isNotEmpty ? features : (fallback?.features ?? const []),
     );
+  }
+
+  static SubscriptionAddonItem addonFromApi(Map<String, dynamic> json) {
+    final id = (json['id'] ?? json['addon_id'] ?? '').toString().trim();
+    final fallback = reactAddonsCatalog.where((a) => a.id == id).firstOrNull;
+    return SubscriptionAddonItem(
+      id: id.isNotEmpty ? id : (fallback?.id ?? 'addon'),
+      name: (json['name'] ?? fallback?.name ?? id).toString(),
+      description: (json['description'] ?? fallback?.description ?? '').toString(),
+      price: _toDouble(json['price'], fallback?.price ?? 0),
+      billingCycle: (json['billing_cycle'] ?? fallback?.billingCycle ?? 'monthly')
+          .toString()
+          .toLowerCase(),
+      type: (json['type'] ?? fallback?.type ?? 'addon').toString().toLowerCase(),
+      minQuantity: _toInt(json['min_quantity'], 0),
+      maxQuantity: _toInt(json['max_quantity'], fallback?.maxQuantity ?? 10),
+      gstPercent: _toDouble(json['gst_percent'] ?? json['gst_rate'], 18.0),
+      isEligible: json['eligible'] != false && json['is_eligible'] != false,
+      eligibilityNote: _cleanStr(json['eligibility_note']),
+    );
+  }
+
+  static PromotionalOffersConfig promotionalOffersFromApi(
+    Map<String, dynamic>? catalogMeta,
+    Map<String, dynamic> current,
+    List<SubscriptionPlanItem> plans,
+  ) {
+    final basic = plans.where((p) => p.id == 'basic').firstOrNull;
+    final rawPromo = _asMap(
+      current['promotional_offers'] ?? catalogMeta?['promotional_offers'],
+    );
+    if (rawPromo.isEmpty) {
+      return defaultFirst100Offers(
+        basicAnnualPrice: basic?.annualPrice,
+        basicBiennialPrice: basic?.biennialPrice,
+      );
+    }
+
+    final available = rawPromo['available'] != false && rawPromo['eligible'] != false;
+    final annualPrice = _toDouble(
+      rawPromo['basic_annual_price'],
+      basic?.annualPrice ?? 3500,
+    );
+    final biennialPrice = _toDouble(
+      rawPromo['basic_biennial_price'],
+      basic?.biennialPrice ?? 5999,
+    );
+    final badgeFree = rawPromo['verified_badge_free'] != false;
+    final customOffers = _asList(rawPromo['offers']);
+    if (customOffers.isNotEmpty) {
+      final items = customOffers
+          .map(
+            (o) => PromotionalOfferItem(
+              id: (o['id'] ?? '').toString(),
+              badge: (o['badge'] ?? rawPromo['badge_limit'] ?? 'FIRST 100 ONLY')
+                  .toString(),
+              title: (o['title'] ?? '').toString(),
+              targetPlanId: (o['plan_id'] ?? 'basic').toString(),
+              targetCycle: o['billing_cycle'] != null
+                  ? cycleFromApi(o['billing_cycle'].toString())
+                  : null,
+              price: o['price'] != null ? _toDouble(o['price'], 0) : null,
+              worthPrice:
+                  o['worth_price'] != null ? _toDouble(o['worth_price'], 0) : null,
+              periodLabel: _cleanStr(o['period_label']),
+              subtext: _cleanStr(o['subtext']),
+              savingsText: _cleanStr(o['savings_text']),
+              note: _cleanStr(o['note']),
+              isComplimentary: o['complimentary'] == true,
+              available: o['available'] != false && available,
+            ),
+          )
+          .toList();
+      return PromotionalOffersConfig(
+        badgeLimit: _cleanStr(rawPromo['badge_limit']) ?? 'First 100 Retailers',
+        heading:
+            _cleanStr(rawPromo['heading']) ??
+            'First 100 Retailers: Basic Plan Offers',
+        subtitle:
+            _cleanStr(rawPromo['subtitle']) ??
+            'Choose annual billing or a 2-year term and get a complimentary verified badge.',
+        termsNote:
+            _cleanStr(rawPromo['terms_note']) ??
+            'Annual and 2-year Basic prices are limited to the first 100 retailers. Badge requires successful verification. Taxes extra.',
+        items: items,
+      );
+    }
+
+    final baseOffers = defaultFirst100Offers(
+      basicAnnualPrice: annualPrice,
+      basicBiennialPrice: biennialPrice,
+      available: available,
+    );
+    if (!badgeFree) {
+      return PromotionalOffersConfig(
+        badgeLimit: _cleanStr(rawPromo['badge_limit']) ?? baseOffers.badgeLimit,
+        heading: baseOffers.heading,
+        subtitle: baseOffers.subtitle,
+        termsNote: baseOffers.termsNote,
+        items: baseOffers.items.where((i) => !i.isComplimentary).toList(),
+      );
+    }
+    return baseOffers;
   }
 
   static SubscriptionTransaction transactionFromApi(Map<String, dynamic> json) {
     final id = (json['id'] ?? json['razorpay_order_id'] ?? '').toString();
+    final rawReceipt =
+        _cleanStr(json['receipt_no'] ?? json['receipt'] ?? json['invoice_number']);
+    final fallbackReceipt = id.isEmpty
+        ? 'SUB-001'
+        : 'SUB-${id.substring(0, id.length > 8 ? 8 : id.length).toUpperCase()}';
+    final txAddons = _asList(json['addons'])
+        .map(
+          (a) => SubscriptionAddonTransactionItem(
+            addonId: (a['addon_id'] ?? a['id'] ?? '').toString(),
+            name: (a['name'] ?? a['addon_id'] ?? 'Add-on').toString(),
+            quantity: _toInt(a['quantity'], 1),
+            price: _toDouble(a['price'], 0),
+            billingCycle: (a['billing_cycle'] ?? 'monthly').toString(),
+          ),
+        )
+        .toList();
     return SubscriptionTransaction(
       id: id,
-      receiptNo: (json['receipt_no'] ?? json['invoice_number'] ?? id).toString(),
+      receiptNo: rawReceipt ?? fallbackReceipt,
       planName: (json['plan_name'] ?? json['plan_id'] ?? 'Subscription').toString(),
       cycle: cycleFromApi(json['billing_cycle']?.toString()),
       amount: _toDouble(json['amount'], 0),
+      gstAmount: _toDouble(json['gst_amount'] ?? json['tax_amount'], 0),
+      taxNote: _cleanStr(json['tax_note'] ?? json['gst_note']),
       status: (json['status'] ?? 'PAID').toString().toUpperCase(),
       createdAt: DateTime.tryParse((json['created_at'] ?? '').toString()) ??
           DateTime.now(),
+      planId: _cleanStr(json['plan_id']),
+      paymentMethod: _cleanStr(json['payment_method']) ?? 'Razorpay Online',
+      paymentReference: _cleanStr(
+        json['razorpay_payment_id'] ??
+            json['payment_reference'] ??
+            json['razorpay_order_id'],
+      ),
+      invoiceUrl: _cleanStr(json['invoice_url'] ?? json['pdf_url']),
+      addons: txAddons,
     );
   }
 
@@ -689,6 +959,7 @@ class SettingsDtoMapper {
     required Map<String, dynamic> current,
     required List<Map<String, dynamic>> plans,
     required List<Map<String, dynamic>> transactions,
+    Map<String, dynamic>? plansCatalogMeta,
     int? liveUsers,
     int? liveSkus,
     int? liveLocations,
@@ -699,19 +970,51 @@ class SettingsDtoMapper {
         ? plans.map(planFromApi).toList()
         : reactFallbackPlans;
 
+    final rawCatalogAddons = _asList(plansCatalogMeta?['addons']);
+    final resolvedAddons = rawCatalogAddons.isNotEmpty
+        ? rawCatalogAddons.map(addonFromApi).toList()
+        : reactAddonsCatalog;
+
+    final activePlanId = (current['plan_id'] ?? 'basic').toString();
+    final matchedPlan =
+        resolvedPlans.where((p) => p.id == activePlanId).firstOrNull;
+
     final rawAddons = _asList(current['addons'] ?? current['active_addons']);
     final activeAddons = <String, int>{};
+    final activeAddonItems = <SubscriptionActiveAddon>[];
     for (final a in rawAddons) {
       final aid = (a['addon_id'] ?? a['id'] ?? '').toString().trim();
       final qty = _toInt(a['quantity'], 0);
-      if (aid.isNotEmpty && qty > 0) activeAddons[aid] = qty;
+      if (aid.isNotEmpty && qty > 0) {
+        activeAddons[aid] = qty;
+        activeAddonItems.add(
+          SubscriptionActiveAddon(
+            addonId: aid,
+            name: (a['name'] ?? aid).toString(),
+            quantity: qty,
+            price: _toDouble(a['price'], 0),
+            status: (a['status'] ?? 'active').toString(),
+          ),
+        );
+      }
     }
 
+    final parsedMaxUsers = _toIntOrNull(limits['max_users']) ?? matchedPlan?.maxUsers;
+    final parsedMaxLocations =
+        _toIntOrNull(limits['max_locations']) ?? matchedPlan?.maxLocations;
+    final parsedMaxSkus = _toIntOrNull(limits['max_skus']) ?? matchedPlan?.maxSkus;
+    final parsedMaxStores =
+        _toIntOrNull(limits['max_digital_stores']) ?? matchedPlan?.maxDigitalStores;
+
+    final cycle = cycleFromApi(current['billing_cycle']?.toString());
+    final fallbackBase = matchedPlan?.priceForCycle(cycle) ?? 0;
+
     return SubscriptionState(
-      activePlanId: (current['plan_id'] ?? 'basic').toString(),
-      planName: (current['plan_name'] ?? 'Standard Plan').toString(),
+      activePlanId: activePlanId,
+      planName:
+          (current['plan_name'] ?? matchedPlan?.name ?? 'Basic').toString(),
       status: subscriptionStatusFromApi(current['status']?.toString()),
-      cycle: cycleFromApi(current['billing_cycle']?.toString()),
+      cycle: cycle,
       nextBillingDate: DateTime.tryParse(
             (current['current_period_end'] ?? current['trial_ends_at'] ?? '')
                 .toString(),
@@ -720,19 +1023,36 @@ class SettingsDtoMapper {
       cancelAtPeriodEnd: current['cancel_at_period_end'] == true,
       trialAvailable: current['trial_available'] == true ||
           current['has_subscription'] == false,
+      basePrice: _toDouble(current['base_price'], fallbackBase),
+      totalPrice: _toDouble(current['total_price'], fallbackBase),
+      gstRate: _toDouble(
+        current['gst_rate'] ?? plansCatalogMeta?['gst_rate'],
+        18.0,
+      ),
+      isVerifiedBadgeActive:
+          limits['is_verified_badge'] == true ||
+          current['is_verified_badge'] == true,
+      marketplacePolicy: _cleanStr(plansCatalogMeta?['marketplace_policy']) ??
+          'No commission on retailer sales. Customers see the retailer\'s selling price; applicable delivery or payment-processing costs are handled separately according to the platform\'s payment and delivery terms.',
+      promotionalOffers: promotionalOffersFromApi(
+        plansCatalogMeta,
+        current,
+        resolvedPlans,
+      ),
       usage: PlanUsageMetrics(
         currentUsers: liveUsers ?? _toInt(usage['current_users'], 0),
-        maxUsers: _toInt(limits['max_users'], 1),
+        maxUsers: parsedMaxUsers,
         currentLocations: liveLocations ?? _toInt(usage['current_locations'], 1),
-        maxLocations: _toInt(limits['max_locations'], 1),
+        maxLocations: parsedMaxLocations,
         currentSkus: liveSkus ?? _toInt(usage['current_skus'], 0),
-        maxSkus: _toInt(limits['max_skus'], 250),
+        maxSkus: parsedMaxSkus,
         currentDigitalStores: _toInt(usage['current_digital_stores'], 1),
-        maxDigitalStores: _toInt(limits['max_digital_stores'], 1),
+        maxDigitalStores: parsedMaxStores,
       ),
       availablePlans: resolvedPlans,
-      availableAddons: reactAddonsCatalog,
+      availableAddons: resolvedAddons,
       activeAddons: activeAddons,
+      activeAddonItems: activeAddonItems,
       transactions: transactions.map(transactionFromApi).toList(),
     );
   }
