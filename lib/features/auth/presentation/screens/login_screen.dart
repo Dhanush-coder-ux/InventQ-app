@@ -122,7 +122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     const sections = [
       (
         title: 'Technical Support',
-        desc: 'POS, counter billing, live sync & account assistance',
+        desc: 'Billing, counter checkout, live sync & account assistance',
         numbers: ['+91 8248692839', '+91 8825773207'],
       ),
       (
@@ -269,7 +269,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Text('inventQ', style: AppTypography.h1),
-                    Text('Hyperlocal Retail ERP & POS', style: AppTypography.bodySmall),
+                    Text('Hyperlocal Retail ERP & Billing', style: AppTypography.bodySmall),
                     const SizedBox(height: AppSpacing.lg),
 
                     AppCard(

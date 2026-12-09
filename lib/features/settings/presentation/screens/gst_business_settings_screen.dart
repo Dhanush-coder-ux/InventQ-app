@@ -70,7 +70,7 @@ class _GstBusinessSettingsScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Disabling GST registration removes GST tax computation across POS billing and invoices. Type CONFIRM to proceed.',
+                  'Disabling GST registration removes GST tax computation across Billing and invoices. Type CONFIRM to proceed.',
                   style: AppTypography.bodySmall,
                 ),
                 const SizedBox(height: 12),

@@ -30,9 +30,9 @@ class SalesKpiCarousel extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           _kpiCard(
-            title: 'IN-STORE ORDERS',
+            title: 'OFFLINE ORDERS',
             value: '$offline',
-            subtitle: 'Offline POS checkout',
+            subtitle: 'Offline Billing checkout',
             icon: Icons.storefront_outlined,
             color: AppColors.info,
           ),

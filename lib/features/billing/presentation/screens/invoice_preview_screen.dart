@@ -572,7 +572,7 @@ class InvoicePreviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.xl),
               AppButton(
-                text: 'Done & Return to POS',
+                text: 'Done & Return to Billing',
                 variant: AppButtonVariant.primary,
                 isFullWidth: true,
                 onPressed: () => Navigator.pop(context),

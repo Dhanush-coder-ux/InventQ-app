@@ -583,9 +583,47 @@ class PosController extends StateNotifier<PosState> {
         includeGst: state.includeGst,
       );
 
+      final mergedInfos = Map<String, dynamic>.from(sale.additionalInfos);
       if (documentCustomFields.isNotEmpty) {
-        final mergedInfos = Map<String, dynamic>.from(sale.additionalInfos);
         mergedInfos['custom_field_values'] = documentCustomFields;
+      }
+      final existingItemAttrs = mergedInfos['item_attrs'] is Map
+          ? Map<String, dynamic>.from(mergedInfos['item_attrs'] as Map)
+          : <String, dynamic>{};
+      for (final ci in state.items) {
+        final key = ci.inventoryId.isNotEmpty ? ci.inventoryId : ci.id;
+        final prevAttrs = existingItemAttrs[key] is Map
+            ? Map<String, dynamic>.from(existingItemAttrs[key] as Map)
+            : <String, dynamic>{};
+        if ((ci.variantName ?? '').trim().isNotEmpty &&
+            (prevAttrs['size'] ?? '').toString().trim().isEmpty) {
+          prevAttrs['size'] = ci.variantName!.trim();
+        }
+        if (ci.unit.trim().isNotEmpty &&
+            (prevAttrs['pack'] ?? '').toString().trim().isEmpty) {
+          prevAttrs['pack'] = ci.unit.trim();
+        }
+        if ((ci.batchNumber ?? '').trim().isNotEmpty &&
+            (prevAttrs['batch'] ?? '').toString().trim().isEmpty) {
+          prevAttrs['batch'] = ci.batchNumber!.trim();
+        }
+        if (ci.hsnCode.trim().isNotEmpty &&
+            (prevAttrs['hsn'] ?? '').toString().trim().isEmpty) {
+          prevAttrs['hsn'] = ci.hsnCode.trim();
+        }
+        if (ci.mrp != null &&
+            ci.mrp! > 0 &&
+            (prevAttrs['mrp'] ?? '').toString().trim().isEmpty) {
+          prevAttrs['mrp'] = ci.mrp!.toStringAsFixed(2);
+        }
+        if (prevAttrs.isNotEmpty) {
+          existingItemAttrs[key] = prevAttrs;
+        }
+      }
+      if (existingItemAttrs.isNotEmpty) {
+        mergedInfos['item_attrs'] = existingItemAttrs;
+      }
+      if (mergedInfos.isNotEmpty) {
         sale = sale.copyWith(additionalInfos: mergedInfos);
       }
 

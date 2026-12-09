@@ -94,11 +94,11 @@ class MainShellScreen extends ConsumerWidget {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      body: isExpired
-          ? SubscriptionExpiredLockScreen(
-              planName: subState?.planName ?? 'Store Subscription',
-            )
-          : Column(
+      body: Stack(
+        children: [
+          Offstage(
+            offstage: isExpired,
+            child: Column(
               children: [
                 const SubscriptionAlertBanner(),
                 if (incomingNotif != null)
@@ -171,6 +171,15 @@ class MainShellScreen extends ConsumerWidget {
                 Expanded(child: navigationShell),
               ],
             ),
+          ),
+          if (isExpired)
+            Positioned.fill(
+              child: SubscriptionExpiredLockScreen(
+                planName: subState?.planName ?? 'Store Subscription',
+              ),
+            ),
+        ],
+      ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,

@@ -255,7 +255,7 @@ class DashboardHeader extends ConsumerWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      'Live POS',
+                      'Live Billing',
                       style: AppTypography.captionBold.copyWith(
                         color: AppColors.primary,
                         fontSize: 11,

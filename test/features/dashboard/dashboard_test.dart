@@ -91,7 +91,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Verify Header
-      expect(find.text('Live POS'), findsOneWidget);
+      expect(find.text('Live Billing'), findsOneWidget);
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
 
       // 2. Verify React-parity KPI Cards (and absence of Flutter-only cards)

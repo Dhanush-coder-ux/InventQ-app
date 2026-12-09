@@ -16,7 +16,6 @@ import '../../../../core/widgets/stat_card.dart';
 import '../../data/models/employee_model.dart';
 import '../../data/models/role_permission_model.dart';
 import '../../data/providers/employee_providers.dart';
-import '../widgets/role_permissions_tab.dart';
 
 class EmployeesScreen extends ConsumerStatefulWidget {
   const EmployeesScreen({super.key});
@@ -29,7 +28,6 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _selectedIds = {};
   Timer? _debounce;
-  int _selectedTab = 0; // 0: Team Directory, 1: Roles & Access
   bool _selectionMode = false;
 
   @override
@@ -318,48 +316,46 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
       appBar: AppBar(
         title: const Text('Staff & Roles'),
         actions: [
-          if (_selectedTab == 0) ...[
-            if (canWrite)
+          if (canWrite)
+            IconButton(
+              icon: Icon(_selectionMode ? Icons.checklist_rtl_rounded : Icons.done_all_rounded),
+              tooltip: _selectionMode ? 'Cancel selection' : 'Multi-select',
+              onPressed: () {
+                setState(() {
+                  _selectionMode = !_selectionMode;
+                  if (!_selectionMode) _selectedIds.clear();
+                });
+              },
+            ),
+          Stack(
+            alignment: Alignment.center,
+            children: [
               IconButton(
-                icon: Icon(_selectionMode ? Icons.checklist_rtl_rounded : Icons.done_all_rounded),
-                tooltip: _selectionMode ? 'Cancel selection' : 'Multi-select',
-                onPressed: () {
-                  setState(() {
-                    _selectionMode = !_selectionMode;
-                    if (!_selectionMode) _selectedIds.clear();
-                  });
-                },
+                icon: const Icon(Icons.tune_rounded),
+                tooltip: 'Filters',
+                onPressed: _openFilterSheet,
               ),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.tune_rounded),
-                  tooltip: 'Filters',
-                  onPressed: _openFilterSheet,
-                ),
-                if (filter.activeFilterCount > 0)
-                  Positioned(
-                    right: 8,
-                    top: 8,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '${filter.activeFilterCount}',
-                        style: AppTypography.caption.copyWith(color: Colors.white, fontSize: 9),
-                      ),
+              if (filter.activeFilterCount > 0)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${filter.activeFilterCount}',
+                      style: AppTypography.caption.copyWith(color: Colors.white, fontSize: 9),
                     ),
                   ),
-              ],
-            ),
-          ],
+                ),
+            ],
+          ),
         ],
       ),
-      floatingActionButton: _selectedTab == 0 && !_selectionMode && canWrite
+      floatingActionButton: !_selectionMode && canWrite
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/employees/add'),
               backgroundColor: AppColors.primary,
@@ -368,7 +364,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
               label: const Text('Add Staff'),
             )
           : null,
-      bottomNavigationBar: _selectedTab == 0 && _selectionMode && _selectedIds.isNotEmpty
+      bottomNavigationBar: _selectionMode && _selectedIds.isNotEmpty
           ? Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               decoration: const BoxDecoration(
@@ -424,74 +420,10 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                 ],
               ),
             ),
-          // Segmented Tab Switch
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                children: [
-                  _segmentButton(0, 'Team Directory', Icons.groups_outlined),
-                  _segmentButton(1, 'Roles & Access', Icons.admin_panel_settings_outlined),
-                ],
-              ),
-            ),
-          ),
           Expanded(
-            child: _selectedTab == 0 ? _buildTeamTab(filter) : const RolePermissionsTab(),
+            child: _buildTeamTab(filter),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _segmentButton(int index, String label, IconData icon) {
-    final active = _selectedTab == index;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() {
-          _selectedTab = index;
-          if (index == 1) {
-            _selectionMode = false;
-            _selectedIds.clear();
-          }
-        }),
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-          decoration: BoxDecoration(
-            color: active ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-            boxShadow: active ? AppShadows.subtle : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: active ? AppColors.primary : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  style: AppTypography.buttonSmall.copyWith(
-                    color: active ? AppColors.primaryDark : AppColors.textSecondary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -1585,7 +1585,7 @@ class InvoiceTemplateSettingsData {
 enum ShortcutCategory {
   general('General'),
   navigation('Navigation'),
-  billing('Billing & POS'),
+  billing('Billing'),
   inventory('Inventory & Orders');
 
   final String label;

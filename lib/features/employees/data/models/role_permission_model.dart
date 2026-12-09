@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 enum EmployeeRole {
   owner('OWNER', 'Owner', 'Full ownership including billing, staff, and shop settings'),
   superAdmin('SUPER_ADMIN', 'Super Admin', 'Full administrative control across all store modules'),
-  admin('ADMIN', 'Admin', 'Operations manager with purchases, stock, staff, and POS access'),
+  admin('ADMIN', 'Admin', 'Operations manager with purchases, stock, staff, and Billing access'),
   biller('BILLER', 'Biller', 'Point-of-Sale operator for billing, sales, customers, and orders'),
   user('USER', 'User', 'Basic store operator access for daily sales');
 
@@ -65,7 +65,7 @@ enum AppModuleKey {
   suppliers('SUPPLIERS', 'Suppliers', '/suppliers', Icons.local_shipping_outlined, 'Vendor directory and payables ledger'),
   purchases('PURCHASES', 'Purchases', '/purchases', Icons.shopping_bag_outlined, 'Purchase entries and returns'),
   inventory('INVENTORY', 'Live Stock', '/inventory', Icons.warehouse_outlined, 'Real-time stock and adjustments'),
-  billing('BILLING', 'Billing POS', '/billing', Icons.point_of_sale_rounded, 'POS terminal and quick checkout'),
+  billing('BILLING', 'Billing', '/billing', Icons.point_of_sale_rounded, 'Billing terminal and quick checkout'),
   sales('SALES', 'Sales & Invoices', '/sales', Icons.receipt_long_outlined, 'Invoices, payments, and returns'),
   customers('CUSTOMERS', 'Customers', '/customers', Icons.people_outline_rounded, 'Customer accounts and khata ledger'),
   employees('EMPLOYEES', 'Staff & Roles', '/employees', Icons.badge_outlined, 'Team directory and role permissions'),

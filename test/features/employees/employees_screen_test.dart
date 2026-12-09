@@ -17,7 +17,7 @@ void main() {
     );
   }
 
-  testWidgets('EmployeesScreen renders KPIs, search, Pending filter, and Roles & Access tab without overflow on 360x820', (tester) async {
+  testWidgets('EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820', (tester) async {
     tester.view.physicalSize = const Size(360, 820);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -31,18 +31,13 @@ void main() {
     expect(find.text('4 / 5'), findsOneWidget);
     expect(find.text('Rajesh Sharma'), findsOneWidget);
     expect(find.text('Sneha Kulkarni'), findsOneWidget);
+    expect(find.text('Roles & Access'), findsNothing);
 
     // Filter to Pending
     await tester.tap(find.widgetWithText(ChoiceChip, 'Pending'));
     await tester.pumpAndSettle();
     expect(find.text('Sneha Kulkarni'), findsOneWidget);
     expect(find.text('Rajesh Sharma'), findsNothing);
-
-    // Switch to Roles & Access tab
-    await tester.tap(find.text('Roles & Access'));
-    await tester.pumpAndSettle();
-    expect(find.text('Allowed Store Modules'), findsOneWidget);
-    expect(find.text('Preview Biller'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

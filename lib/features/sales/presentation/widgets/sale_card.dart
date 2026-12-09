@@ -125,7 +125,7 @@ class SaleCard extends StatelessWidget {
     }
     return const TransactionBadge(
       kind: SemanticTransactionKind.sales,
-      label: 'In-Store',
+      label: 'Offline',
       compact: true,
     );
   }

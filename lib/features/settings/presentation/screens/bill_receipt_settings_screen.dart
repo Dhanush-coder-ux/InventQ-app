@@ -73,7 +73,7 @@ class _BillReceiptSettingsScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('POS bill & thermal receipt settings saved.'),
+          content: Text('Billing & thermal receipt settings saved.'),
           backgroundColor: AppColors.success,
         ),
       );

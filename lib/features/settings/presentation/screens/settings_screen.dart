@@ -233,7 +233,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (matches('Bill Settings', 'POS receipt 58mm 80mm thermal slip'))
                   _settingItem(
                     'Bill Settings',
-                    'POS thermal receipts (58mm/80mm) & header/footer fields',
+                    'Billing thermal receipts (58mm/80mm) & header/footer fields',
                     Icons.point_of_sale_outlined,
                     onTap: () => context.push('/settings/bill-settings'),
                   ),

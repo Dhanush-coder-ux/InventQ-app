@@ -108,7 +108,7 @@ class SalesScreen extends ConsumerWidget {
                       ref.read(salesFilterProvider.notifier).state = filters.copyWith(clearOrigin: true);
                     }),
                     const SizedBox(width: 8),
-                    _filterChip(ref, 'In-Store POS', filters.origin == 'OFFLINE', () {
+                    _filterChip(ref, 'Offline Orders', filters.origin == 'OFFLINE', () {
                       ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'OFFLINE');
                     }),
                     const SizedBox(width: 8),
@@ -153,7 +153,7 @@ class SalesScreen extends ConsumerWidget {
                             Text('No Sales Records Found', style: AppTypography.h3, textAlign: TextAlign.center),
                             const SizedBox(height: 4),
                             Text(
-                              'Completed POS sales and orders will appear here',
+                              'Completed billing sales and orders will appear here',
                               style: AppTypography.caption,
                               textAlign: TextAlign.center,
                             ),
@@ -190,7 +190,7 @@ class SalesScreen extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primary,
         icon: const Icon(Icons.point_of_sale, color: Colors.white),
-        label: Text('Open POS', style: AppTypography.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: Text('Open Billing', style: AppTypography.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
         onPressed: () => context.push('/pos'),
       ),
     );

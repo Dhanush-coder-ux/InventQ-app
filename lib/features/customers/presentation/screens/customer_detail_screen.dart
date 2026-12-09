@@ -540,7 +540,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
           return const AppEmptyState(
             icon: Icons.receipt_long_outlined,
             title: 'No sales recorded yet',
-            description: 'Invoices and POS bills for this customer will appear here.',
+            description: 'Invoices and Billing receipts for this customer will appear here.',
           );
         }
         return ListView.separated(

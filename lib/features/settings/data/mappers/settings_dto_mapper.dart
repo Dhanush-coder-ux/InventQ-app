@@ -574,7 +574,7 @@ class SettingsDtoMapper {
     ),
     KeyboardShortcutItem(
       id: 'nav_billing',
-      label: 'Go to POS Billing',
+      label: 'Go to Billing',
       description: 'Open Point of Sale Billing',
       defaultKey: 'alt+b',
       currentKey: 'alt+b',
@@ -593,8 +593,8 @@ class SettingsDtoMapper {
     // Billing
     KeyboardShortcutItem(
       id: 'bill_new',
-      label: 'New POS Bill',
-      description: 'Start a fresh POS billing session',
+      label: 'New Bill',
+      description: 'Start a fresh Billing session',
       defaultKey: 'ctrl+n',
       currentKey: 'ctrl+n',
       category: ShortcutCategory.billing,
@@ -603,7 +603,7 @@ class SettingsDtoMapper {
     KeyboardShortcutItem(
       id: 'bill_complete',
       label: 'Complete Payment & Checkout',
-      description: 'Confirm and finalize active POS bill',
+      description: 'Confirm and finalize active bill',
       defaultKey: 'ctrl+enter',
       currentKey: 'ctrl+enter',
       category: ShortcutCategory.billing,
@@ -620,8 +620,8 @@ class SettingsDtoMapper {
     ),
     KeyboardShortcutItem(
       id: 'bill_focus_search',
-      label: 'Focus POS Item Search',
-      description: 'Jump to barcode / product search bar in POS',
+      label: 'Focus Billing Item Search',
+      description: 'Jump to barcode / product search bar in Billing',
       defaultKey: 'f2',
       currentKey: 'f2',
       category: ShortcutCategory.billing,
@@ -629,7 +629,7 @@ class SettingsDtoMapper {
     ),
     KeyboardShortcutItem(
       id: 'bill_attach_customer',
-      label: 'Attach Customer in POS',
+      label: 'Attach Customer in Billing',
       description: 'Open customer selector during checkout',
       defaultKey: 'f4',
       currentKey: 'f4',
@@ -647,8 +647,8 @@ class SettingsDtoMapper {
     ),
     KeyboardShortcutItem(
       id: 'bill_clean_mode',
-      label: 'Clean POS Mode',
-      description: 'Open distraction-free POS billing screen',
+      label: 'Clean Billing Mode',
+      description: 'Open distraction-free Billing screen',
       defaultKey: 'ctrl+shift+n',
       currentKey: 'ctrl+shift+n',
       category: ShortcutCategory.billing,

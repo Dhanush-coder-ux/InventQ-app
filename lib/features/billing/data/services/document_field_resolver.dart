@@ -103,14 +103,13 @@ class DocumentFieldResolver {
   static List<DocumentCustomField> askableFields(
     List<DocumentCustomField> fields,
   ) {
-    return fields
-        .where(
-          (f) =>
-              f.show &&
-              (f.mode == 'ask' ||
-                  (f.placement == 'item' && f.itemSource == 'ask')),
-        )
-        .toList(growable: false);
+    return fields.where((f) {
+      if (!f.show) return false;
+      if (f.placement == 'item') {
+        return f.itemSource == 'ask';
+      }
+      return f.mode == 'ask';
+    }).toList(growable: false);
   }
 
   static Uint8List? decodeBase64DataUrl(String? raw) {
@@ -520,7 +519,12 @@ class DocumentCustomFieldsEditor extends StatelessWidget {
                             onChanged: (v) {
                               if (v == null) return;
                               final list = [...fields];
-                              list[i] = f.copyWith(placement: v);
+                              list[i] = f.copyWith(
+                                placement: v,
+                                mode: v == 'item'
+                                    ? (f.itemSource == 'ask' ? 'ask' : 'fixed')
+                                    : f.mode,
+                              );
                               onChanged(list);
                             },
                           ),
@@ -618,7 +622,10 @@ class DocumentCustomFieldsEditor extends StatelessWidget {
                               onChanged: (v) {
                                 if (v == null) return;
                                 final list = [...fields];
-                                list[i] = f.copyWith(itemSource: v);
+                                list[i] = f.copyWith(
+                                  itemSource: v,
+                                  mode: v == 'ask' ? 'ask' : 'fixed',
+                                );
                                 onChanged(list);
                               },
                             ),

@@ -67,7 +67,7 @@ class SubscriptionAlertBanner extends ConsumerWidget {
           Expanded(
             child: Text(
               isExpired
-                  ? 'Plan Expired — POS billing, product creation, employee invites, and digital store listings are paused.'
+                  ? 'Plan Expired — Billing, product creation, employee invites, and digital store listings are paused.'
                   : (isPending
                         ? 'Payment Pending — Complete Razorpay checkout to activate your selected subscription.'
                         : 'Payment Past Due — Renew soon to prevent workspace lock.'),
@@ -146,7 +146,7 @@ class SubscriptionExpiredLockScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.md),
                 const _LockedStatusTile(
                   icon: Icons.point_of_sale_rounded,
-                  label: 'POS & Billing',
+                  label: 'Billing',
                   status: 'Locked',
                 ),
                 const SizedBox(height: 6),

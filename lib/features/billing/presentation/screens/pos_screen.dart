@@ -57,7 +57,7 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text('POS Terminal', style: AppTypography.h3),
+        title: Text('Billing', style: AppTypography.h3),
         centerTitle: false,
         backgroundColor: Colors.white,
         elevation: 0,

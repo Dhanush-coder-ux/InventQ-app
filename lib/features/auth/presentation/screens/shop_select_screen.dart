@@ -87,7 +87,7 @@ class _ShopSelectScreenState extends ConsumerState<ShopSelectScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        authState.user?.email ?? 'Choose a branch to open counter POS',
+                        authState.user?.email ?? 'Choose a branch to open counter Billing',
                         style: AppTypography.caption,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -199,7 +199,7 @@ class _ShopSelectScreenState extends ConsumerState<ShopSelectScreen> {
                             showDot: false,
                           ),
                           AppBadge(
-                            label: shop.visibleOnline ? 'Digital Store Live' : 'Counter POS Ready',
+                            label: shop.visibleOnline ? 'Digital Store Live' : 'Counter Billing Ready',
                             type: shop.visibleOnline ? AppBadgeType.success : AppBadgeType.neutral,
                           ),
                           if (shop.gstin != null && shop.gstin!.isNotEmpty)
@@ -238,7 +238,7 @@ class _ShopSelectScreenState extends ConsumerState<ShopSelectScreen> {
                     children: [
                       Text('Open a New Store', style: AppTypography.h4),
                       Text(
-                        'Launch a new branch with POS billing and online catalog',
+                        'Launch a new branch with Billing and online catalog',
                         style: AppTypography.caption,
                       ),
                     ],

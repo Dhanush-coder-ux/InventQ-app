@@ -1,0 +1,31 @@
+Run Commands (from mobile_app)
+
+Dev (https://dev.gateway.inventq.in/api)
+
+powershell
+flutter run --dart-define=APP_ENV=dev --dart-define=USE_MOCK_DATA=false
+
+Staging (https://dev.gateway.inventq.in/api)
+
+powershell
+flutter run --dart-define=APP_ENV=staging --dart-define=USE_MOCK_DATA=false
+
+Prod (https://gateway.inventq.in/api)
+
+powershell
+flutter run --dart-define=APP_ENV=prod --dart-define=USE_MOCK_DATA=false
+
+(For a release build: flutter build apk --release --dart-define=APP_ENV=prod --dart-define=USE_MOCK_DATA=false)
+
+Extras & Local Gateway
+Local Gateway (http://10.0.2.2:8000/api on Android emulator, http://127.0.0.1:8000/api on desktop/web/iOS simulator):
+powershell
+flutter run --dart-define=APP_ENV=local --dart-define=USE_MOCK_DATA=false
+Custom Gateway URL (e.g. physical phone on same Wi-Fi, or custom staging host):
+powershell
+flutter run --dart-define=APP_ENV=dev --dart-define=USE_MOCK_DATA=false --dart-define=API_BASE_URL=http://<YOUR_LAN_IP>:8000/api
+Mock / Offline mode (uses built-in fixtures, no backend needed):
+powershell
+flutter run
+
+(If it's a fresh pull, run flutter pub get first.)

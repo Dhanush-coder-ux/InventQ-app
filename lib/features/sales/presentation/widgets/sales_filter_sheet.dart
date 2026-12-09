@@ -64,7 +64,7 @@ class _SalesFilterSheetState extends State<SalesFilterSheet> {
                 runSpacing: 6,
                 children: [
                   _choiceChip('All Origins', _filters.origin == null, () => setState(() => _filters = _filters.copyWith(clearOrigin: true))),
-                  _choiceChip('Offline (In-Store)', _filters.origin == 'OFFLINE', () => setState(() => _filters = _filters.copyWith(origin: 'OFFLINE'))),
+                  _choiceChip('Offline Orders', _filters.origin == 'OFFLINE', () => setState(() => _filters = _filters.copyWith(origin: 'OFFLINE'))),
                   _choiceChip('Online Digital Store', _filters.origin == 'ONLINE', () => setState(() => _filters = _filters.copyWith(origin: 'ONLINE'))),
                   _choiceChip('Returns', _filters.origin == 'OFFLINE_SALES_RETURN', () => setState(() => _filters = _filters.copyWith(origin: 'OFFLINE_SALES_RETURN'))),
                 ],
