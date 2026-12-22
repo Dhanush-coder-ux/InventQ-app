@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -152,15 +153,11 @@ class LegalDocumentScreen extends StatelessWidget {
     try {
       final ok = await launchUrl(uri);
       if (!ok && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open dialer for $phone')),
-        );
+        ToastService.error('Could not open dialer for $phone');
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Dial $phone from your phone app.')),
-        );
+        ToastService.info('Dial $phone from your phone app.');
       }
     }
   }

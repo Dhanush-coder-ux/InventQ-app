@@ -32,13 +32,16 @@ class _LineDiscountDialogState extends State<LineDiscountDialog> {
   late DiscountMode _mode;
   late TextEditingController _valController;
 
+  static String _formatInitial(double v) {
+    if (v <= 0) return '';
+    return v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+  }
+
   @override
   void initState() {
     super.initState();
     _mode = widget.initialMode;
-    _valController = TextEditingController(
-      text: widget.initialValue > 0 ? widget.initialValue.toStringAsFixed(0) : '',
-    );
+    _valController = TextEditingController(text: _formatInitial(widget.initialValue));
   }
 
   @override
@@ -210,7 +213,11 @@ class _LineDiscountDialogState extends State<LineDiscountDialog> {
                     text: 'Apply Discount',
                     variant: AppButtonVariant.primary,
                     onPressed: () {
-                      final val = double.tryParse(_valController.text.trim()) ?? 0.0;
+                      final raw = double.tryParse(_valController.text.trim()) ?? 0.0;
+                      if (raw < 0) return;
+                      final val = _mode == DiscountMode.percentage
+                          ? raw.clamp(0.0, 100.0)
+                          : raw.clamp(0.0, lineTotal);
                       widget.onApply(_mode, val);
                       Navigator.pop(context);
                     },

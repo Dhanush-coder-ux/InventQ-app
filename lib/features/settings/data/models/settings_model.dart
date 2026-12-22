@@ -622,7 +622,7 @@ class IdPrefixConfig {
   String get formattedPreview {
     final cleaned = prefix.trim().toUpperCase();
     final p = cleaned.isEmpty ? '' : '$cleaned-';
-    final seq = (startFrom < 1 ? 1 : startFrom).toString().padLeft(4, '0');
+    final seq = (startFrom < 1 ? 1 : startFrom).toString();
     return '$p$seq';
   }
 

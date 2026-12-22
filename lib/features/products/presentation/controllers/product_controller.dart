@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../dashboard/data/providers/list_analytics.dart';
 import '../../../settings/data/providers/settings_providers.dart';
 import '../../data/models/product_model.dart';
 import '../../data/models/product_filter.dart';
@@ -12,6 +13,10 @@ final productsListProvider = FutureProvider<List<ProductModel>>((ref) async {
   final repo = ref.watch(productRepositoryProvider);
   final filter = ref.watch(productFilterProvider);
   return repo.getProducts(filter: filter);
+});
+
+final productListAnalyticsProvider = FutureProvider.autoDispose((ref) {
+  return loadListAnalytics(ref, 'product');
 });
 
 final productDetailProvider =
@@ -84,6 +89,7 @@ class ProductActionNotifier extends StateNotifier<ProductActionState> {
 
       // Invalidate products list, brand cache, and detail caches
       _ref.invalidate(productsListProvider);
+      _ref.invalidate(productListAnalyticsProvider);
       _ref.invalidate(productBrandsProvider);
       _ref.invalidate(productDetailProvider(saved.id));
       return saved;
@@ -106,6 +112,7 @@ class ProductActionNotifier extends StateNotifier<ProductActionState> {
           successMessage: 'Product deleted successfully',
         );
         _ref.invalidate(productsListProvider);
+        _ref.invalidate(productListAnalyticsProvider);
         return true;
       } else {
         state = state.copyWith(
@@ -132,6 +139,7 @@ class ProductActionNotifier extends StateNotifier<ProductActionState> {
         successMessage: 'Deleted ${ids.length} product(s)',
       );
       _ref.invalidate(productsListProvider);
+      _ref.invalidate(productListAnalyticsProvider);
       return true;
     } catch (e) {
       state = state.copyWith(

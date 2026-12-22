@@ -1,8 +1,11 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/customers/data/providers/customer_providers.dart';
 import '../../features/customers/data/repositories/customer_repository.dart';
+import '../../features/inventory/data/providers/inventory_controller.dart';
+import '../../features/inventory/data/repositories/inventory_repository.dart';
 import '../../features/products/data/repositories/product_repository.dart';
 import '../../features/products/presentation/controllers/product_controller.dart';
 import '../../features/suppliers/data/providers/supplier_providers.dart';
@@ -103,6 +106,36 @@ enum ImportEntityType {
       'Karnataka',
       '560022',
     ],
+  ),
+  inventory(
+    title: 'Import Inventory & Stock (Excel / CSV)',
+    entityLabel: 'Inventory Items',
+    headers: [
+      'name',
+      'brand',
+      'category',
+      'unit',
+      'mrp',
+      'qty',
+      'buy_price',
+      'offline_sell_price',
+      'offline_rop',
+      'gst_percent',
+      'storage_location',
+    ],
+    sampleRow: [
+      'Sample Basmati Rice 5kg',
+      'India Gate',
+      'general',
+      'pcs',
+      '620',
+      '25',
+      '470',
+      '560',
+      '5',
+      '5',
+      'Rack A1',
+    ],
   );
 
   final String title;
@@ -183,18 +216,11 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
         subject: '${widget.entityType.entityLabel} Import Template',
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Template ready: $fileName')),
-        );
+        ToastService.info('Template ready: $fileName');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not share template: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error('Could not share template: $e');
       }
     }
   }
@@ -284,20 +310,21 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
           ref.invalidate(suppliersListProvider);
           ref.invalidate(supplierDirectoryStatsProvider);
           break;
+        case ImportEntityType.inventory:
+          importedCount = await ref
+              .read(inventoryRepositoryProvider)
+              .bulkImportInventory(rows);
+          ref.invalidate(stockListProvider);
+          ref.invalidate(inventorySummaryProvider);
+          ref.invalidate(productsListProvider);
+          break;
       }
 
       if (!mounted) return;
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Successfully imported $importedCount ${widget.entityType.entityLabel.toLowerCase()}.',
-          ),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      ToastService.success('Successfully imported $importedCount ${widget.entityType.entityLabel.toLowerCase()}.');
     } catch (e) {
       if (mounted) {
         setState(() => _errorText = 'Import failed: $e');

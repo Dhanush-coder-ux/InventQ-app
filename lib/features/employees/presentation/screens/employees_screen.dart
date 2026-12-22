@@ -1,8 +1,10 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -11,6 +13,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/backend_export_sheet.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/stat_card.dart';
 import '../../data/models/employee_model.dart';
@@ -80,17 +83,10 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
       await ref.read(employeeRepositoryProvider).deleteEmployee(emp.id);
       ref.read(employeeDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${emp.name} removed from team.')),
-      );
+      ToastService.success('${emp.name} removed from team.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Bad state: ', '')),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(e.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
@@ -128,12 +124,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
     final msg = result.failedCount > 0
         ? 'Removed ${result.deletedCount} member(s); ${result.failedCount} skipped (${result.errors.first}).'
         : 'Removed ${result.deletedCount} team member(s).';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: result.failedCount > 0 ? AppColors.warning : AppColors.success,
-      ),
-    );
+    ToastService.show(msg, type: result.failedCount > 0 ? ToastType.warning : ToastType.success);
   }
 
   Future<void> _resendInvite(EmployeeModel emp) async {
@@ -141,17 +132,10 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
       await ref.read(employeeRepositoryProvider).resendVerificationInvite(emp.id);
       ref.read(employeeDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Verification invite resent to ${emp.email}.')),
-      );
+      ToastService.info('Verification invite resent to ${emp.email}.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Bad state: ', '')),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(e.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
@@ -316,6 +300,15 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
       appBar: AppBar(
         title: const Text('Staff & Roles'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.download_outlined),
+            tooltip: 'Export Employees',
+            onPressed: () => BackendExportSheet.show(
+              context,
+              servicePath: '/employees',
+              title: 'Export Employees',
+            ),
+          ),
           if (canWrite)
             IconButton(
               icon: Icon(_selectionMode ? Icons.checklist_rtl_rounded : Icons.done_all_rounded),
@@ -429,8 +422,8 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   }
 
   Widget _buildTeamTab(EmployeeFilterModel filter) {
+    final isDemo = ref.watch(appDataModeProvider) == DataSourceMode.mock;
     final statsAsync = ref.watch(employeeStatsProvider);
-    final quotaAsync = ref.watch(employeeSeatQuotaProvider);
     final listAsync = ref.watch(employeesListProvider);
 
     return RefreshIndicator(
@@ -446,45 +439,48 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
               Expanded(
                 child: statsAsync.when(
                   data: (stats) => StatCard(
-                    title: 'Team Members',
+                    title: 'Total Members',
                     value: '${stats.totalCount}',
                     icon: Icons.badge_outlined,
-                    subtitle: '${stats.acceptedCount} active · ${stats.pendingCount} pending',
+                    subtitle: 'Team members',
+                    onTap: () => ref.read(employeeFilterProvider.notifier).state =
+                        filter.copyWith(clearAccepted: true, clearRole: true, activeOnly: false),
                   ),
                   loading: () => const StatCard(
-                    title: 'Team Members',
+                    title: 'Total Members',
                     value: '...',
                     icon: Icons.badge_outlined,
                   ),
                   error: (_, _) => const StatCard(
-                    title: 'Team Members',
-                    value: '0',
+                    title: 'Total Members',
+                    value: '—',
                     icon: Icons.badge_outlined,
                   ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: quotaAsync.when(
-                  data: (quota) => StatCard(
-                    title: 'Plan Seats',
-                    value: '${quota.currentCount} / ${quota.maxUsers}',
-                    icon: Icons.workspace_premium_outlined,
-                    iconColor: quota.isLimitReached ? AppColors.error : AppColors.accentGold,
-                    iconBgColor: quota.isLimitReached ? AppColors.errorBg : AppColors.warningBg,
-                    subtitle: quota.isSubscriptionExpired
-                        ? 'Subscription expired'
-                        : '${quota.remainingSeats} seat(s) left · ${quota.planName}',
+                child: statsAsync.when(
+                  data: (stats) => StatCard(
+                    title: 'Active Members',
+                    value: '${stats.acceptedCount}',
+                    icon: Icons.people_outline,
+                    iconColor: AppColors.success,
+                    iconBgColor: AppColors.successBg,
+                    subtitle: 'Active access',
+                    onTap: () => ref.read(employeeFilterProvider.notifier).state = isDemo
+                        ? filter.copyWith(acceptedFilter: true, clearAccepted: filter.acceptedFilter == true)
+                        : filter.copyWith(activeOnly: !filter.activeOnly, clearAccepted: true),
                   ),
                   loading: () => const StatCard(
-                    title: 'Plan Seats',
+                    title: 'Active Members',
                     value: '...',
-                    icon: Icons.workspace_premium_outlined,
+                    icon: Icons.people_outline,
                   ),
                   error: (_, _) => const StatCard(
-                    title: 'Plan Seats',
+                    title: 'Active Members',
                     value: '—',
-                    icon: Icons.workspace_premium_outlined,
+                    icon: Icons.people_outline,
                   ),
                 ),
               ),

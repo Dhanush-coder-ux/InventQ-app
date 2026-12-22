@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -48,10 +49,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   // Pricing Controllers
   final _mrpController = TextEditingController();
-  final _sellingPriceController = TextEditingController(text: '0');
-  final _costPriceController = TextEditingController(text: '0');
+  final _sellingPriceController = TextEditingController();
+  final _costPriceController = TextEditingController();
   final _discountPercentController = TextEditingController(text: '0');
-  final _discountAmountController = TextEditingController(text: '0');
+  final _discountAmountController = TextEditingController();
 
   // Inventory Controllers
   final _openingStockController = TextEditingController(text: '0');
@@ -66,6 +67,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   DateTime? _offerValidUntil;
   bool _buyPriceTaxInclusive = false;
   bool _trackStock = true;
+  String _notTrackedType = 'UNLIMITED';
   bool _visibleOnline = false;
 
   // Dynamic Tracking Modes
@@ -89,7 +91,6 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   double? _existingOnlineSellingPrice;
   String? _originalName;
   bool _isLoadingInitial = false;
-  String? _generalError;
 
   bool get isEdit => widget.productId != null;
 
@@ -185,7 +186,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         _discountAmountController.text = _fmtNum(product.discountAmount);
         _offerValidUntil = product.offerValidUntil;
 
-        _openingStockController.text = product.openingStock.toInt().toString();
+        _openingStockController.text =
+            (!product.trackStock && (product.notTrackedType ?? '').toUpperCase() == 'LIMITED')
+                ? _fmtNum(product.currentStock)
+                : product.openingStock.toInt().toString();
         _reorderPointController.text = product.reorderPoint.toInt().toString();
         _maxStockController.text = product.maxStock?.toInt().toString() ?? '';
 
@@ -194,6 +198,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         _selectedGstRate = product.gstRate;
         _buyPriceTaxInclusive = product.buyPriceTaxInclusive;
         _trackStock = product.trackStock;
+        _notTrackedType = (product.notTrackedType ?? 'UNLIMITED').toUpperCase();
         _visibleOnline = product.visibleOnline;
 
         _hasVariants = product.hasVariants;
@@ -283,12 +288,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not pick image: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Could not pick image: $e');
     }
   }
 
@@ -343,9 +343,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       setState(() => _selectedCategory = createdName);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create category: $e')),
-        );
+        ToastService.error('Failed to create category: $e');
       }
     } finally {
       ctrl.dispose();
@@ -410,9 +408,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       setState(() => _selectedUnit = createdName);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create unit: $e')),
-        );
+        ToastService.error('Failed to create unit: $e');
       }
     } finally {
       nameCtrl.dispose();
@@ -441,42 +437,39 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   }
 
   void _submit() async {
-    setState(() => _generalError = null);
-
     // Form field validations
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
     final name = _nameController.text.trim();
-    final sellingPrice = double.tryParse(_sellingPriceController.text.trim()) ?? 0;
-    final costPrice = double.tryParse(_costPriceController.text.trim()) ?? 0;
-    final mrp = double.tryParse(_mrpController.text.trim());
+    final sellingPrice = _hasVariants ? 0.0 : double.tryParse(_sellingPriceController.text.trim()) ?? 0;
+    final costPrice = _hasVariants ? 0.0 : double.tryParse(_costPriceController.text.trim()) ?? 0;
+    final mrp = _hasVariants ? null : double.tryParse(_mrpController.text.trim());
     final discountPercent = double.tryParse(_discountPercentController.text.trim()) ?? 0;
     final discountAmount = double.tryParse(_discountAmountController.text.trim()) ?? 0;
-    final openingStock = double.tryParse(_openingStockController.text.trim()) ?? 0;
-    final reorderPoint = double.tryParse(_reorderPointController.text.trim()) ?? 1;
-    final maxStock = double.tryParse(_maxStockController.text.trim());
+    final openingStock = _hasVariants ? 0.0 : double.tryParse(_openingStockController.text.trim()) ?? 0;
+    final reorderPoint = _hasVariants ? 1.0 : double.tryParse(_reorderPointController.text.trim()) ?? 1;
+    final maxStock = _hasVariants ? null : double.tryParse(_maxStockController.text.trim());
 
     if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) {
-      setState(() => _generalError = 'Please select a product category');
+      ToastService.warning('Please select a product category');
       return;
     }
     if (_selectedUnit == null || _selectedUnit!.trim().isEmpty) {
-      setState(() => _generalError = 'Please select a selling unit');
+      ToastService.warning('Please select a selling unit');
       return;
     }
 
     if (_visibleOnline && (_existingImages.length + _pickedImagePaths.length == 0)) {
-      setState(() => _generalError =
-          'At least 1 product image is required before making a product visible in your Digital Store.');
+      ToastService.warning('At least 1 product image is required before making a product visible in your Digital Store.');
       return;
     }
 
     // Rule 2 validation: Selling price <= MRP
     final mrpViolation = PricingCalculator.validateSellingPriceVsMrp(mrp, sellingPrice);
     if (mrpViolation != null) {
-      setState(() => _generalError = mrpViolation);
+      ToastService.warning(mrpViolation);
       return;
     }
 
@@ -486,7 +479,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           .read(productActionControllerProvider.notifier)
           .isNameAvailable(name);
       if (!isNameOk) {
-        setState(() => _generalError = 'A product named "$name" already exists in this store');
+        ToastService.warning('A product named "$name" already exists in this store');
         return;
       }
     }
@@ -496,24 +489,29 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         .read(productActionControllerProvider.notifier)
         .isSkuAvailable(_skuController.text.trim(), excludeProductId: widget.productId);
     if (!isSkuOk) {
-      setState(() => _generalError = 'Product SKU "${_skuController.text}" is already taken');
+      ToastService.warning('Product SKU "${_skuController.text}" is already taken');
       return;
     }
 
     // Variant combinations validation
     if (_hasVariants) {
       if (_variants.isEmpty) {
-        setState(() => _generalError = 'Please generate at least one variant combination');
+        ToastService.warning('Please generate at least one variant combination');
         return;
       }
       final variantSkus = <String>{};
       for (final v in _variants) {
+        final priceError = PricingCalculator.validateSellingPriceVsMrp(v.mrp, v.sellingPrice);
+        if (priceError != null) {
+          ToastService.warning('${v.displayName}: $priceError');
+          return;
+        }
         if (v.sku.trim().isEmpty) {
-          setState(() => _generalError = 'All variants must have a valid SKU');
+          ToastService.warning('All variants must have a valid SKU');
           return;
         }
         if (variantSkus.contains(v.sku.trim().toLowerCase())) {
-          setState(() => _generalError = 'Duplicate variant SKU detected: ${v.sku}');
+          ToastService.warning('Duplicate variant SKU detected: ${v.sku}');
           return;
         }
         variantSkus.add(v.sku.trim().toLowerCase());
@@ -523,18 +521,16 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     // Serial count must match positive opening stock
     if (_serialTracking && _trackStock && openingStock > 0) {
       if (_serials.length != openingStock.toInt()) {
-        setState(() => _generalError =
-            'Serial number count (${_serials.length}) must strictly match opening stock (${openingStock.toInt()})');
+        ToastService.warning('Serial number count (${_serials.length}) must strictly match opening stock (${openingStock.toInt()})');
         return;
       }
     }
 
     // Batch date validation
-    if (_batchTracking && _trackStock && _batches.isNotEmpty) {
+    if (!_hasVariants && _batchTracking && _trackStock && _batches.isNotEmpty) {
       for (final b in _batches) {
         if (!b.expDate.isAfter(b.mfgDate)) {
-          setState(() => _generalError =
-              'Batch "${b.batchNumber}" has Expiry Date on or before Manufacturing Date');
+          ToastService.warning('Batch "${b.batchNumber}" has Expiry Date on or before Manufacturing Date');
           return;
         }
       }
@@ -572,7 +568,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   def.defaultValue)
               .trim();
       if (def.required && raw.isEmpty) {
-        setState(() => _generalError = 'Required attribute "${def.labelName}" cannot be empty');
+        ToastService.warning('Required attribute "${def.labelName}" cannot be empty');
         return;
       }
       if (raw.isNotEmpty || def.type == 'boolean') {
@@ -593,7 +589,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           _deletedExistingImages.clear();
         } catch (e) {
           if (!mounted) return;
-          setState(() => _generalError = 'Failed to remove deleted product image(s): $e');
+          ToastService.error('Failed to remove deleted product image(s): $e');
           return;
         }
       }
@@ -610,7 +606,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           _pickedImagePaths.clear();
         } catch (e) {
           if (!mounted) return;
-          setState(() => _generalError = 'Failed to upload product image(s): $e');
+          ToastService.error('Failed to upload product image(s): $e');
           return;
         }
       }
@@ -638,22 +634,23 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       buyPriceTaxInclusive: _buyPriceTaxInclusive,
       gstRate: _selectedGstRate,
       discountType: _discountType,
-      discountPercent: _discountType == 'percent' ? discountPercent : 0.0,
-      discountAmount: _discountType == 'price' ? discountAmount : 0.0,
+      discountPercent: !_hasVariants && _discountType == 'percent' ? discountPercent : 0.0,
+      discountAmount: !_hasVariants && _discountType == 'price' ? discountAmount : 0.0,
       offerValidUntil: _offerValidUntil,
       trackStock: _trackStock,
+      notTrackedType: _trackStock ? null : _notTrackedType,
       openingStock: openingStock,
       currentStock: openingStock,
       reorderPoint: reorderPoint,
       maxStock: maxStock,
-      location: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : null,
+      location: !_hasVariants && _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : null,
       visibleOnline: _visibleOnline,
       hasVariants: _hasVariants,
       batchTracking: _batchTracking,
       serialTracking: _serialTracking,
       variants: _hasVariants ? _variants : const [],
-      batches: _batchTracking ? _batches : const [],
-      serials: _serialTracking ? _serials : const [],
+      batches: !_hasVariants && _batchTracking ? _batches : const [],
+      serials: !_hasVariants && _serialTracking ? _serials : const [],
       imageUrls: _existingImages,
       customFieldValues: payloadCustomFields,
       createdAt: DateTime.now(),
@@ -663,7 +660,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     final saved = await notifier.saveProduct(product, isEdit: isEdit);
 
     if (saved != null && mounted) {
-      String? imageWarning;
+      final warnings = <String>[];
       if (!isEdit && _pickedImagePaths.isNotEmpty) {
         try {
           await notifier.uploadProductImages(
@@ -672,28 +669,22 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           );
           _pickedImagePaths.clear();
         } catch (e) {
-          imageWarning = 'Product saved, but image upload failed: $e';
+          warnings.add('image upload failed: $e');
         }
       }
       if (payloadCustomFields.isNotEmpty) {
         try {
           await notifier.saveCustomFieldValues(saved.id, payloadCustomFields);
-        } catch (_) {}
+        } catch (e) {
+          warnings.add('custom fields were not saved: $e');
+        }
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            imageWarning ?? (isEdit ? 'Product updated' : 'Product created'),
-          ),
-          backgroundColor:
-              imageWarning != null ? AppColors.warning : AppColors.primary,
-        ),
-      );
+      ToastService.show(warnings.isEmpty ? (isEdit ? 'Product updated' : 'Product created') : 'Product saved, but ${warnings.join('. ')}', type: warnings.isEmpty ? ToastType.success : ToastType.warning);
       context.pop();
     } else if (mounted) {
       final err = ref.read(productActionControllerProvider).errorMessage;
-      if (err != null) setState(() => _generalError = err);
+      if (err != null) ToastService.error(err);
     }
   }
 
@@ -803,31 +794,6 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           controller: _scrollController,
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            // General Validation Error Banner
-            if (_generalError != null) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                  border: Border.all(color: AppColors.error),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline, color: AppColors.error, size: 20),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        _generalError!,
-                        style: AppTypography.captionBold.copyWith(color: AppColors.error),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-
             // Section 1: Basic Information
             _buildSectionCard(
               title: '1. Basic Information',
@@ -901,7 +867,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                AppTextField(
+                if (!_hasVariants) AppTextField(
                   controller: _locationController,
                   label: 'Rack / Shelf Location',
                   hint: 'e.g. Aisle 2 - Shelf B',
@@ -979,8 +945,93 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       style: TextStyle(fontSize: 11)),
                   value: _trackStock,
                   activeThumbColor: AppColors.primary,
-                  onChanged: (val) => setState(() => _trackStock = val),
+                  onChanged: (val) => setState(() {
+                    _trackStock = val;
+                    if (!val && _notTrackedType.isEmpty) {
+                      _notTrackedType = 'UNLIMITED';
+                    }
+                  }),
                 ),
+                if (!_trackStock) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Non-Tracked Stock Mode',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              ChoiceChip(
+                                label: const Text('Unlimited'),
+                                selected: _notTrackedType == 'UNLIMITED',
+                                onSelected: (_) => setState(
+                                  () => _notTrackedType = 'UNLIMITED',
+                                ),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Limited'),
+                                selected: _notTrackedType == 'LIMITED',
+                                onSelected: (_) => setState(
+                                  () => _notTrackedType = 'LIMITED',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _notTrackedType == 'LIMITED'
+                                ? 'Fixed available quantity — enter stock quantity below (or per variant).'
+                                : 'Always available — no stock quantity limit.',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          if (_notTrackedType == 'LIMITED' && !_hasVariants) ...[
+                            const SizedBox(height: 10),
+                            AppTextField(
+                              controller: _openingStockController,
+                              label: 'Available Quantity *',
+                              hint: 'e.g. 25',
+                              keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              validator: (v) {
+                                if (!_trackStock &&
+                                    _notTrackedType == 'LIMITED' &&
+                                    !_hasVariants) {
+                                  final parsed = double.tryParse(v?.trim() ?? '');
+                                  if (parsed == null || parsed < 0) {
+                                    return 'Enter a valid quantity (0 or more)';
+                                  }
+                                }
+                                return null;
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Has Variants (Size, Color, Storage)',
@@ -1023,9 +1074,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 children: [
                   VariantManagerView(
                     baseSku: _skuController.text,
-                    defaultSellingPrice: currentSp,
-                    defaultCostPrice: currentCost,
-                    defaultMrp: currentMrp,
+                    defaultSellingPrice: 0,
+                    defaultCostPrice: 0,
+                    trackStock: _trackStock,
+                    showOpeningStock: !_trackStock && _notTrackedType == 'LIMITED',
                     initialVariants: _variants,
                     onVariantsChanged: (v) => setState(() => _variants = v),
                   ),
@@ -1035,7 +1087,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             ],
 
             // Dynamic Section: Batch Tracking (Requirement 2 & 6)
-            if (_batchTracking && _trackStock) ...[
+            if (!_hasVariants && _batchTracking && _trackStock) ...[
               _buildSectionCard(
                 title: 'Batches & Expiry Dates',
                 icon: Icons.date_range,
@@ -1051,7 +1103,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             ],
 
             // Dynamic Section: Serial Tracking (Requirement 2 & 5)
-            if (_serialTracking && _trackStock) ...[
+            if (!_hasVariants && _serialTracking && _trackStock) ...[
               _buildSectionCard(
                 title: 'Unit Serials / IMEIs',
                 icon: Icons.qr_code_scanner,
@@ -1068,67 +1120,72 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
             // Section 3: Pricing, GST & Taxes (Requirement 1)
             _buildSectionCard(
-              title: '3. Pricing & Taxes (GST Inclusive Engine)',
+              title: _hasVariants ? 'Tax & GST' : '3. Pricing & Taxes (GST Inclusive Engine)',
               icon: Icons.currency_rupee,
               children: [
+                if (!_hasVariants) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppTextField(
+                          controller: _sellingPriceController,
+                          label: _trackStock ? 'Selling Price (₹)' : 'Selling Price (₹) *',
+                          hint: _trackStock
+                              ? 'Optional (set from purchase)'
+                              : 'Inclusive of GST',
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          validator: (val) {
+                            final sp = double.tryParse((val ?? '').trim());
+                            if (!_trackStock && (sp == null || sp <= 0)) {
+                              return 'Selling price must be > 0 for service items';
+                            }
+                            if (sp != null && sp < 0) {
+                              return 'Price cannot be negative';
+                            }
+                            return null;
+                          },
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: AppTextField(
+                          controller: _mrpController,
+                          label: 'MRP (₹)',
+                          hint: 'Maximum Retail Price',
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 Row(
                   children: [
-                    Expanded(
-                      child: AppTextField(
-                        controller: _sellingPriceController,
-                        label: _trackStock ? 'Selling Price (₹)' : 'Selling Price (₹) *',
-                        hint: _trackStock
-                            ? 'Optional (set from purchase)'
-                            : 'Inclusive of GST',
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        validator: (val) {
-                          final sp = double.tryParse((val ?? '').trim());
-                          if (!_trackStock && (sp == null || sp <= 0)) {
-                            return 'Selling price must be > 0 for service items';
-                          }
-                          if (sp != null && sp < 0) {
-                            return 'Price cannot be negative';
-                          }
-                          return null;
-                        },
-                        onChanged: (_) => setState(() {}),
+                    if (!_hasVariants) ...[
+                      Expanded(
+                        child: AppTextField(
+                          controller: _costPriceController,
+                          label: 'Buy / Cost Price (₹)',
+                          hint: 'Vendor purchase cost',
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setState(() {}),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: AppTextField(
-                        controller: _mrpController,
-                        label: 'MRP (₹)',
-                        hint: 'Maximum Retail Price',
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppTextField(
-                        controller: _costPriceController,
-                        label: 'Buy / Cost Price (₹)',
-                        hint: 'Vendor purchase cost',
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
+                      const SizedBox(width: AppSpacing.sm),
+                    ],
                     Expanded(
                       child: DropdownButtonFormField<double>(
+                        isExpanded: true,
                         initialValue: _selectedGstRate,
                         decoration: const InputDecoration(labelText: 'GST Rate *'),
                         items: const [
                           DropdownMenuItem(value: 0.0, child: Text('0% (Exempt)')),
-                          DropdownMenuItem(value: 5.0, child: Text('5% (Groceries/Apparel)')),
-                          DropdownMenuItem(value: 12.0, child: Text('12% (Standard Low)')),
-                          DropdownMenuItem(value: 18.0, child: Text('18% (Standard)')),
-                          DropdownMenuItem(value: 28.0, child: Text('28% (Luxury/Auto)')),
+                          DropdownMenuItem(value: 5.0, child: Text('5% (Groceries/Apparel)', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 12.0, child: Text('12% (Standard Low)', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 18.0, child: Text('18% (Standard)', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 28.0, child: Text('28% (Luxury/Auto)', overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (val) {
                           if (val != null) setState(() => _selectedGstRate = val);
@@ -1137,106 +1194,108 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(value: 'percent', label: Text('% Off')),
-                              ButtonSegment(value: 'price', label: Text('₹ Off')),
-                            ],
-                            selected: {_discountType},
-                            onSelectionChanged: (sel) {
-                              setState(() => _discountType = sel.first);
-                            },
-                          ),
-                          const SizedBox(height: 6),
-                          AppTextField(
-                            controller: _discountType == 'percent'
-                                ? _discountPercentController
-                                : _discountAmountController,
-                            label: _discountType == 'percent'
-                                ? 'Product Offer (%)'
-                                : 'Product Offer (₹)',
-                            hint: _discountType == 'percent' ? '0 - 99.99%' : '₹ amount off',
-                            keyboardType:
-                                const TextInputType.numberWithOptions(decimal: true),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ],
+                if (!_hasVariants) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment(value: 'percent', label: Text('% Off')),
+                                ButtonSegment(value: 'price', label: Text('₹ Off')),
+                              ],
+                              selected: {_discountType},
+                              onSelectionChanged: (sel) {
+                                setState(() => _discountType = sel.first);
+                              },
+                            ),
+                            const SizedBox(height: 6),
+                            AppTextField(
+                              controller: _discountType == 'percent'
+                                  ? _discountPercentController
+                                  : _discountAmountController,
+                              label: _discountType == 'percent'
+                                  ? 'Product Offer (%)'
+                                  : 'Product Offer (₹)',
+                              hint: _discountType == 'percent' ? '0 - 99.99%' : '₹ amount off',
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AppTextField(
-                            controller: _hsnController,
-                            label: 'HSN / SAC Code',
-                            hint: 'e.g. 091030',
-                          ),
-                          const SizedBox(height: 8),
-                          InkWell(
-                            onTap: _pickOfferDate,
-                            borderRadius: BorderRadius.circular(10),
-                            child: InputDecorator(
-                              decoration: InputDecoration(
-                                labelText: 'Offer Valid Until',
-                                suffixIcon: _offerValidUntil != null
-                                    ? IconButton(
-                                        icon: const Icon(Icons.clear, size: 16),
-                                        onPressed: () =>
-                                            setState(() => _offerValidUntil = null),
-                                      )
-                                    : const Icon(Icons.event_outlined, size: 18),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AppTextField(
+                              controller: _hsnController,
+                              label: 'HSN / SAC Code',
+                              hint: 'e.g. 091030',
+                            ),
+                            const SizedBox(height: 8),
+                            InkWell(
+                              onTap: _pickOfferDate,
+                              borderRadius: BorderRadius.circular(10),
+                              child: InputDecorator(
+                                decoration: InputDecoration(
+                                  labelText: 'Offer Valid Until',
+                                  suffixIcon: _offerValidUntil != null
+                                      ? IconButton(
+                                          icon: const Icon(Icons.clear, size: 16),
+                                          onPressed: () =>
+                                              setState(() => _offerValidUntil = null),
+                                        )
+                                      : const Icon(Icons.event_outlined, size: 18),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                child: Text(
+                                  _offerValidUntil != null
+                                      ? DateFormat('dd MMM yyyy').format(_offerValidUntil!)
+                                      : 'No expiry',
+                                  style: const TextStyle(fontSize: 12.5),
                                 ),
-                              ),
-                              child: Text(
-                                _offerValidUntil != null
-                                    ? DateFormat('dd MMM yyyy').format(_offerValidUntil!)
-                                    : 'No expiry',
-                                style: const TextStyle(fontSize: 12.5),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Buy Price is GST-Inclusive', style: TextStyle(fontSize: 14)),
-                  subtitle: const Text('Extract pre-tax base cost for margin calculation',
-                      style: TextStyle(fontSize: 11)),
-                  value: _buyPriceTaxInclusive,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: (val) => setState(() => _buyPriceTaxInclusive = val),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                // Live interactive pricing breakdown card
-                PricingCalculatorCard(
-                  sellingPrice: currentSp,
-                  mrp: currentMrp,
-                  costPrice: currentCost,
-                  gstRate: _selectedGstRate,
-                  costGstInclusive: _buyPriceTaxInclusive,
-                  discountType: _discountType,
-                  discountPercent: currentDisc,
-                  discountAmount: currentDiscAmt,
-                  offerValidUntil: _offerValidUntil,
-                ),
+                    ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Buy Price is GST-Inclusive', style: TextStyle(fontSize: 14)),
+                    subtitle: const Text('Extract pre-tax base cost for margin calculation',
+                        style: TextStyle(fontSize: 11)),
+                    value: _buyPriceTaxInclusive,
+                    activeThumbColor: AppColors.primary,
+                    onChanged: (val) => setState(() => _buyPriceTaxInclusive = val),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  // Live interactive pricing breakdown card
+                  PricingCalculatorCard(
+                    sellingPrice: currentSp,
+                    mrp: currentMrp,
+                    costPrice: currentCost,
+                    gstRate: _selectedGstRate,
+                    costGstInclusive: _buyPriceTaxInclusive,
+                    discountType: _discountType,
+                    discountPercent: currentDisc,
+                    discountAmount: currentDiscAmt,
+                    offerValidUntil: _offerValidUntil,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1411,39 +1470,41 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             const SizedBox(height: AppSpacing.md),
 
             _buildSectionCard(
-              title: '5. Inventory Thresholds & Visibility',
+              title: _hasVariants ? 'Digital Storefront Visibility' : '5. Inventory Thresholds & Visibility',
               icon: Icons.inventory_outlined,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppTextField(
-                        controller: _openingStockController,
-                        label: 'Opening Stock (Optional)',
-                        hint: '0 (adjust later via purchase/stock)',
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
+                if (!_hasVariants) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppTextField(
+                          controller: _openingStockController,
+                          label: 'Opening Stock (Optional)',
+                          hint: '0 (adjust later via purchase/stock)',
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: AppTextField(
-                        controller: _reorderPointController,
-                        label: 'Reorder Point (Min)',
-                        hint: 'Alert threshold',
-                        keyboardType: TextInputType.number,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: AppTextField(
+                          controller: _reorderPointController,
+                          label: 'Reorder Point (Min)',
+                          hint: 'Alert threshold',
+                          keyboardType: TextInputType.number,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AppTextField(
-                  controller: _maxStockController,
-                  label: 'Maximum Stock Capacity',
-                  hint: 'Optional storage limit',
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: AppSpacing.xs),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppTextField(
+                    controller: _maxStockController,
+                    label: 'Maximum Stock Capacity',
+                    hint: 'Optional storage limit',
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Visible in Digital Storefront',
@@ -1459,13 +1520,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   onChanged: (val) {
                     if (val &&
                         (_existingImages.length + _pickedImagePaths.length == 0)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Upload at least 1 product image first before enabling Digital Store visibility.',
-                          ),
-                        ),
-                      );
+                      ToastService.info('Upload at least 1 product image first before enabling Digital Store visibility.');
                       return;
                     }
                     setState(() => _visibleOnline = val);

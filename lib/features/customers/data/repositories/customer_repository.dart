@@ -429,6 +429,9 @@ class MockCustomerRepository implements ICustomerRepository {
     switch (filter) {
       case CustomerFilter.all:
         break;
+      case CustomerFilter.active:
+        list = list.where((c) => c.isActive);
+        break;
       case CustomerFilter.outstanding:
         list = list.where((c) => c.hasOutstanding);
         break;

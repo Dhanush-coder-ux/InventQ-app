@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -15,7 +14,6 @@ import '../../../purchases/data/models/purchase_model.dart';
 import '../../../purchases/data/providers/purchase_providers.dart';
 import '../../../purchases/data/providers/purchase_sync_helper.dart';
 import '../../../purchases/data/repositories/purchase_repository.dart';
-import '../../data/repositories/supplier_repository.dart';
 
 class SupplierRecordPaymentSheet extends ConsumerStatefulWidget {
   final String supplierId;
@@ -103,62 +101,31 @@ class _SupplierRecordPaymentSheetState
       final notesText = _notesCtrl.text.trim().isNotEmpty
           ? _notesCtrl.text.trim()
           : 'Payment for purchase $invLabel';
-      final supplierRepo = ref.read(supplierRepositoryProvider);
 
-      if (supplierRepo is! MockSupplierRepository) {
-        await supplierRepo.updateOutstanding(
-          supplierId: widget.supplierId,
-          mode: 'DECREMENT',
-          amount: raw,
-          notes: notesText,
-          entityName: 'PURCHASE',
-          entityId: selected.id,
-          invoiceNo: invLabel,
-          paymentMethod: _method.apiValue,
-          clearedAmount: raw,
-          outstandingAmount: math.max(0.0, due - raw),
-        );
-        try {
-          await ref.read(purchaseRepositoryProvider).recordPayment(
-                supplierId: widget.supplierId,
-                purchaseId: selected.id,
-                amount: raw,
-                method: _method,
-                referenceNo:
-                    _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
-                notes: notesText,
-              );
-        } catch (_) {
-          // Matches React non-fatal purchase payment secondary call.
-        }
-      } else {
-        await ref.read(purchaseRepositoryProvider).recordPayment(
-              supplierId: widget.supplierId,
-              purchaseId: selected.id,
-              amount: raw,
-              method: _method,
-              referenceNo:
-                  _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
-              notes: notesText,
-            );
-      }
+      // The Purchase Service owns supplier outstanding and ledger updates;
+      // recording the payment once avoids double-clearing the invoice.
+      await ref.read(purchaseRepositoryProvider).recordPayment(
+            supplierId: widget.supplierId,
+            purchaseId: selected.id,
+            amount: raw,
+            method: _method,
+            referenceNo:
+                _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
+            notes: notesText,
+          );
       invalidatePurchaseAndSupplierProviders(
         ref,
         supplierId: widget.supplierId,
         purchaseId: selected.id,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Recorded ${_inr.format(raw)} payment to ${widget.supplierName}')),
-        );
+        ToastService.success('Recorded ${_inr.format(raw)} payment to ${widget.supplierName}');
         Navigator.of(context).pop(true);
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _submitting = false;
-          _errorText = e.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', '');
-        });
+        setState(() => _submitting = false);
+        ToastService.error(e.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', ''));
       }
     }
   }

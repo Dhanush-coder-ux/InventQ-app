@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -156,17 +157,10 @@ class _AcceptOrderSerialSheetState
 
     if (updated != null) {
       Navigator.of(context).pop(true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Order ${updated.uiId} accepted with serials assigned.'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      ToastService.success('Order ${updated.uiId} accepted with serials assigned.');
     } else {
-      setState(() {
-        _errorMsg = ref.read(orderActionsControllerProvider).errorMessage ??
-            'Failed to assign serial numbers and accept order.';
-      });
+      ToastService.error(ref.read(orderActionsControllerProvider).errorMessage ??
+          'Failed to assign serial numbers and accept order.');
     }
   }
 

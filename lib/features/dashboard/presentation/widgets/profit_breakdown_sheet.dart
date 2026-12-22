@@ -12,10 +12,7 @@ import '../../data/models/dashboard_models.dart';
 class ProfitBreakdownSheet extends StatelessWidget {
   final DashboardKpis kpis;
 
-  const ProfitBreakdownSheet({
-    super.key,
-    required this.kpis,
-  });
+  const ProfitBreakdownSheet({super.key, required this.kpis});
 
   static Future<void> show(BuildContext context, DashboardKpis kpis) {
     return AppBottomSheet.show(
@@ -27,8 +24,7 @@ class ProfitBreakdownSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final denom = kpis.netRevenue > 0 ? kpis.netRevenue : 1.0;
-    final netMarginPct = (kpis.totalProfit / denom) * 100;
+    final netMarginPct = kpis.profitMarginPct;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -62,11 +58,7 @@ class ProfitBreakdownSheet extends StatelessWidget {
                   -kpis.totalCostOfGoods,
                   color: AppColors.textSecondary,
                 ),
-                _line(
-                  'Gross Profit',
-                  kpis.grossProfit,
-                  bold: true,
-                ),
+                _line('Gross Profit', kpis.grossProfit, bold: true),
               ],
             ),
           ),
@@ -84,12 +76,12 @@ class ProfitBreakdownSheet extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 if (kpis.isGstRegistered) ...[
                   _line(
-                    'Less: Output GST Collected',
-                    -kpis.outputGstAmount,
+                    'Output GST Collected',
+                    kpis.outputGstAmount,
                     color: AppColors.error,
                   ),
                   _line(
-                    'Add: Input Tax Credit (ITC)',
+                    'Input Tax Credit (ITC)',
                     kpis.inputTaxCredit,
                     color: AppColors.primary,
                   ),
@@ -106,11 +98,12 @@ class ProfitBreakdownSheet extends StatelessWidget {
                   ),
                   const Divider(height: 16),
                 ],
-                _line(
-                  'Less: Transport & Freight Charges',
-                  -kpis.transportCharges,
-                  color: AppColors.textSecondary,
-                ),
+                if (kpis.transportCharges > 0)
+                  _line(
+                    'Transport & Freight Charges',
+                    kpis.transportCharges,
+                    color: AppColors.textSecondary,
+                  ),
               ],
             ),
           ),
@@ -159,12 +152,7 @@ class ProfitBreakdownSheet extends StatelessWidget {
     );
   }
 
-  Widget _line(
-    String label,
-    double amount, {
-    bool bold = false,
-    Color? color,
-  }) {
+  Widget _line(String label, double amount, {bool bold = false, Color? color}) {
     final prefix = amount < 0 ? '-' : '';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

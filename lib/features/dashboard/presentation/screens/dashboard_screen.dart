@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -102,12 +103,7 @@ class DashboardScreen extends ConsumerWidget {
                         AppSearchBar(
                           hint: 'Search products, invoices, customers...',
                           onScanBarcode: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Barcode scanner active - Point at product SKU'),
-                                duration: Duration(seconds: 2),
-                              ),
-                            );
+                            ToastService.info('Barcode scanner active - Point at product SKU', duration: Duration(seconds: 2));
                           },
                         ),
                         const SizedBox(height: AppSpacing.sm),

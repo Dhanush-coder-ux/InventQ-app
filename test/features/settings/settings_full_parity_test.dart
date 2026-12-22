@@ -158,24 +158,43 @@ void main() {
   });
 
   group('Phase 2–5 Settings Parity & Cross-Module Integration', () {
-    test('ShopProfile image removal clears rawAdditionalInfos & sets null payload', () {
+    test('ShopProfile update payload is flat (PATCH contract) and excludes legacy blobs', () {
       const profile = ShopProfileDetails(
         id: 'shop_1',
         name: 'Fresh Mart',
-        logoUrl: 'https://cdn.example/logo.png',
-        bannerUrl: 'https://cdn.example/banner.png',
+        categories: ['Grocery'],
+        fullAddress: '42 MG Road',
+        mobileNumbers: ['9876543210'],
+        isGstRegistered: true,
+        gstin: '29abcde1234f1z5',
+        description: 'Daily needs',
+        zipCode: '560001',
+        landmark: 'Near Metro',
+        latitude: 12.9,
+        longitude: 77.6,
         rawAdditionalInfos: {
           'logo_url': 'https://cdn.example/logo.png',
           'banner_url': 'https://cdn.example/banner.png',
         },
       );
-      final cleared = profile.copyWith(clearLogo: true, clearBanner: true);
-      final payload = SettingsDtoMapper.shopProfileToUpdatePayload(cleared);
-      expect(payload['logo_url'], isNull);
-      expect(payload['banner_url'], isNull);
-      final addInfos = payload['additional_infos'] as Map<String, dynamic>;
-      expect(addInfos.containsKey('logo_url'), isFalse);
-      expect(addInfos.containsKey('banner_url'), isFalse);
+      final payload = SettingsDtoMapper.shopProfileToUpdatePayload(profile);
+      expect(payload['name'], 'Fresh Mart');
+      expect(payload['category'], 'Grocery');
+      expect(payload['categories'], ['Grocery']);
+      expect(payload['address'], '42 MG Road');
+      expect(payload['phone'], '9876543210');
+      expect(payload['is_gst_registered'], isTrue);
+      expect(payload['gst_number'], '29ABCDE1234F1Z5');
+      expect(payload['description'], 'Daily needs');
+      expect(payload['zip_code'], '560001');
+      expect(payload['landmark'], 'Near Metro');
+      expect(payload['latitude'], 12.9);
+      expect(payload['longitude'], 77.6);
+      expect(payload.containsKey('logo_url'), isFalse);
+      expect(payload.containsKey('banner_url'), isFalse);
+      expect(payload.containsKey('business_infos'), isFalse);
+      expect(payload.containsKey('additional_infos'), isFalse);
+      expect(payload.containsKey('id'), isFalse);
     });
 
     test('Dropdown Settings duplicate check & unit sub-unit editing + Product provider refresh', () async {
@@ -362,39 +381,41 @@ void main() {
       expect(DocumentFieldResolver.amountInWordsInr(2000), 'Two Thousand Rupees Only');
     });
 
-    test('Activity Log mapper unpacks nested fields, Python literals, and 4-scope ID lookups', () async {
+    test('Activity Log mapper unpacks details changes, Python literals, lines and metadata', () async {
       final repo = _buildApiRepo((req) async {
-        if (req.path == '/utilities/shop-categories') {
-          return _jsonBody({'categories': [{'id': 'cat_9', 'name': 'Dairy'}]});
-        }
-        if (req.path == '/utilities/shop-units') {
-          return _jsonBody({'units': [{'id': 'u_1', 'name': 'Litre', 'short_name': 'L'}]});
-        }
-        if (req.path.contains('/custom-fields') || req.path == '/purchase-fields') {
-          return _jsonBody([
-            {'id': 'cf_supp_1', 'field_name': 'ifsc', 'label_name': 'Bank IFSC', 'type': 'text'},
-          ]);
-        }
-        if (req.path.startsWith('/utilities/activity-logs/')) {
+        if (req.path == '/activity-logs/shop/shop_1') {
           return _jsonBody({
-            'data': [
+            'shop_id': 'shop_1',
+            'count': 1,
+            'items': [
               {
                 'id': 'evt_1',
-                'user_name': 'Dhanush',
-                'user_role': 'owner',
-                'service': 'SUPPLIER',
+                'shop_id': 'shop_1',
+                'actor_id': 'u1',
+                'actor_name': 'Dhanush',
+                'actor_role': 'owner',
+                'service_name': 'supplier',
                 'action': 'UPDATE',
                 'entity_type': 'Supplier',
-                'entity_name': 'Metro Wholesale',
-                'ui_id': 'SUP-0012',
-                'changes': [
-                  {
-                    'field': 'custom_fields',
-                    'before': "{'cf_supp_1': 'SBIN0001'}",
-                    'after': "{'cf_supp_1': 'HDFC0009'}",
-                  },
-                ],
+                'entity_id': 'sup_1',
+                'entity_ui_id': 'SUP-0012',
+                'summary': 'Updated supplier',
                 'created_at': '2026-12-02T10:00:00Z',
+                'details': {
+                  'entity_name': 'Metro Wholesale',
+                  'changes': [
+                    {
+                      'field': 'contact_infos',
+                      'before': "{'gst_number': '29AAAAA0000A1Z5'}",
+                      'after': "{'gst_number': '33BBBBB1111B1Z6'}",
+                    },
+                    {'field': 'status', 'before': 'DRAFT', 'after': 'ACTIVE'},
+                  ],
+                  'lines': [
+                    {'name': 'Rice', 'qty': '2', 'value': '100'},
+                  ],
+                  'meta': {'customer_name': 'Ravi', 'payment_mode': 'UPI'},
+                },
               },
             ],
           });
@@ -403,10 +424,22 @@ void main() {
       });
 
       final logs = await repo.getAuditLogs();
-      expect(logs.single.recordUiId, 'SUP-0012');
-      expect(logs.single.diffs.single.field, 'Bank IFSC');
-      expect(logs.single.diffs.single.beforeValue, 'SBIN0001');
-      expect(logs.single.diffs.single.afterValue, 'HDFC0009');
+      final log = logs.single;
+      expect(log.recordUiId, 'SUP-0012');
+      expect(log.entityName, 'Metro Wholesale');
+      expect(log.actorRole, 'Owner');
+      expect(log.module, AuditModule.customer);
+      expect(log.action, 'update');
+      expect(log.customerName, 'Ravi');
+      expect(log.paymentSummary, 'UPI');
+      expect(log.detailLines.single, contains('Rice × 2'));
+      final gstDiff = log.diffs.firstWhere((d) => d.field == 'Gst Number');
+      expect(gstDiff.beforeValue, '29AAAAA0000A1Z5');
+      expect(gstDiff.afterValue, '33BBBBB1111B1Z6');
+      expect(
+        log.diffs.any((d) => d.field == 'Status' && d.afterValue == 'ACTIVE'),
+        isTrue,
+      );
     });
 
     test('Keyboard Shortcuts blocks conflicting key combinations', () async {

@@ -52,60 +52,91 @@ ApiSupplierRepository _buildRepo(_Handler handler) {
 
 void main() {
   group('ApiSupplierRepository & SupplierDtoMapper', () {
-    test('getSuppliers maps nested payloads and filters by type & outstanding status', () async {
+    test('getSuppliers maps flat payloads, purchase stats, and filters by type & outstanding', () async {
       final repo = _buildRepo((options) async {
-        expect(options.path, '/suppliers/by/shop/shop_1');
-        return _json({
-          'data': {
-            'datas': [
+        if (options.path == '/suppliers/shop/shop_1') {
+          return _json({
+            'shop_id': 'shop_1',
+            'count': 2,
+            'items': [
               {
                 'id': 's1',
                 'ui_id': 'SUP-001',
                 'name': 'Metro Wholesale',
-                'gst_no': '29AABCM1234F1Z5',
-                'contact_infos': {'mobile_number': '9900011223', 'email': 'bill@metro.in', 'type': 'Distributor'},
-                'location_infos': {'full_address': 'Yeshwanthpur', 'city': 'Bengaluru', 'state': 'Karnataka', 'zipcode': '560022'},
-                'outstanding_infos': {'amount': 12500},
+                'city': 'Bengaluru',
+                'category': 'Distributor',
+                'phone': '9900011223',
+                'email': 'bill@metro.in',
+                'gst_number': '29AABCM1234F1Z5',
+                'has_outstanding': true,
                 'updated_at': '2026-11-26T05:00:00Z',
               },
               {
                 'id': 's2',
                 'ui_id': 'SUP-002',
                 'name': 'Apex Packaging',
-                'mobile_number': '9880011223',
-                'additional_infos': {'type': 'Vendor'},
-                'outstanding': 0,
+                'city': 'Chennai',
+                'category': 'Vendor',
+                'phone': '9880011223',
+                'has_outstanding': false,
                 'updated_at': '2026-11-25T05:00:00Z',
               },
             ],
-          },
-        });
+          });
+        }
+        if (options.path == '/purchases/shop/shop_1') {
+          return _json({
+            'shop_id': 'shop_1',
+            'count': 1,
+            'items': [
+              {
+                'id': 'pur_1',
+                'supplier_id': 's1',
+                'status': 'COMPLETED',
+                'grand_total': 20000,
+                'paid_amount': 7500,
+                'remaining_amount': 12500,
+              },
+            ],
+          });
+        }
+        return _json({}, status: 404);
       });
 
       final all = await repo.getSuppliers();
       expect(all.length, 2);
-      expect(all.first.type, SupplierType.distributor);
-      expect(all.first.outstanding, 12500.0);
+      final metro = all.firstWhere((s) => s.id == 's1');
+      expect(metro.type, SupplierType.distributor);
+      expect(metro.outstanding, 12500.0);
+      expect(metro.totalPurchasesCount, 1);
+      expect(metro.address.city, 'Bengaluru');
 
+      final outstanding = await repo.getSuppliers(
+        filter: const SupplierFilterModel(status: SupplierStatusFilter.outstanding),
+      );
+      expect(outstanding.map((e) => e.id).toList(), ['s1']);
       final cleared = await repo.getSuppliers(
         filter: const SupplierFilterModel(status: SupplierStatusFilter.cleared),
       );
       expect(cleared.map((e) => e.id).toList(), ['s2']);
     });
 
-    test('createSupplier ensures contact_person_infos inherits supplier contact when missing', () async {
+    test('createSupplier sends flat payload with inherited contact person details', () async {
       Map<String, dynamic>? sentPayload;
 
       final repo = _buildRepo((options) async {
         if (options.method == 'POST' && options.path == '/suppliers') {
           sentPayload = Map<String, dynamic>.from(options.data as Map);
+          expect(
+            options.headers.keys.map((k) => k.toLowerCase()),
+            contains('x-idempotency-key'),
+          );
           return _json({
-            'data': {
-              'id': 's_new',
-              'ui_id': 'SUP-099',
-              'name': 'Kaveri Foods',
-              'mobile_number': '9845000111',
-            },
+            'id': 's_new',
+            'ui_id': 'SUP-099',
+            'name': 'Kaveri Foods',
+            'city': 'Mysuru',
+            'phone': '9845000111',
           });
         }
         return _json({}, status: 404);
@@ -117,43 +148,64 @@ void main() {
           name: 'Kaveri Foods',
           phone: '9845000111',
           email: 'orders@kaveri.in',
+          address: const SupplierAddress(city: 'Mysuru'),
           contactPerson: SupplierContactPerson(name: 'Ramesh'),
         ),
       );
 
       expect(created.id, 's_new');
-      final cp = sentPayload!['contact_person_infos'] as Map<String, dynamic>;
-      expect(cp['name'], 'Ramesh');
-      expect(cp['mobile_number'], '9845000111');
-      expect(cp['email'], 'orders@kaveri.in');
+      expect(sentPayload!['shop_id'], 'shop_1');
+      expect(sentPayload!['name'], 'Kaveri Foods');
+      expect(sentPayload!['city'], 'Mysuru');
+      expect(sentPayload!['phone'], '9845000111');
+      expect(sentPayload!['email'], 'orders@kaveri.in');
+      expect(sentPayload!['contact_person_name'], 'Ramesh');
+      expect(sentPayload!['contact_person_phone'], '9845000111');
+      expect(sentPayload!['contact_person_email'], 'orders@kaveri.in');
+      expect(sentPayload!.containsKey('contact_infos'), isFalse);
     });
 
-    test('getSupplierById enriches stats and custom field values when available', () async {
+    test('getSupplierById enriches purchase stats and custom field values', () async {
       final repo = _buildRepo((options) async {
-        if (options.path == '/suppliers/by/shop_1/s1') {
+        if (options.path == '/suppliers/s1') {
           return _json({
-            'data': {
-              'id': 's1',
-              'name': 'Metro Wholesale',
-              'mobile_number': '9900011223',
-              'outstanding': 5000,
-            },
+            'id': 's1',
+            'name': 'Metro Wholesale',
+            'city': 'Bengaluru',
+            'phone': '9900011223',
+            'has_outstanding': true,
           });
         }
-        if (options.path == '/purchases/stats/supplier/shop_1/s1') {
+        if (options.path == '/purchases/shop/shop_1') {
           return _json({
-            'data': {
-              'total_purchases_count': 4,
-              'total_purchased_amount': 40000,
-              'total_paid_amount': 35000,
-            },
-          });
-        }
-        if (options.path == '/suppliers/custom-fields/values/shop_1/s1') {
-          return _json({
-            'data': [
-              {'field_id': 'sup-cf-1', 'value': '15 Days'},
+            'items': [
+              {
+                'id': 'p1',
+                'supplier_id': 's1',
+                'status': 'COMPLETED',
+                'grand_total': 40000,
+                'paid_amount': 35000,
+                'remaining_amount': 5000,
+              },
             ],
+          });
+        }
+        if (options.path == '/custom-fields/definitions/shop/shop_1') {
+          return _json({
+            'items': [
+              {
+                'id': 'sup-cf-1',
+                'field_name': 'Credit Days',
+                'field_key': 'credit_days',
+                'data_type': 'NUMBER',
+                'options': [],
+              },
+            ],
+          });
+        }
+        if (options.path == '/custom-fields/values/supplier/s1') {
+          return _json({
+            'values': {'credit_days': '15'},
           });
         }
         return _json({}, status: 404);
@@ -161,59 +213,55 @@ void main() {
 
       final supplier = await repo.getSupplierById('s1');
       expect(supplier, isNotNull);
-      expect(supplier!.totalPurchasesCount, 4);
+      expect(supplier!.totalPurchasesCount, 1);
       expect(supplier.totalPurchasedAmount, 40000.0);
       expect(supplier.totalPaidAmount, 35000.0);
-      expect(supplier.customFields.single.value, '15 Days');
+      expect(supplier.outstanding, 5000.0);
+      expect(supplier.customFields.single.fieldId, 'sup-cf-1');
+      expect(supplier.customFields.single.value, '15');
     });
 
-    test('getSupplierLedger maps entries and computes chronological running payable balances', () async {
+    test('getSupplierLedger maps purchase payments and computes running balances', () async {
       final repo = _buildRepo((options) async {
-        expect(options.path, '/suppliers/cleared-history/shop_1/s1');
+        expect(options.path, '/purchases/payments/supplier/s1');
         return _json({
-          'data': [
+          'shop_id': 'shop_1',
+          'supplier_id': 's1',
+          'count': 2,
+          'payments': [
             {
               'id': 'l1',
-              'entity_id': 'pur_1',
-              'invoice_no': 'INV-881',
-              'type': 'INCREMENT',
-              'outstanding_amount': 10000,
-              'cleared_amount': 0,
-              'notes': 'Purchase created INV-881',
+              'purchase_id': 'pur_1',
+              'supplier_id': 's1',
+              'entry_type': 'PURCHASE',
+              'remaining_amount': 10000,
+              'paid_amount': 0,
+              'note': 'Purchase created',
               'created_at': '2026-11-20T10:00:00Z',
             },
             {
               'id': 'l2',
-              'entity_id': 'pur_1',
-              'reference_no': 'PAY-1',
-              'type': 'DECREMENT',
-              'cleared_amount': 4000,
+              'purchase_id': 'pur_1',
+              'supplier_id': 's1',
+              'entry_type': 'PAYMENT',
+              'remaining_amount': 6000,
+              'paid_amount': 4000,
               'payment_method': 'UPI',
-              'notes': 'Part payment',
+              'note': 'Part payment',
               'created_at': '2026-11-21T10:00:00Z',
-            },
-            {
-              'id': 'l3',
-              'entity_id': 'pur_1',
-              'reference_no': 'RET-1',
-              'type': 'PURCHASE_RETURN',
-              'cleared_amount': 0,
-              'payment_method': 'ADJUSTED',
-              'notes': 'Purchase return adjustment. Refund amount: 1500.00',
-              'created_at': '2026-11-22T10:00:00Z',
             },
           ],
         });
       });
 
       final ledger = await repo.getSupplierLedger('s1');
-      expect(ledger.length, 3);
-      // Sorted newest first after SupplierLedgerCalculator computes running balances.
-      expect(ledger.first.id, 'l3');
-      expect(ledger.first.type, SupplierLedgerEntryType.purchaseReturnAdjusted);
-      expect(ledger.first.adjustedAmount, 1500.0);
-      expect(ledger.first.runningSupplierBalance, 4500.0);
+      expect(ledger.length, 2);
+      expect(ledger.first.id, 'l2');
+      expect(ledger.first.type, SupplierLedgerEntryType.payment);
+      expect(ledger.first.amount, 4000.0);
+      expect(ledger.first.runningSupplierBalance, 6000.0);
       expect(ledger.last.id, 'l1');
+      expect(ledger.last.type, SupplierLedgerEntryType.purchase);
       expect(ledger.last.runningSupplierBalance, 10000.0);
     });
 

@@ -9,10 +9,7 @@ import '../../data/models/dashboard_models.dart';
 class ProfitabilityQuickStatsCard extends StatelessWidget {
   final DashboardKpis kpis;
 
-  const ProfitabilityQuickStatsCard({
-    super.key,
-    required this.kpis,
-  });
+  const ProfitabilityQuickStatsCard({super.key, required this.kpis});
 
   @override
   Widget build(BuildContext context) {
@@ -21,8 +18,8 @@ class ProfitabilityQuickStatsCard extends StatelessWidget {
     final progressValue = (margin / 100.0).clamp(0.0, 1.0);
     final returnsCount =
         (kpis.fullyReturnedOrdersCount + kpis.partiallyReturnedOrdersCount) > 0
-            ? (kpis.fullyReturnedOrdersCount + kpis.partiallyReturnedOrdersCount)
-            : kpis.returnedOrdersCount;
+        ? (kpis.fullyReturnedOrdersCount + kpis.partiallyReturnedOrdersCount)
+        : kpis.returnedOrdersCount;
 
     return Column(
       children: [
@@ -46,19 +43,30 @@ class ProfitabilityQuickStatsCard extends StatelessWidget {
                       'Profitability',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700),
+                      style: AppTypography.h4.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: isProfitable ? AppColors.primarySubtle : AppColors.errorBg,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+                      color: isProfitable
+                          ? AppColors.primarySubtle
+                          : AppColors.errorBg,
+                      borderRadius: BorderRadius.circular(
+                        AppSpacing.radiusFull,
+                      ),
                     ),
                     child: Text(
                       isProfitable ? 'Profitable' : 'Loss',
                       style: AppTypography.captionBold.copyWith(
-                        color: isProfitable ? AppColors.primary : AppColors.error,
+                        color: isProfitable
+                            ? AppColors.primary
+                            : AppColors.error,
                       ),
                     ),
                   ),
@@ -70,7 +78,9 @@ class ProfitabilityQuickStatsCard extends StatelessWidget {
                 children: [
                   Text(
                     kpis.isGstRegistered ? 'Net Margin' : 'Profit Margin',
-                    style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   Text(
                     '${margin.toStringAsFixed(1)}%',
@@ -128,7 +138,9 @@ class ProfitabilityQuickStatsCard extends StatelessWidget {
                     child: _QuickStatTile(
                       label: isProfitable ? 'Profit' : 'Loss',
                       value: CurrencyFormatter.formatShort(kpis.totalProfit),
-                      valueColor: isProfitable ? AppColors.primary : AppColors.error,
+                      valueColor: isProfitable
+                          ? AppColors.primary
+                          : AppColors.error,
                     ),
                   ),
                 ],
@@ -139,7 +151,9 @@ class ProfitabilityQuickStatsCard extends StatelessWidget {
                   Expanded(
                     child: _QuickStatTile(
                       label: 'AOV',
-                      value: CurrencyFormatter.formatShort(kpis.averageOrderValue),
+                      value: CurrencyFormatter.formatShort(
+                        kpis.averageOrderValue,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -147,11 +161,20 @@ class ProfitabilityQuickStatsCard extends StatelessWidget {
                     child: _QuickStatTile(
                       label: 'Returns',
                       value: '$returnsCount',
-                      valueColor:
-                          returnsCount > 0 ? AppColors.warning : AppColors.textPrimary,
+                      valueColor: returnsCount > 0
+                          ? AppColors.warning
+                          : AppColors.textPrimary,
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                width: double.infinity,
+                child: _QuickStatTile(
+                  label: 'Exchanges',
+                  value: '${kpis.exchangedOrdersCount}',
+                ),
               ),
             ],
           ),
@@ -187,7 +210,9 @@ class _QuickStatTile extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+            style: AppTypography.caption.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 2),
           Text(

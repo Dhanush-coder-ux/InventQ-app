@@ -54,7 +54,8 @@ class MockOrderRepository implements IOrderRepository {
           reason: 'Outer bag torn during transit',
         ),
       ],
-      description: 'One 10kg bag arrived with a small tear near the corner seal.',
+      description:
+          'One 10kg bag arrived with a small tear near the corner seal.',
       status: ReturnRequestStatus.pending,
       statusHistory: [
         ReturnStatusHistoryEntry(
@@ -308,7 +309,8 @@ class MockOrderRepository implements IOrderRepository {
           OrderItemModel(
             id: 'item-9823-2',
             productId: 'prod-004',
-            name: 'Nike Dri-FIT Running T-Shirt (varient : Color: Red / Size: M)',
+            name:
+                'Nike Dri-FIT Running T-Shirt (varient : Color: Red / Size: M)',
             variantId: 'var-001',
             variantName: 'varient : Color: Red / Size: M',
             barcode: '890700010042',
@@ -741,7 +743,15 @@ class MockOrderRepository implements IOrderRepository {
       if (dt.isBefore(start)) return false;
     }
     if (toDate != null) {
-      final end = DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59, 999);
+      final end = DateTime(
+        toDate.year,
+        toDate.month,
+        toDate.day,
+        23,
+        59,
+        59,
+        999,
+      );
       if (dt.isAfter(end)) return false;
     }
     return true;
@@ -755,8 +765,13 @@ class MockOrderRepository implements IOrderRepository {
     if (filter != null) {
       if (filter.fromDate != null || filter.toDate != null) {
         list = list
-            .where((o) =>
-                _matchesDateRange(o.createdAt, filter.fromDate, filter.toDate))
+            .where(
+              (o) => _matchesDateRange(
+                o.createdAt,
+                filter.fromDate,
+                filter.toDate,
+              ),
+            )
             .toList();
       }
 
@@ -816,10 +831,10 @@ class MockOrderRepository implements IOrderRepository {
       'ALL': online.length,
       'PENDING': online.where((o) => o.status == OrderStatus.pending).length,
       'ACCEPTED': online.where((o) => o.status == OrderStatus.accepted).length,
-      'OUT_FOR_DELIVERY':
-          online.where((o) => o.status == OrderStatus.outForDelivery).length,
-      'DELIVERED':
-          online.where((o) => o.status.isDeliveredOrCompleted).length,
+      'OUT_FOR_DELIVERY': online
+          .where((o) => o.status == OrderStatus.outForDelivery)
+          .length,
+      'DELIVERED': online.where((o) => o.status.isDeliveredOrCompleted).length,
       'CANCELED': online.where((o) => o.status == OrderStatus.canceled).length,
       'RETURN_REQUESTS': pendingReturns,
     };
@@ -831,8 +846,9 @@ class MockOrderRepository implements IOrderRepository {
     final idx = _orders.indexWhere((o) => o.id == id || o.uiId == id);
     if (idx == -1) return null;
     final order = _orders[idx];
-    final linkedReturns =
-        _returnRequests.where((r) => r.orderId == order.id).toList();
+    final linkedReturns = _returnRequests
+        .where((r) => r.orderId == order.id)
+        .toList();
     final flags = evaluateOrderReturnFlags(
       status: order.status,
       items: order.items,
@@ -894,7 +910,9 @@ class MockOrderRepository implements IOrderRepository {
     // Validate & apply serial assignments when accepting a PENDING order
     if (current.status == OrderStatus.pending &&
         newStatus == OrderStatus.accepted) {
-      final requiredSerialItems = await getRequiredSerialAssignments(current.id);
+      final requiredSerialItems = await getRequiredSerialAssignments(
+        current.id,
+      );
       if (requiredSerialItems.isNotEmpty) {
         if (serialAssignments == null || serialAssignments.isEmpty) {
           throw Exception(
@@ -925,9 +943,12 @@ class MockOrderRepository implements IOrderRepository {
             }
           }
 
-          final itemIdx = updatedItems.indexWhere((it) =>
-              (req.orderItemId != null && it.id == req.orderItemId) ||
-              (it.productId == req.productId && it.variantId == req.variantId));
+          final itemIdx = updatedItems.indexWhere(
+            (it) =>
+                (req.orderItemId != null && it.id == req.orderItemId) ||
+                (it.productId == req.productId &&
+                    it.variantId == req.variantId),
+          );
           if (itemIdx != -1) {
             updatedItems[itemIdx] = updatedItems[itemIdx].copyWith(
               serialNumbers: match.first.serials.map((s) => s.name).toList(),
@@ -1039,7 +1060,7 @@ class MockOrderRepository implements IOrderRepository {
   }
 
   @override
-  Future<OrderModel> verifyDeliveryPublic({
+  Future<OrderModel> verifyDeliveryFromLink({
     required String shopId,
     required String orderId,
     required String code,
@@ -1107,8 +1128,10 @@ class MockOrderRepository implements IOrderRepository {
               returnedQuantity: it.returnedQuantity,
               unitPrice: it.inclusivePrice,
               finalInclusive: it.total,
-              taxableValue:
-                  (it.total - it.gstAmount).clamp(0.0, double.infinity),
+              taxableValue: (it.total - it.gstAmount).clamp(
+                0.0,
+                double.infinity,
+              ),
               gstRate: it.gstRate,
               gstAmount: it.gstAmount,
               variantId: it.variantId,
@@ -1172,8 +1195,8 @@ class MockOrderRepository implements IOrderRepository {
         type: order.status == OrderStatus.canceled
             ? AppNotificationType.warning
             : order.status == OrderStatus.delivered
-                ? AppNotificationType.success
-                : AppNotificationType.info,
+            ? AppNotificationType.success
+            : AppNotificationType.info,
         orderId: order.id,
       );
     } catch (_) {}
@@ -1189,14 +1212,21 @@ class MockOrderRepository implements IOrderRepository {
     if (filter != null) {
       if (filter.statusFilter != 'ALL') {
         list = list
-            .where((r) => r.status.apiValue == filter.statusFilter.toUpperCase())
+            .where(
+              (r) => r.status.apiValue == filter.statusFilter.toUpperCase(),
+            )
             .toList();
       }
 
       if (filter.fromDate != null || filter.toDate != null) {
         list = list
-            .where((r) =>
-                _matchesDateRange(r.createdAt, filter.fromDate, filter.toDate))
+            .where(
+              (r) => _matchesDateRange(
+                r.createdAt,
+                filter.fromDate,
+                filter.toDate,
+              ),
+            )
             .toList();
       }
 
@@ -1246,7 +1276,9 @@ class MockOrderRepository implements IOrderRepository {
     }
 
     if (items.isEmpty) {
-      throw Exception('Please select at least one item from this order to return.');
+      throw Exception(
+        'Please select at least one item from this order to return.',
+      );
     }
 
     final cleanDesc = description.trim();
@@ -1261,30 +1293,31 @@ class MockOrderRepository implements IOrderRepository {
     for (final reqItem in items) {
       final orderItem = order.items.firstWhere(
         (it) =>
-            it.id == reqItem.orderItemId ||
-            it.productId == reqItem.productId,
+            it.id == reqItem.orderItemId || it.productId == reqItem.productId,
         orElse: () => throw Exception(
           'Item ${reqItem.productName} does not belong to order ${order.uiId}.',
         ),
       );
       final clampedQty = reqItem.quantity.clamp(0.1, orderItem.quantity);
-      validatedItems.add(CustomerReturnRequestItem(
-        orderItemId: orderItem.id,
-        productId: orderItem.productId,
-        productName: cleanVariantText(orderItem.name),
-        variantName: cleanVariantText(orderItem.variantName).isNotEmpty
-            ? cleanVariantText(orderItem.variantName)
-            : null,
-        quantity: clampedQty,
-        price: orderItem.inclusivePrice,
-        totalAmount:
-            ((orderItem.inclusivePrice * clampedQty) * 100).roundToDouble() /
-                100.0,
-        unit: orderItem.unit,
-        reason: reqItem.reason?.trim().isNotEmpty == true
-            ? reqItem.reason!.trim()
-            : cleanDesc,
-      ));
+      validatedItems.add(
+        CustomerReturnRequestItem(
+          orderItemId: orderItem.id,
+          productId: orderItem.productId,
+          productName: cleanVariantText(orderItem.name),
+          variantName: cleanVariantText(orderItem.variantName).isNotEmpty
+              ? cleanVariantText(orderItem.variantName)
+              : null,
+          quantity: clampedQty,
+          price: orderItem.inclusivePrice,
+          totalAmount:
+              ((orderItem.inclusivePrice * clampedQty) * 100).roundToDouble() /
+              100.0,
+          unit: orderItem.unit,
+          reason: reqItem.reason?.trim().isNotEmpty == true
+              ? reqItem.reason!.trim()
+              : cleanDesc,
+        ),
+      );
     }
 
     final now = DateTime.now();
@@ -1314,7 +1347,9 @@ class MockOrderRepository implements IOrderRepository {
     _returnRequests.insert(0, created);
 
     try {
-      _ref.read(notificationsProvider.notifier).pushOrderNotification(
+      _ref
+          .read(notificationsProvider.notifier)
+          .pushOrderNotification(
             title: 'Return Request Submitted (#${order.uiId})',
             message: '${order.customerName} requested a return.',
             type: AppNotificationType.warning,
@@ -1345,7 +1380,8 @@ class MockOrderRepository implements IOrderRepository {
       );
     }
 
-    final effectiveNotes = status == ReturnRequestStatus.accepted && trimmedNotes.isEmpty
+    final effectiveNotes =
+        status == ReturnRequestStatus.accepted && trimmedNotes.isEmpty
         ? 'Return request accepted.'
         : trimmedNotes;
 

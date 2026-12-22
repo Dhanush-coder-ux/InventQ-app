@@ -20,31 +20,24 @@ typedef _Handler = Future<ResponseBody> Function(RequestOptions options);
 
 class _FakeAdapter implements HttpClientAdapter {
   final _Handler handler;
-
   _FakeAdapter(this.handler);
-
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) =>
-      handler(options);
-
+  ) => handler(options);
   @override
   void close({bool force = false}) {}
 }
 
-ResponseBody _json(dynamic body, {int status = 200}) {
-  return ResponseBody.fromString(
-    jsonEncode(body),
-    status,
-    headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    },
-  );
-}
-
+ResponseBody _json(dynamic body, {int status = 200}) => ResponseBody.fromString(
+  jsonEncode(body),
+  status,
+  headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  },
+);
 ApiBillingRepository _buildRepo(_Handler handler) {
   final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'))
     ..httpClientAdapter = _FakeAdapter(handler)
@@ -65,169 +58,181 @@ ApiBillingRepository _buildRepo(_Handler handler) {
 }
 
 void main() {
-  group('ApiBillingRepository & Cart Session Lifecycle', () {
-    test('initCartSession and cancelCartSession use POST /cart/init and POST /cart/cancel', () async {
-      final calls = <String>[];
-      final repo = _buildRepo((options) async {
-        calls.add('${options.method} ${options.path}');
-        if (options.method == 'POST' && options.path == '/cart/init') {
+  group('ApiBillingRepository Order Service contract', () {
+    test(
+      'creates a shop cart and cart disposal makes no unsupported request',
+      () async {
+        final calls = <String>[];
+        final repo = _buildRepo((o) async {
+          calls.add('${o.method} ${o.path}');
+          if (o.path == '/orders/carts') return _json({'cart_id': 'cart_1'});
+          return _json({}, status: 404);
+        });
+        final cart = await repo.initCartSession();
+        expect(cart, 'cart_1');
+        await repo.cancelCartSession(cart);
+        expect(calls, ['POST /orders/carts']);
+      },
+    );
+
+    test(
+      'checkout upserts cart lines and sends idempotency key and backend contract payload',
+      () async {
+        final calls = <RequestOptions>[];
+        final repo = _buildRepo((o) async {
+          calls.add(o);
+          if (o.path.endsWith('/items')) {
+            return _json({'cart_id': 'cart_1', 'items': []});
+          }
+          if (o.path.endsWith('/checkout')) {
+            return _json({
+              'id': 'ord_1',
+              'ui_id': 'ORD-1',
+              'status': 'CONFIRMED',
+              'channel': 'OFFLINE',
+              'grand_total': 100,
+              'items': [],
+            });
+          }
+          return _json({}, status: 404);
+        });
+        const item = CartItemModel(
+          id: 'ci_1',
+          inventoryId: 'prod_1',
+          name: 'Tea',
+          code: 'TEA',
+          price: 100,
+          qty: 1,
+        );
+        final totals = PricingCalculator.calculateBillTotals([
+          item.toPricingInput(),
+        ], const BillDiscount());
+        final sale = await repo.confirmOrder(
+          sessionId: 'cart_1',
+          items: const [item],
+          billTotals: totals,
+          payments: const [
+            PaymentSplitModel(mode: PaymentMode.cash, amount: 100),
+          ],
+        );
+        expect(sale.id, 'ord_1');
+        final upsert = calls.first;
+        expect(upsert.method, 'PUT');
+        expect(upsert.path, '/orders/carts/cart_1/items');
+        expect((upsert.data as Map)['product_id'], 'prod_1');
+        expect((upsert.data as Map)['qty'], 1);
+        final checkout = calls.last;
+        expect(checkout.method, 'POST');
+        expect(checkout.path, '/orders/carts/cart_1/checkout');
+        expect(checkout.queryParameters['shop_id'], 'shop_1');
+        expect(checkout.headers['X-Idempotency-Key'], isNotEmpty);
+        expect((checkout.data as Map)['payment_splits'], [
+          {'payment_method': 'CASH', 'amount': 100.0},
+        ]);
+      },
+    );
+
+    test(
+      'walk-in partial payments are sent once and server validation errors propagate',
+      () async {
+        var posts = 0;
+        final repo = _buildRepo((o) async {
+          if (o.path.endsWith('/items')) return _json({'items': []});
+          if (o.path.endsWith('/checkout')) {
+            posts++;
+            return _json({
+              'detail': 'Walk-in customer cannot take credit',
+            }, status: 422);
+          }
+          return _json({}, status: 404);
+        });
+        const item = CartItemModel(
+          id: 'ci_1',
+          inventoryId: 'prod_1',
+          name: 'Tea',
+          code: 'TEA',
+          price: 100,
+          qty: 1,
+        );
+        final totals = PricingCalculator.calculateBillTotals([
+          item.toPricingInput(),
+        ], const BillDiscount());
+        await expectLater(
+          () => repo.confirmOrder(
+            sessionId: 'cart_1',
+            items: const [item],
+            billTotals: totals,
+            payments: const [
+              PaymentSplitModel(mode: PaymentMode.cash, amount: 50),
+            ],
+          ),
+          throwsA(isA<Exception>()),
+        );
+        expect(posts, 1);
+      },
+    );
+
+    test('100 percent credit sends an explicit empty split list', () async {
+      Map<String, dynamic>? checkoutBody;
+      final repo = _buildRepo((o) async {
+        if (o.path.endsWith('/items')) return _json({'items': []});
+        if (o.path.endsWith('/checkout')) {
+          checkoutBody = Map<String, dynamic>.from(o.data as Map);
           return _json({
-            'data': {'session_id': 'sess_123'},
+            'id': 'ord_credit',
+            'ui_id': 'ORD-C',
+            'status': 'CONFIRMED',
+            'items': [],
           });
         }
-        if (options.method == 'POST' && options.path == '/cart/cancel') {
-          return _json({'success': true});
-        }
         return _json({}, status: 404);
       });
-
-      final sid = await repo.initCartSession();
-      expect(sid, 'sess_123');
-      await repo.cancelCartSession(sid);
-      expect(calls, ['POST /cart/init', 'POST /cart/cancel']);
-    });
-
-    test('confirmOrder reserves items via POST /cart/add and submits POST /orders with split payments', () async {
-      Map<String, dynamic>? orderPayload;
-      Map<String, dynamic>? reservePayload;
-
-      final repo = _buildRepo((options) async {
-        if (options.method == 'POST' && options.path == '/cart/add') {
-          reservePayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'success': true});
-        }
-        if (options.method == 'POST' && options.path == '/orders') {
-          orderPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({
-            'data': {
-              'id': 'ord_created_1',
-              'ui_id': 'INV-2026-001',
-            },
-          }, status: 201);
-        }
-        return _json({}, status: 404);
-      });
-
-      const cartItem = CartItemModel(
-        id: 'ci_1',
-        inventoryId: 'prod_1',
-        name: 'Wireless Mouse',
-        code: 'MOUSE-01',
-        price: 500.0,
-        qty: 2,
-        gstRate: 18.0,
-        hsnCode: '8471',
-        serialNumbers: ['SN-M1', 'SN-M2'],
+      const item = CartItemModel(
+        id: 'ci',
+        inventoryId: 'p',
+        name: 'Tea',
+        code: 'T',
+        price: 100,
       );
-      final totals = PricingCalculator.calculateBillTotals(
-        [cartItem.toPricingInput()],
-        const BillDiscount(),
-      );
-
-      final sale = await repo.confirmOrder(
-        sessionId: 'sess_active',
-        items: const [cartItem],
+      final totals = PricingCalculator.calculateBillTotals([
+        item.toPricingInput(),
+      ], const BillDiscount());
+      await repo.confirmOrder(
+        sessionId: 'cart_credit',
+        items: const [item],
         billTotals: totals,
         payments: const [
-          PaymentSplitModel(mode: PaymentMode.upi, amount: 600),
-          PaymentSplitModel(mode: PaymentMode.credit, amount: 400),
+          PaymentSplitModel(mode: PaymentMode.credit, amount: 100),
         ],
         customer: const CustomerModel(
           id: 'cust_1',
-          name: 'Vikram',
-          phone: '9876543210',
-          creditLimit: 5000,
+          name: 'Asha',
+          phone: '9000000000',
+          creditLimit: 500,
         ),
-        billingType: 'INVOICE',
       );
-
-      expect(sale.id, 'ord_created_1');
-      expect(sale.uiId, 'INV-2026-001');
-      expect(sale.billingType, 'INVOICE');
-      expect(reservePayload!['session_id'], 'sess_active');
-      expect((reservePayload!['serialno_infos'] as List).length, 2);
-      expect(orderPayload!['customer_id'], 'cust_1');
-      expect(orderPayload!['origin'], 'OFFLINE');
-      expect(orderPayload!['payment_infos'], {'UPI': 600.0, 'ON_CREDIT': 400.0});
+      expect(checkoutBody!['customer_id'], 'cust_1');
+      expect(checkoutBody!['payment_splits'], isEmpty);
     });
 
-    test('confirmOrder auto-recovers when cart session expired on POST /orders', () async {
-      final calls = <String>[];
-      var orderAttempt = 0;
-
-      final repo = _buildRepo((options) async {
-        calls.add('${options.method} ${options.path}');
-        if (options.path == '/cart/init') {
-          return _json({
-            'data': {'session_id': 'fresh_sess_2'},
-          });
-        }
-        if (options.path == '/cart/add') {
-          return _json({'success': true});
-        }
-        if (options.path == '/orders') {
-          orderAttempt++;
-          if (orderAttempt == 1) {
-            return _json({
-              'detail': {'msg': 'Cart session is invalid or expired'},
-            }, status: 400);
-          }
-          return _json({
-            'data': {'id': 'ord_recovered', 'ui_id': 'ORD-REC'},
-          }, status: 201);
-        }
-        return _json({}, status: 404);
-      });
-
-      const cartItem = CartItemModel(
-        id: 'ci_1',
-        inventoryId: 'prod_1',
-        name: 'Tea',
-        code: 'TEA-1',
-        price: 100.0,
-        qty: 1,
-      );
-      final totals = PricingCalculator.calculateBillTotals(
-        [cartItem.toPricingInput()],
-        const BillDiscount(),
-      );
-
-      final sale = await repo.confirmOrder(
-        sessionId: 'stale_sess_1',
-        items: const [cartItem],
-        billTotals: totals,
-        payments: const [PaymentSplitModel(mode: PaymentMode.cash, amount: 100)],
-      );
-
-      expect(sale.id, 'ord_recovered');
-      expect(
-        calls,
-        containsAllInOrder([
-          'POST /cart/add',
-          'POST /orders',
-          'POST /cart/init',
-          'POST /cart/add',
-          'POST /orders',
-        ]),
-      );
-    });
-
-    test('billingRepositoryProvider switches cleanly between mock and live modes', () {
-      final mockContainer = ProviderContainer(
+    test('billingRepositoryProvider selects mock and live implementations', () {
+      final mock = ProviderContainer(
         overrides: [
           appDataModeProvider.overrideWith((ref) => DataSourceMode.mock),
         ],
       );
-      addTearDown(mockContainer.dispose);
-      expect(mockContainer.read(billingRepositoryProvider), isA<MockBillingRepository>());
-
-      final liveContainer = ProviderContainer(
+      addTearDown(mock.dispose);
+      expect(
+        mock.read(billingRepositoryProvider),
+        isA<MockBillingRepository>(),
+      );
+      final live = ProviderContainer(
         overrides: [
           appDataModeProvider.overrideWith((ref) => DataSourceMode.live),
         ],
       );
-      addTearDown(liveContainer.dispose);
-      expect(liveContainer.read(billingRepositoryProvider), isA<ApiBillingRepository>());
+      addTearDown(live.dispose);
+      expect(live.read(billingRepositoryProvider), isA<ApiBillingRepository>());
     });
   });
 }

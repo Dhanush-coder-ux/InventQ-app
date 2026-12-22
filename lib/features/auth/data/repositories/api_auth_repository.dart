@@ -1,32 +1,31 @@
-import '../../../../core/config/api_config.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../../../../core/network/jwt_helper.dart';
 import '../../../../core/storage/token_storage.dart';
-import '../models/browser_auth_models.dart';
+import '../models/auth_result_models.dart';
 import '../models/shop_model.dart';
 import '../models/user_model.dart';
 import 'auth_repository.dart';
 
 /// Live HTTP implementation of [IAuthRepository] wired to
-/// `Hyperlocal-Authentication-Service` (Option B Browser DAuth + `/poll-status`)
-/// and `Hyperlocal-ShopEmp-Service` (`/shops/by/user/{user_id}`, `POST /shops`).
+/// `inventq-authentication-service` (`/auth/*`) and `inventq-shop-service`
+/// (`/shops/*`).
 class ApiAuthRepository implements IAuthRepository {
+  static const String defaultPlatform = 'inventq';
+
   final ApiClient _apiClient;
   final ITokenStorage _storage;
-  final ApiConfig _config;
-
-  static const String appRedirectUri = 'inventq://auth/callback';
 
   ApiAuthRepository({
     required ApiClient apiClient,
     required ITokenStorage storage,
-    required ApiConfig config,
-  })  : _apiClient = apiClient,
-        _storage = storage,
-        _config = config;
+  }) : _apiClient = apiClient,
+       _storage = storage;
+
+  Map<String, dynamic> _asMap(dynamic raw) =>
+      ApiResponseParser.extractMap(raw) ?? const <String, dynamic>{};
 
   @override
   Future<UserModel?> getCurrentUser() async {
@@ -43,21 +42,17 @@ class ApiAuthRepository implements IAuthRepository {
       return null;
     }
 
-    final userId = session.userId ?? JwtHelper.extractUserId(token) ?? '';
-    final email = session.userEmail ?? JwtHelper.extractEmail(token) ?? '';
-    final name = session.userName ?? JwtHelper.extractName(token) ?? 'Merchant';
-    final role = session.userRole ?? JwtHelper.extractRole(token) ?? 'owner';
+    final userId = JwtHelper.extractUserId(token) ?? session.userId ?? '';
+    final email = JwtHelper.extractEmail(token) ?? session.userEmail ?? '';
+    final name = JwtHelper.extractName(token) ?? session.userName ?? 'Merchant';
+    final role =
+        JwtHelper.extractRole(token) ?? session.userRole ?? 'SUPER_ADMIN';
 
     if (userId.isEmpty && email.isEmpty) {
       return null;
     }
 
-    return UserModel(
-      id: userId,
-      email: email,
-      name: name,
-      role: role,
-    );
+    return UserModel(id: userId, email: email, name: name, role: role);
   }
 
   @override
@@ -66,177 +61,215 @@ class ApiAuthRepository implements IAuthRepository {
     return session.validShopId;
   }
 
-  @override
-  Future<BrowserAuthTicket> startBrowserAuth({bool isSignUp = false}) async {
-    final endpoint =
-        isSignUp ? ApiEndpoints.authSignupUrl : ApiEndpoints.authLoginUrl;
-
-    // Match React `market-place/src/services/api/auth.ts` parameters and omit
-    // `is_app`/`client_type`/`entity_type`/`redirect_url=inventq://...` so
-    // `Hyperlocal-Authentication-Service` routes to InventQ's DAuth client
-    // (`DEB_APIKEY`) instead of ShopiQ's app client (`APP_DEB_APIKEY`). Auth
-    // completes reliably via `temp_id` polling (`/auth/poll-status`).
-    final raw = await _apiClient.get(
-      endpoint,
-      queryParameters: {
-        'service': _config.authServiceName,
-        'version': _config.authKeyVersion,
-        if (!isSignUp) 'flow_type': 'signin',
-      },
-    );
-
-    final map = ApiResponseParser.extractMap(raw) ??
-        (raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{});
-
-    final authUrl = (isSignUp
-                ? (map['signup_url'] ?? map['url'] ?? map['signin_url'])
-                : (map['signin_url'] ?? map['url'] ?? map['signup_url']))
-            ?.toString()
-            .trim() ??
-        '';
-    final tempId = map['temp_id']?.toString().trim() ?? '';
-
-    if (authUrl.isEmpty || tempId.isEmpty) {
-      throw const ApiException(
-        statusCode: 502,
-        title: 'Authentication Error',
-        message: 'Backend did not return a valid browser authentication URL.',
-      );
-    }
-
-    final expiresRaw = map['expires_in'];
-    final expiresIn = expiresRaw is int
-        ? expiresRaw
-        : (int.tryParse(expiresRaw?.toString() ?? '') ?? 300);
-
-    return BrowserAuthTicket(
-      authUrl: authUrl,
-      tempId: tempId,
-      expiresInSeconds: expiresIn,
-      isSignUp: isSignUp,
-    );
-  }
-
-  @override
-  Future<BrowserAuthPollResult> pollBrowserAuthStatus(String tempId) async {
-    final raw = await _apiClient.get(
-      ApiEndpoints.authPollStatus,
-      queryParameters: {'temp_id': tempId},
-    );
-
-    final map = ApiResponseParser.extractMap(raw) ??
-        (raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{});
-
-    final statusStr = (map['status']?.toString() ?? 'pending').toLowerCase();
-    final message = map['message']?.toString();
-
-    if (statusStr == 'expired') {
-      return BrowserAuthPollResult(
-        status: BrowserAuthPollStatus.expired,
-        message: message ?? 'Authentication session expired. Please try again.',
-      );
-    }
-
-    if (statusStr == 'authenticated') {
-      final accessToken = map['access_token']?.toString();
-      final refreshToken = map['refresh_token']?.toString();
-      if (accessToken == null || accessToken.isEmpty) {
-        return const BrowserAuthPollResult(
-          status: BrowserAuthPollStatus.expired,
-          message: 'Authentication succeeded without an access token.',
-        );
-      }
-
-      await _storage.saveTokens(
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        userId: map['user_id']?.toString(),
-        email: map['email']?.toString(),
-      );
-
-      final user = await getCurrentUser();
-      return BrowserAuthPollResult(
-        status: BrowserAuthPollStatus.authenticated,
-        user: user,
-      );
-    }
-
-    return BrowserAuthPollResult(
-      status: BrowserAuthPollStatus.pending,
-      message: message,
-    );
-  }
-
-  @override
-  Future<UserModel> completeBrowserCallback({required String tokenId}) async {
-    final raw = await _apiClient.get(
-      ApiEndpoints.authCallback,
-      queryParameters: {
-        'token_id': tokenId,
-        'service': _config.authServiceName,
-        'version': _config.authKeyVersion,
-      },
-    );
-
-    final map = ApiResponseParser.extractMap(raw) ??
-        (raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{});
-
-    final accessToken = map['access_token']?.toString();
+  Future<AuthActionResult> _persistAuthResponse(
+    Map<String, dynamic> map,
+  ) async {
+    final accessToken = map['access_token']?.toString() ?? '';
     final refreshToken = map['refresh_token']?.toString();
-    if (accessToken == null || accessToken.isEmpty) {
+    if (accessToken.isEmpty) {
       throw const UnauthorizedException(
-        message: 'Callback token exchange failed. Please sign in again.',
+        message: 'Authentication response did not include an access token.',
       );
     }
+
+    final userMap = map['user'] is Map
+        ? Map<String, dynamic>.from(map['user'] as Map)
+        : const <String, dynamic>{};
+    final claims = JwtHelper.decodePayload(accessToken) ?? const {};
+
+    final userId =
+        userMap['id']?.toString() ??
+        claims['sub']?.toString() ??
+        claims['user_id']?.toString();
+    final email = userMap['email']?.toString() ?? claims['email']?.toString();
+    final fullName =
+        userMap['full_name']?.toString() ??
+        claims['full_name']?.toString() ??
+        claims['name']?.toString();
+    final role = userMap['role']?.toString() ?? claims['role']?.toString();
+    final phone = userMap['phone']?.toString();
 
     await _storage.saveTokens(
       accessToken: accessToken,
       refreshToken: refreshToken,
-      sessionId: map['session_id']?.toString(),
-      userId: map['user_id']?.toString(),
-      email: map['email']?.toString(),
-      name: map['name']?.toString(),
-      role: map['role']?.toString(),
+      userId: userId,
+      email: email,
+      name: fullName,
+      role: role,
     );
 
-    final user = await getCurrentUser();
-    if (user == null) {
-      throw const UnauthorizedException(
-        message: 'Unable to read merchant identity from access token.',
-      );
-    }
-    return user;
+    final resolvedUser = UserModel(
+      id: userId ?? '',
+      email: email ?? '',
+      name: fullName?.trim().isNotEmpty == true
+          ? fullName!.trim()
+          : ((email ?? '').contains('@')
+                ? email!.split('@').first
+                : 'Merchant'),
+      mobileNumber: phone,
+      role: role ?? 'SUPER_ADMIN',
+    );
+
+    final devPassword = map['dev_generated_password']?.toString();
+    final devOtp = map['dev_otp']?.toString();
+    return AuthActionResult(
+      user: resolvedUser,
+      devOtp: devOtp,
+      devGeneratedPassword: devPassword,
+    );
   }
 
   @override
-  Future<UserModel> completeDirectTokens({
-    required String accessToken,
-    String? refreshToken,
-    String? sessionId,
+  Future<PlatformAuthConfig> getPlatformConfig({
+    String platform = defaultPlatform,
   }) async {
-    if (accessToken.trim().isEmpty) {
-      throw const UnauthorizedException(
-        message: 'Callback access token is missing. Please sign in again.',
-      );
-    }
-    await _storage.saveTokens(
-      accessToken: accessToken.trim(),
-      refreshToken: refreshToken?.trim(),
-      sessionId: sessionId?.trim(),
+    final raw = await _apiClient.get(ApiEndpoints.authPlatformConfig(platform));
+    return PlatformAuthConfig.fromJson(_asMap(raw));
+  }
+
+  @override
+  Future<AuthActionResult> signUp({
+    required String email,
+    String? password,
+    String? otp,
+    String? fullName,
+    String? phone,
+  }) async {
+    final trimmedEmail = email.trim();
+    final raw = await _apiClient.post(
+      ApiEndpoints.authSignup,
+      data: {
+        'platform': defaultPlatform,
+        'email': trimmedEmail,
+        if (otp != null && otp.trim().isNotEmpty) 'otp': otp.trim(),
+        if (password != null && password.isNotEmpty) 'password': password,
+        if (fullName != null && fullName.trim().isNotEmpty)
+          'full_name': fullName.trim(),
+        if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+      },
     );
-    final user = await getCurrentUser();
-    if (user == null) {
-      throw const UnauthorizedException(
-        message: 'Unable to read merchant identity from callback token.',
+    return _persistAuthResponse(_asMap(raw));
+  }
+
+  @override
+  Future<AuthActionResult> signIn({
+    required String email,
+    String? password,
+    String? otp,
+    String? shopId,
+  }) async {
+    final raw = await _apiClient.post(
+      ApiEndpoints.authSignin,
+      data: {
+        'platform': defaultPlatform,
+        'email': email.trim(),
+        if (password != null && password.isNotEmpty) 'password': password,
+        if (otp != null && otp.trim().isNotEmpty) 'otp': otp.trim(),
+        if (shopId != null && shopId.trim().isNotEmpty)
+          'shop_id': shopId.trim(),
+      },
+    );
+    return _persistAuthResponse(_asMap(raw));
+  }
+
+  @override
+  Future<AuthActionResult> sendOtp({
+    required String email,
+    required OtpPurpose purpose,
+  }) async {
+    final raw = await _apiClient.post(
+      ApiEndpoints.authOtpSend,
+      data: {
+        'platform': defaultPlatform,
+        'email': email.trim(),
+        'purpose': purpose.wireValue,
+      },
+    );
+    final map = _asMap(raw);
+    return AuthActionResult(
+      devOtp: map['dev_otp']?.toString(),
+      message: map['sent'] == true
+          ? 'OTP sent to ${map['email'] ?? email}'
+          : null,
+    );
+  }
+
+  @override
+  Future<AuthActionResult> forgotPassword({required String email}) async {
+    final raw = await _apiClient.post(
+      ApiEndpoints.authForgotPassword,
+      data: {'platform': defaultPlatform, 'email': email.trim()},
+    );
+    final map = _asMap(raw);
+    return AuthActionResult(
+      devOtp: map['dev_otp']?.toString(),
+      message: map['sent'] == true
+          ? 'Password reset OTP sent to ${map['email'] ?? email}'
+          : null,
+    );
+  }
+
+  @override
+  Future<AuthActionResult> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    final raw = await _apiClient.post(
+      ApiEndpoints.authResetPassword,
+      data: {
+        'platform': defaultPlatform,
+        'email': email.trim(),
+        'otp': otp.trim(),
+        'new_password': newPassword,
+      },
+    );
+    final map = _asMap(raw);
+    return AuthActionResult(
+      message: map['reset'] == true
+          ? 'Password updated successfully. Please sign in.'
+          : 'Password updated.',
+    );
+  }
+
+  @override
+  Future<AuthActionResult> changePassword({required String newPassword}) async {
+    final raw = await _apiClient.post(
+      ApiEndpoints.authChangePassword,
+      data: {'platform': defaultPlatform, 'new_password': newPassword},
+    );
+    final map = _asMap(raw);
+    return AuthActionResult(
+      message: map['updated'] == true
+          ? 'Password updated successfully.'
+          : 'Password updated.',
+    );
+  }
+
+  @override
+  Future<AuthActionResult> fetchMe() async {
+    final raw = await _apiClient.get(ApiEndpoints.authMe);
+    final map = _asMap(raw);
+    final user = UserModel.fromJson(map);
+    final session = await _storage.readSession();
+    if (session.accessToken != null && session.accessToken!.isNotEmpty) {
+      await _storage.saveTokens(
+        accessToken: session.accessToken!,
+        refreshToken: session.refreshToken,
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
       );
     }
-    return user;
+    return AuthActionResult(user: user);
   }
 
   @override
   Future<List<ShopModel>> getUserShops() async {
     final session = await _storage.readSession();
-    final userId = session.userId ??
+    final userId =
+        session.userId ??
         (session.accessToken != null
             ? JwtHelper.extractUserId(session.accessToken!)
             : null);
@@ -245,7 +278,10 @@ class ApiAuthRepository implements IAuthRepository {
       return const [];
     }
 
-    final raw = await _apiClient.get(ApiEndpoints.shopsByUser(userId));
+    final raw = await _apiClient.get(
+      ApiEndpoints.shopsByUser(userId),
+      queryParameters: {'limit': 100, 'offset': 0},
+    );
     final list = ApiResponseParser.extractList(raw);
     return list
         .where((s) => s['is_deleted'] != true)
@@ -256,10 +292,7 @@ class ApiAuthRepository implements IAuthRepository {
 
   @override
   Future<void> selectShop(ShopModel shop) async {
-    await _storage.saveShopContext(
-      shopId: shop.id,
-      shopName: shop.name,
-    );
+    await _storage.saveShopContext(shopId: shop.id, shopName: shop.name);
   }
 
   @override
@@ -269,18 +302,22 @@ class ApiAuthRepository implements IAuthRepository {
     }
     final resolvedCategories = shop.categories.isNotEmpty
         ? shop.categories
-        : [
-            if ((shop.category ?? '').trim().isNotEmpty) shop.category!.trim(),
-          ];
+        : [if ((shop.category ?? '').trim().isNotEmpty) shop.category!.trim()];
     if (resolvedCategories.isEmpty) {
       throw ArgumentError('At least one business category is required.');
     }
 
     final session = await _storage.readSession();
-    final userId = session.userId ??
+    final userId =
+        session.userId ??
         (session.accessToken != null
             ? JwtHelper.extractUserId(session.accessToken!)
             : null);
+    if (userId == null || userId.isEmpty) {
+      throw const UnauthorizedException(
+        message: 'Sign in again before creating a store.',
+      );
+    }
 
     final raw = await _apiClient.post(
       ApiEndpoints.shops,
@@ -295,19 +332,7 @@ class ApiAuthRepository implements IAuthRepository {
       );
     }
 
-    await _storage.saveShopContext(
-      shopId: created.id,
-      shopName: created.name,
-    );
-
-    try {
-      await _apiClient.post(
-        ApiEndpoints.shopCategoriesSync(created.id),
-        data: <String, dynamic>{'categories': resolvedCategories},
-      );
-    } catch (_) {
-      // Non-fatal category sync per React ProfileForm.tsx.
-    }
+    await _storage.saveShopContext(shopId: created.id, shopName: created.name);
 
     return created;
   }
@@ -319,38 +344,8 @@ class ApiAuthRepository implements IAuthRepository {
 
   @override
   Future<void> signOut() async {
-    final session = await _storage.readSession();
-    final token = session.accessToken;
-    if (token != null && token.isNotEmpty) {
-      try {
-        await _apiClient.post(
-          ApiEndpoints.authRevoke,
-          data: {'token': token},
-        );
-      } catch (_) {
-        // Always wipe local credentials even if revoke endpoint is unreachable.
-      }
-    }
+    // The new authentication service has no token revocation endpoint;
+    // React `authApi.signOut` only clears local auth storage.
     await _storage.clearAll();
-  }
-
-  @override
-  Future<void> requestOtp(String identifier, {bool isSignUp = false}) {
-    throw UnsupportedError('Use browser DAuth authentication in live mode.');
-  }
-
-  @override
-  Future<void> signInWithPhone(String phone, String otp) {
-    throw UnsupportedError('Use browser DAuth authentication in live mode.');
-  }
-
-  @override
-  Future<void> signUpWithOtp({
-    required String name,
-    required String phone,
-    String? email,
-    required String otp,
-  }) {
-    throw UnsupportedError('Use browser DAuth authentication in live mode.');
   }
 }

@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -36,6 +37,12 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.invalidate(customerDetailProvider(widget.customerId));
+      ref.invalidate(customerOrdersProvider(widget.customerId));
+      ref.invalidate(customerLedgerProvider(widget.customerId));
+    });
   }
 
   @override
@@ -73,9 +80,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
     ref.invalidate(customerSearchResultsProvider);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${customer.name} deleted')),
-      );
+      ToastService.success('${customer.name} deleted');
       context.pop();
     }
   }
@@ -619,6 +624,10 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
       error: (err, _) => Center(child: Text('Error loading ledger: $err')),
       data: (history) {
         final orders = ordersAsync.valueOrNull ?? const [];
+        final orderUiIdById = {
+          for (final o in orders)
+            if (o.id.isNotEmpty && o.uiId.isNotEmpty) o.id: o.uiId,
+        };
         final computedMap = CustomerOutstandingCalculator.computeLedgerRows(
           customerOrders: orders,
           clearingHistory: history,
@@ -682,7 +691,12 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      entry.invoiceNo ?? entry.entityId ?? '—',
+                                      entry.invoiceNo ??
+                                          (entry.entityId != null
+                                              ? orderUiIdById[entry.entityId!]
+                                              : null) ??
+                                          entry.entityId ??
+                                          '—',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTypography.monoBold.copyWith(

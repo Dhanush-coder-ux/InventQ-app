@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_exception.dart';
 import '../models/customer_model.dart';
 import '../repositories/billing_repository.dart';
 
 final customerSearchQueryProvider = StateProvider<String>((ref) => '');
 
-final customerSearchResultsProvider = FutureProvider<List<CustomerModel>>((ref) async {
+final customerSearchResultsProvider = FutureProvider<List<CustomerModel>>((
+  ref,
+) async {
   final query = ref.watch(customerSearchQueryProvider);
   final repo = ref.watch(billingRepositoryProvider);
   return repo.searchCustomers(query);
@@ -30,14 +33,17 @@ class CustomerCreateController extends StateNotifier<CustomerCreateState> {
   Future<CustomerModel?> createCustomer({
     required String name,
     required String phone,
+    required String city,
     String? email,
     double creditLimit = 0.0,
   }) async {
+    if (state.isLoading) return null;
     state = const CustomerCreateState(isLoading: true);
     try {
       final customer = await _repo.createCustomer(
         name: name,
         phone: phone,
+        city: city,
         email: email,
         creditLimit: creditLimit,
       );
@@ -46,7 +52,11 @@ class CustomerCreateController extends StateNotifier<CustomerCreateState> {
       return customer;
     } catch (e) {
       if (!mounted) return null;
-      state = CustomerCreateState(isLoading: false, errorMessage: e.toString());
+      state = CustomerCreateState(
+        errorMessage: e is ApiException
+            ? e.userMessage
+            : 'Could not create the customer. Please try again.',
+      );
       return null;
     }
   }
@@ -54,6 +64,6 @@ class CustomerCreateController extends StateNotifier<CustomerCreateState> {
 
 final customerCreateControllerProvider =
     StateNotifierProvider<CustomerCreateController, CustomerCreateState>((ref) {
-  final repo = ref.watch(billingRepositoryProvider);
-  return CustomerCreateController(repo);
-});
+      final repo = ref.watch(billingRepositoryProvider);
+      return CustomerCreateController(repo);
+    });

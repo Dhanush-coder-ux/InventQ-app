@@ -1,9 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/dashboard_models.dart';
@@ -35,10 +33,18 @@ class RevenueTrendChartCard extends StatefulWidget {
 }
 
 class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
+  // Exact colors from React AnalyticDashboard.tsx Revenue & Profit Trend section
+  static const Color _revenueColor = Color(0xFF286038);
+  static const Color _profitColor = Color(0xFF0D9F6E);
+  static const Color _gridColor = Color(0xFFE5EAF0);
+  static const Color _axisTextColor = Color(0xFF74839A);
+  static const Color _titleColor = Color(0xFF27364B);
+
   static double _niceStep(double roughStep) {
     if (!roughStep.isFinite || roughStep <= 0) return 250.0;
-    final magnitude =
-        math.pow(10, (math.log(roughStep) / math.ln10).floor()).toDouble();
+    final magnitude = math
+        .pow(10, (math.log(roughStep) / math.ln10).floor())
+        .toDouble();
     final fraction = roughStep / magnitude;
     const steps = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.5, 10.0];
     for (final s in steps) {
@@ -86,15 +92,16 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
     return CurrencyFormatter.formatShort(value);
   }
 
-  double _computeLeftReservedSize(_YAxisScale scale) {
-    var maxChars = 3;
-    for (var i = 0; i <= 12; i++) {
-      final tick = scale.minY + i * scale.interval;
-      if (tick > scale.maxY + scale.interval * 0.01) break;
-      final label = _formatAxisValue(tick);
-      if (label.length > maxChars) maxChars = label.length;
-    }
-    return (maxChars * 6.0 + 12.0).clamp(48.0, 74.0);
+  double _labelWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 
   bool _shouldShowBottomLabel(int index, int count, int step) {
@@ -102,91 +109,132 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
     if (index == 0 || index == count - 1) return true;
     if (index % step != 0) return false;
     // Avoid colliding with the final label at (count - 1).
-    return (count - 1 - index) >= (step * 0.6).ceil();
+    return (count - 1 - index) >= step;
   }
 
   @override
   Widget build(BuildContext context) {
+    final legend = Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.only(top: 12),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: _gridColor)),
+      ),
+      child: Wrap(
+        spacing: 20,
+        runSpacing: 8,
+        children: [
+          _legendItem('Revenue', _revenueColor),
+          _legendItem('Profit', _profitColor),
+        ],
+      ),
+    );
+
     if (widget.trendPoints.isEmpty) {
-      return const SizedBox.shrink();
+      return AppCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Revenue & Profit Trend',
+              style: AppTypography.h4.copyWith(
+                color: _titleColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 180,
+              width: double.infinity,
+              child: Center(
+                child: Text(
+                  'No trend data available for this range',
+                  style: AppTypography.caption.copyWith(
+                    color: _axisTextColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            legend,
+          ],
+        ),
+      );
     }
 
     final scale = _computeYScale(widget.trendPoints);
-    final leftReservedSize = _computeLeftReservedSize(scale);
-    const rightReservedSize = 14.0;
-    const topReservedSize = 10.0;
-    const bottomReservedSize = 28.0;
+    final yLabelStyle = AppTypography.caption.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      color: _axisTextColor,
+    );
+    final dateLabelStyle = AppTypography.caption.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      color: _axisTextColor,
+    );
+    final tickCount = ((scale.maxY - scale.minY) / scale.interval).round();
+    final leftReservedSize =
+        List.generate(tickCount + 1, (index) {
+          final tick = scale.minY + index * scale.interval;
+          return _labelWidth(context, _formatAxisValue(tick), yLabelStyle);
+        }).reduce(math.max).ceilToDouble() +
+        8;
+    const rightReservedSize = 10.0;
+    final scaledLabelSize = MediaQuery.textScalerOf(context).scale(11);
+    final topReservedSize = math.max(12.0, scaledLabelSize * 0.8);
+    final bottomReservedSize = math.max(28.0, scaledLabelSize * 1.4 + 8);
 
     final pointCount = widget.trendPoints.length;
-    final minX = pointCount == 1 ? -0.5 : 0.0;
-    final maxX = pointCount == 1 ? 0.5 : (pointCount - 1).toDouble();
-
-    final titleBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Revenue & Profit Trends', style: AppTypography.h4),
-        const SizedBox(height: 2),
-        Text(
-          'Performance overview',
-          style: AppTypography.caption.copyWith(color: AppColors.textTertiary),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-
-    final legend = Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: 4,
-      children: [
-        _legendItem('Revenue', AppColors.primary),
-        _legendItem('Profit', AppColors.accentGold),
-      ],
-    );
+    final dateLabelWidth = widget.trendPoints
+        .map((point) => _labelWidth(context, point.label, dateLabelStyle))
+        .reduce(math.max);
 
     return AppCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isCompactHeader = constraints.maxWidth < 275;
-          final chartHeight =
-              (constraints.maxWidth * 0.54).clamp(178.0, 224.0);
+          final chartHeight = (constraints.maxWidth * 0.56).clamp(210.0, 290.0);
           final plotWidth = math.max(
-            120.0,
+            1.0,
             constraints.maxWidth - leftReservedSize - rightReservedSize,
           );
-          final maxReadableLabels = (plotWidth / 56.0).floor().clamp(2, 7);
-          final xStep = pointCount <= maxReadableLabels
-              ? 1
-              : (pointCount / maxReadableLabels).ceil();
+          final inset = math.min(dateLabelWidth / 2 + 4, plotWidth / 4);
+          final xPadding = pointCount == 1
+              ? 0.5
+              : (pointCount - 1) * inset / (plotWidth - 2 * inset);
+          final pointSpacing =
+              (plotWidth - 2 * inset) / math.max(1, pointCount - 1);
+          final xStep = math.max(
+            1,
+            ((dateLabelWidth + 12) / pointSpacing).ceil(),
+          );
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (isCompactHeader) ...[
-                titleBlock,
-                const SizedBox(height: AppSpacing.xs),
-                legend,
-              ] else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: titleBlock),
-                    const SizedBox(width: AppSpacing.sm),
-                    legend,
-                  ],
+              Text(
+                'Revenue & Profit Trend',
+                style: AppTypography.h4.copyWith(
+                  color: _titleColor,
+                  fontWeight: FontWeight.w600,
                 ),
-              const SizedBox(height: AppSpacing.md),
+              ),
+              const SizedBox(height: 16),
 
-              // Clipped Line Chart
+              // Area Chart matching React Recharts AreaChart
               ClipRect(
                 child: SizedBox(
                   height: chartHeight,
                   width: double.infinity,
                   child: LineChart(
                     LineChartData(
-                      minX: minX,
-                      maxX: maxX,
+                      minX: -xPadding,
+                      maxX: pointCount - 1 + xPadding,
+                      baselineX: 0,
                       minY: scale.minY,
                       maxY: scale.maxY,
                       clipData: const FlClipData.all(),
@@ -195,7 +243,7 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
                               horizontalLines: [
                                 HorizontalLine(
                                   y: 0,
-                                  color: AppColors.border,
+                                  color: _gridColor,
                                   strokeWidth: 1,
                                 ),
                               ],
@@ -205,10 +253,10 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
                         show: true,
                         drawVerticalLine: false,
                         horizontalInterval: scale.interval,
-                        getDrawingHorizontalLine: (value) => FlLine(
-                          color: AppColors.borderLight,
+                        getDrawingHorizontalLine: (value) => const FlLine(
+                          color: _gridColor,
                           strokeWidth: 1,
-                          dashArray: [4, 4],
+                          dashArray: [3, 3],
                         ),
                       ),
                       titlesData: FlTitlesData(
@@ -245,10 +293,7 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
                                   maxLines: 1,
                                   softWrap: false,
                                   textAlign: TextAlign.right,
-                                  style: AppTypography.caption.copyWith(
-                                    fontSize: 9.5,
-                                    color: AppColors.textTertiary,
-                                  ),
+                                  style: yLabelStyle,
                                 ),
                               );
                             },
@@ -259,33 +304,32 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
                             showTitles: true,
                             reservedSize: bottomReservedSize,
                             interval: 1,
+                            minIncluded: false,
+                            maxIncluded: false,
                             getTitlesWidget: (value, meta) {
-                              if ((value - value.roundToDouble()).abs() > 0.01) {
+                              if ((value - value.roundToDouble()).abs() >
+                                  0.01) {
                                 return const SizedBox.shrink();
                               }
                               final index = value.round();
                               if (index < 0 || index >= pointCount) {
                                 return const SizedBox.shrink();
                               }
-                              if (!_shouldShowBottomLabel(index, pointCount, xStep)) {
+                              if (!_shouldShowBottomLabel(
+                                index,
+                                pointCount,
+                                xStep,
+                              )) {
                                 return const SizedBox.shrink();
                               }
                               return SideTitleWidget(
                                 meta: meta,
                                 space: 8,
-                                fitInside: SideTitleFitInsideData.fromTitleMeta(
-                                  meta,
-                                  enabled: true,
-                                  distanceFromEdge: 0,
-                                ),
                                 child: Text(
                                   widget.trendPoints[index].label,
                                   maxLines: 1,
                                   softWrap: false,
-                                  style: AppTypography.caption.copyWith(
-                                    fontSize: 10,
-                                    color: AppColors.textSecondary,
-                                  ),
+                                  style: dateLabelStyle,
                                 ),
                               );
                             },
@@ -297,48 +341,92 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
                         touchTooltipData: LineTouchTooltipData(
                           fitInsideHorizontally: true,
                           fitInsideVertically: true,
-                          getTooltipColor: (_) => AppColors.surface,
-                          tooltipBorder: const BorderSide(color: AppColors.borderLight),
-                          tooltipBorderRadius:
-                              BorderRadius.circular(AppSpacing.radiusSm),
+                          tooltipPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          getTooltipColor: (_) => Colors.white,
+                          tooltipBorder: const BorderSide(color: _gridColor),
+                          tooltipBorderRadius: BorderRadius.circular(8),
                           getTooltipItems: (touchedSpots) {
-                            return touchedSpots.map((spot) {
+                            return touchedSpots.asMap().entries.map((entry) {
+                              final spot = entry.value;
                               final isRevenue = spot.barIndex == 0;
-                              final label = isRevenue ? 'Rev' : 'Profit';
+                              final idx = spot.x.round();
+                              final dateLabel =
+                                  (entry.key == 0 &&
+                                      idx >= 0 &&
+                                      idx < widget.trendPoints.length)
+                                  ? '${widget.trendPoints[idx].label}\n'
+                                  : '';
+                              final label = isRevenue ? 'Revenue' : 'Profit';
+                              final dotColor = isRevenue
+                                  ? _revenueColor
+                                  : _profitColor;
                               return LineTooltipItem(
-                                '$label: ${CurrencyFormatter.format(spot.y)}',
-                                AppTypography.captionBold.copyWith(
-                                  color: isRevenue
-                                      ? AppColors.primary
-                                      : AppColors.accentGold,
+                                dateLabel,
+                                const TextStyle(
+                                  color: _titleColor,
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 11,
+                                  height: 1.5,
                                 ),
+                                children: [
+                                  TextSpan(
+                                    text: '● ',
+                                    style: TextStyle(
+                                      color: dotColor,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: '$label  ',
+                                    style: const TextStyle(
+                                      color: _axisTextColor,
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: CurrencyFormatter.format(spot.y),
+                                    style: const TextStyle(
+                                      color: _titleColor,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               );
                             }).toList();
                           },
                         ),
                       ),
                       lineBarsData: [
-                        // Revenue Line
+                        // Revenue Area (#286038)
                         LineChartBarData(
-                          spots: widget.trendPoints.asMap().entries.map((entry) {
-                            return FlSpot(entry.key.toDouble(), entry.value.revenue);
+                          spots: widget.trendPoints.asMap().entries.map((
+                            entry,
+                          ) {
+                            return FlSpot(
+                              entry.key.toDouble(),
+                              entry.value.revenue,
+                            );
                           }).toList(),
                           isCurved: pointCount > 2,
                           curveSmoothness: 0.3,
                           preventCurveOverShooting: true,
-                          color: AppColors.primary,
-                          barWidth: 2.8,
+                          color: _revenueColor,
+                          barWidth: 2.0,
                           isStrokeCapRound: true,
                           dotData: FlDotData(
                             show: pointCount <= 8,
                             getDotPainter: (spot, percent, barData, index) =>
                                 FlDotCirclePainter(
-                              radius: 3,
-                              color: AppColors.primary,
-                              strokeWidth: 1.5,
-                              strokeColor: Colors.white,
-                            ),
+                                  radius: 3,
+                                  color: _revenueColor,
+                                  strokeWidth: 1.5,
+                                  strokeColor: Colors.white,
+                                ),
                           ),
                           belowBarData: BarAreaData(
                             show: true,
@@ -348,40 +436,58 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                AppColors.primary.withAlpha(50),
-                                AppColors.primary.withAlpha(0),
+                                _revenueColor.withValues(alpha: 0.16),
+                                _revenueColor.withValues(alpha: 0.0),
                               ],
                             ),
                           ),
                         ),
-                        // Profit Line
+                        // Profit Area (#0D9F6E)
                         LineChartBarData(
-                          spots: widget.trendPoints.asMap().entries.map((entry) {
-                            return FlSpot(entry.key.toDouble(), entry.value.profit);
+                          spots: widget.trendPoints.asMap().entries.map((
+                            entry,
+                          ) {
+                            return FlSpot(
+                              entry.key.toDouble(),
+                              entry.value.profit,
+                            );
                           }).toList(),
                           isCurved: pointCount > 2,
                           curveSmoothness: 0.3,
                           preventCurveOverShooting: true,
-                          color: AppColors.accentGold,
-                          barWidth: 2.2,
+                          color: _profitColor,
+                          barWidth: 2.0,
                           isStrokeCapRound: true,
                           dotData: FlDotData(
                             show: pointCount <= 8,
                             getDotPainter: (spot, percent, barData, index) =>
                                 FlDotCirclePainter(
-                              radius: 2.5,
-                              color: AppColors.accentGold,
-                              strokeWidth: 1.2,
-                              strokeColor: Colors.white,
+                                  radius: 3,
+                                  color: _profitColor,
+                                  strokeWidth: 1.5,
+                                  strokeColor: Colors.white,
+                                ),
+                          ),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            applyCutOffY: true,
+                            cutOffY: 0,
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                _profitColor.withValues(alpha: 0.18),
+                                _profitColor.withValues(alpha: 0.0),
+                              ],
                             ),
                           ),
-                          belowBarData: BarAreaData(show: false),
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
+              legend,
             ],
           );
         },
@@ -394,16 +500,17 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 8,
-          height: 8,
+          width: 10,
+          height: 10,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 8),
         Text(
           label,
-          style: AppTypography.captionBold.copyWith(
-            color: AppColors.textSecondary,
-            fontSize: 11,
+          style: AppTypography.caption.copyWith(
+            color: _titleColor,
+            fontWeight: FontWeight.w500,
+            fontSize: 12,
           ),
         ),
       ],

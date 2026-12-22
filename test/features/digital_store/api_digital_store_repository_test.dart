@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/core/config/api_config.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/core/network/interceptors/error_interceptor.dart';
 import 'package:mobile_app/features/digital_store/data/models/digital_store_model.dart';
 import 'package:mobile_app/features/digital_store/data/providers/digital_store_providers.dart';
@@ -25,8 +26,7 @@ class _FakeAdapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) =>
-      handler(options);
+  ) => handler(options);
 
   @override
   void close({bool force = false}) {}
@@ -43,7 +43,7 @@ ResponseBody _json(dynamic body, {int status = 200}) {
 }
 
 ApiDigitalStoreRepository _buildRepo(_Handler handler) {
-  final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'))
+  final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8080/api/v1'))
     ..httpClientAdapter = _FakeAdapter(handler)
     ..interceptors.add(ErrorInterceptor());
   final client = ApiClient(dio);
@@ -57,264 +57,369 @@ ApiDigitalStoreRepository _buildRepo(_Handler handler) {
   );
 }
 
+Map<String, dynamic> _shopWithDigital({
+  Map<String, dynamic> digitalStore = const {},
+  Map<String, dynamic> extra = const {},
+}) {
+  return <String, dynamic>{
+    'id': 'shop_1',
+    'name': 'Sharma Digital Mart',
+    'address': '42 MG Road, Bengaluru',
+    'phone': '9845011220',
+    'categories': ['Grocery', 'Dairy'],
+    'has_digital_store': true,
+    'is_gst_registered': true,
+    'gst_number': '29ABCDE1234F1Z5',
+    'profile_image_url': 'https://cdn.example/logo.png',
+    'banner_image_url': 'https://cdn.example/banner.png',
+    'digital_store': <String, dynamic>{
+      'store_slug': 'sharma-digital-mart',
+      'store_name': 'Sharma Digital Mart',
+      ...digitalStore,
+    },
+    ...extra,
+  };
+}
+
 void main() {
   group('ApiDigitalStoreRepository & DigitalStoreDtoMapper', () {
-    test('getStoreProfile aggregates shop, hours, delivery, and followers', () async {
-      final repo = _buildRepo((req) async {
-        if (req.path == '/shops/by/shop_1') {
-          return _json({
-            'data': {
+    test(
+      'reads nested Gateway fields and preserves the storefront slug',
+      () async {
+        Map<String, dynamic>? storefrontPatch;
+        final repo = _buildRepo((req) async {
+          if (req.method == 'PUT' &&
+              req.path == '/shops/shop_1/digital-store') {
+            storefrontPatch = Map<String, dynamic>.from(req.data as Map);
+            return _json({});
+          }
+          if (req.path == '/shops/shop_1/with-digital') {
+            return _json({
               'id': 'shop_1',
-              'name': 'Sharma Digital Mart',
-              'tagline': 'Fresh daily needs',
-              'description': 'Same day local delivery',
-              'categories': ['Grocery', 'Dairy'],
-              'visible_online': true,
-              'address': {'full_address': '42 MG Road, Bengaluru'},
-              'business_infos': {
-                'gst_infos': {'registered': true, 'number': '29ABCDE1234F1Z5'},
+              'basic_details': {'name': 'Physical Shop'},
+              'location': {
+                'coordinates': {'latitude': 12.97, 'longitude': 77.59},
               },
-              'additional_infos': {
-                'emails': ['store@sharma.in'],
-                'mobile_numbers': ['9845011220'],
-                'return_policy': {
-                  'type': '7_days_return',
-                  'details': '7 days return allowed',
-                  'allow_returns': true,
-                  'is_exchange_only': false,
+              'media': {
+                'profile': {'url': 'https://cdn.example/logo.png'},
+              },
+              'business_settings': {
+                'has_digital_store': true,
+                'gst': {'is_registered': true, 'gst_number': '29ABCDE1234F1Z5'},
+              },
+              'digital_store': {
+                'store_details': {
+                  'name': 'Online Shop',
+                  'slug': 'custom-public-slug',
+                  'is_active': true,
                 },
-                'vacation_infos': {
-                  'enabled': true,
-                  'message': 'Back tomorrow',
-                  'resume_date': '2026-03-01',
+                'branding': {'tagline': 'Local delivery'},
+                'vacation': {'is_enabled': true, 'resume_date': '2026-03-01'},
+              },
+            });
+          }
+          return _json({});
+        });
+
+        final profile = await repo.setStoreVisibility(false);
+        expect(profile.name, 'Physical Shop');
+        expect(profile.storeUrl, 'https://inventq.store/custom-public-slug');
+        expect(profile.tagline, 'Local delivery');
+        expect(profile.logoUrl, 'https://cdn.example/logo.png');
+        expect(profile.gstNumber, '29ABCDE1234F1Z5');
+        expect(profile.latitude, 12.97);
+        expect(profile.vacation.resumeDate, '2026-03-01');
+        expect(storefrontPatch, {
+          'store_name': 'Online Shop',
+          'store_slug': 'custom-public-slug',
+          'is_active': false,
+        });
+      },
+    );
+
+    test(
+      'getStoreProfile aggregates flat shop + digital store + followers',
+      () async {
+        final repo = _buildRepo((req) async {
+          if (req.path == '/shops/shop_1/with-digital') {
+            return _json(
+              _shopWithDigital(
+                digitalStore: <String, dynamic>{
+                  'tagline': 'Fresh daily needs',
+                  'description': 'Same day local delivery',
+                  'is_active': true,
+                  'working_hours': <String, dynamic>{
+                    'mon': <String, dynamic>{
+                      'open_time': '09:30',
+                      'close_time': '21:00',
+                      'is_closed': false,
+                    },
+                  },
+                  'delivery_options': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'type': 'DELIVERY',
+                      'enabled': true,
+                      'pricing_model': 'DISTANCE_TIERED',
+                      'delivery_charge': 35,
+                      'base_distance': 3,
+                      'extra_distance_step': 1,
+                      'charge_per_km': 10,
+                      'free_shipping_amount': 500,
+                      'radius': 12,
+                      'min_order_amount': 100,
+                      'speed': 'Within 2 hours',
+                      'delivery_by': 'INHOUSE',
+                    },
+                  ],
+                  'return_policy': <String, dynamic>{
+                    'type': '7_days_return',
+                    'details': '7 days return allowed',
+                    'allow_returns': true,
+                    'is_exchange_only': false,
+                  },
+                  'vacation_mode': true,
+                  'vacation_message': 'Back tomorrow',
+                  'vacation_resume_date': '2026-03-01',
                 },
-              },
-            },
-          });
-        }
-        if (req.path == '/shops/shop_1/operating-hours') {
-          return _json({
-            'data': [
-              {
-                'id': 11,
-                'day': 'MONDAY',
-                'open_at': '09:30:00',
-                'close_at': '21:00:00',
-              },
-            ],
-          });
-        }
-        if (req.path == '/shops/shop_1/delivery') {
-          return _json({
-            'data': [
-              {
-                'id': 21,
-                'type': 'PICKUP_ONLY',
-                'enabled': true,
-                'speed': '30 mins',
-                'min_order_amount': 0,
-              },
-              {
-                'id': 22,
-                'type': 'DELIVERY',
-                'enabled': true,
-                'pricing_model': 'DISTANCE_TIERED',
-                'delivery_charge': 35,
-                'base_distance': 3,
-                'extra_distance_step': 1,
-                'charge_per_km': 10,
-                'free_shipping_amount': 500,
-                'radius': 12,
-                'min_order_amount': 100,
-                'speed': 'Within 2 hours',
-                'delivery_by': 'INHOUSE',
-              },
-            ],
-          });
-        }
-        if (req.path == '/shops/followers/shop/shop_1') {
-          return _json({
-            'data': [{'id': 'f1'}, {'id': 'f2'}],
-          });
-        }
-        return _json({});
-      });
+              ),
+            );
+          }
+          if (req.path == '/shops/shop_1/followers') {
+            return _json(<String, dynamic>{
+              'shop_id': 'shop_1',
+              'follower_count': 2,
+              'followers': <Map<String, dynamic>>[
+                {'customer_id': 'c1', 'followed_at': '2026-01-01T00:00:00Z'},
+                {'customer_id': 'c2'},
+              ],
+            });
+          }
+          return _json({});
+        });
 
-      final profile = await repo.getStoreProfile();
-      expect(profile.name, 'Sharma Digital Mart');
-      expect(profile.gstRegistered, isTrue);
-      expect(profile.gstNumber, '29ABCDE1234F1Z5');
-      expect(profile.followersCount, 2);
-      expect(profile.returnPolicy.preset, ReturnPolicyPreset.sevenDaysReturn);
-      expect(profile.vacation.enabled, isTrue);
-      expect(profile.vacation.resumeDate, '2026-03-01');
-      final monday = profile.operatingHours.firstWhere((h) => h.day == WeekDay.monday);
-      expect(monday.isOpen, isTrue);
-      expect(monday.openTime, const TimeOfDay(hour: 9, minute: 30));
-      expect(profile.deliveryConfig.maxRadiusKm, 12);
-      expect(profile.deliveryConfig.baseCharge, 35);
-    });
+        final profile = await repo.getStoreProfile();
+        expect(profile.name, 'Sharma Digital Mart');
+        expect(profile.gstRegistered, isTrue);
+        expect(profile.gstNumber, '29ABCDE1234F1Z5');
+        expect(profile.followersCount, 2);
+        expect(profile.returnPolicy.preset, ReturnPolicyPreset.sevenDaysReturn);
+        expect(profile.vacation.enabled, isTrue);
+        expect(profile.vacation.resumeDate, '2026-03-01');
+        final monday = profile.operatingHours.firstWhere(
+          (h) => h.day == WeekDay.monday,
+        );
+        expect(monday.isOpen, isTrue);
+        expect(monday.openTime, const TimeOfDay(hour: 9, minute: 30));
+        expect(profile.deliveryConfig.maxRadiusKm, 12);
+        expect(profile.deliveryConfig.baseCharge, 35);
+        expect(profile.logoUrl, 'https://cdn.example/logo.png');
+      },
+    );
 
-    test('updates shop details, return policy, vacation, operating hours, delivery & deletion', () async {
-      final calls = <String>[];
-      final repo = _buildRepo((req) async {
-        calls.add('${req.method} ${req.path}');
-        if (req.path == '/shops/by/shop_1') {
-          return _json({
-            'data': {
-              'id': 'shop_1',
-              'name': 'Sharma Mart',
-              'address': {'city': 'Bengaluru'},
-              'business_infos': {'type': 'RETAIL'},
-              'additional_infos': {'website': 'https://sharma.in'},
-            },
-          });
-        }
-        if (req.path == '/shops/shop_1/operating-hours') {
-          return _json({
-            'data': [
-              {
-                'id': 11,
-                'day': 'MONDAY',
-                'open_at': '09:00:00',
-                'close_at': '21:00:00',
-              },
-            ],
-          });
-        }
-        if (req.path == '/shops/shop_1/delivery') {
-          return _json({'data': []});
-        }
-        if (req.path == '/shops/followers/shop/shop_1') {
-          return _json({'data': []});
-        }
-        return _json({'data': {'success': true}});
-      });
+    test(
+      'writes flat shop PATCH + digital-store PUT and rejects deletion',
+      () async {
+        final calls = <String>[];
+        Map<String, dynamic>? shopPatch;
+        final digitalPuts = <Map<String, dynamic>>[];
 
-      await repo.getStoreProfile();
+        final repo = _buildRepo((req) async {
+          calls.add('${req.method} ${req.path}');
+          if (req.path == '/shops/shop_1/with-digital') {
+            return _json(_shopWithDigital());
+          }
+          if (req.method == 'PATCH' && req.path == '/shops/shop_1') {
+            shopPatch = Map<String, dynamic>.from(req.data as Map);
+            return _json(_shopWithDigital());
+          }
+          if (req.method == 'PUT' &&
+              req.path == '/shops/shop_1/digital-store') {
+            digitalPuts.add(Map<String, dynamic>.from(req.data as Map));
+            return _json(<String, dynamic>{
+              'shop_id': 'shop_1',
+              'store_slug': 'sharma-digital-mart',
+              'store_name': 'Sharma Mart Plus',
+            });
+          }
+          return _json({});
+        });
 
-      await repo.updateStoreDetails(
-        name: 'Sharma Mart Plus',
-        tagline: 'Trusted',
-        description: 'Desc',
-        address: 'Indiranagar',
-        contactPhone: '9876543210',
-        contactEmail: 'owner@sharma.in',
-        gstRegistered: true,
-        gstNumber: '29ABCDE1234F1Z5',
-      );
-      await repo.setStoreVisibility(false);
-      await repo.updateReturnPolicy(
-        StoreReturnPolicy.fromPreset(ReturnPolicyPreset.exchangeOnly),
-      );
-      await repo.updateVacationSettings(
-        const VacationSettings(enabled: true, message: 'Holiday'),
-      );
-      await repo.applyHoursPreset(weekdaysOnly: true);
-      await repo.updateDeliveryConfig(const StoreDeliveryConfig(maxRadiusKm: 8));
-      await expectLater(
-        repo.requestStoreDeletion('delete'),
-        throwsA(isA<ArgumentError>()),
-      );
-      final delProfile = await repo.requestStoreDeletion('DELETE');
+        await repo.updateStoreDetails(
+          name: 'Sharma Mart Plus',
+          tagline: 'Trusted',
+          description: 'Desc',
+          address: 'Indiranagar',
+          contactPhone: '9876543210',
+          contactEmail: 'owner@sharma.in',
+          gstRegistered: true,
+          gstNumber: '29ABCDE1234F1Z5',
+        );
+        expect(shopPatch?['name'], 'Sharma Mart Plus');
+        expect(shopPatch?['address'], 'Indiranagar');
+        expect(shopPatch?['phone'], '9876543210');
+        expect(shopPatch?['is_gst_registered'], isTrue);
+        expect(shopPatch?['gst_number'], '29ABCDE1234F1Z5');
 
-      expect(delProfile.deletionRequested, isTrue);
-      expect(calls, contains('PUT /shops'));
-      expect(calls, contains('PUT /shops/operating-hours/11'));
-      expect(calls, contains('POST /shops/shop_1/operating-hours'));
-      expect(calls, contains('POST /shops/shop_1/delivery'));
-      expect(calls, contains('POST /shops/shop_1/request-deletion'));
-    });
+        await repo.setStoreVisibility(false);
+        expect(digitalPuts.last['is_active'], isFalse);
 
-    test('announcements CRUD and customer reviews work against live routes', () async {
-      final repo = _buildRepo((req) async {
-        if (req.method == 'GET' && req.path == '/shops/shop_1/announcements') {
-          return _json({
-            'data': [
-              {
-                'id': 5,
-                'type': 'OFFER',
-                'message': 'Flat 10% off today',
-                'call_to_action': 'Weekend Sale',
-                'status': 'PUBLISHED',
-                'created_at': '2026-02-18T10:00:00Z',
-              },
-            ],
-          });
-        }
-        if (req.method == 'POST' && req.path == '/shops/shop_1/announcements') {
-          return _json({
-            'data': {
-              'id': 6,
-              'type': 'ANNOUNCEMENT',
+        await repo.updateReturnPolicy(
+          StoreReturnPolicy.fromPreset(ReturnPolicyPreset.exchangeOnly),
+        );
+        expect(
+          (digitalPuts.last['return_policy'] as Map)['type'],
+          'exchange_only',
+        );
+
+        await repo.updateVacationSettings(
+          const VacationSettings(enabled: true, message: 'Holiday'),
+        );
+        expect(digitalPuts.last['vacation_mode'], isTrue);
+
+        await repo.applyHoursPreset(weekdaysOnly: true);
+        final hours = digitalPuts.last['working_hours'] as Map;
+        expect(hours.keys, containsAll(['mon', 'sun']));
+        expect((hours['sat'] as Map)['is_closed'], isTrue);
+        expect((hours['mon'] as Map)['is_closed'], isFalse);
+
+        await repo.updateDeliveryConfig(
+          const StoreDeliveryConfig(maxRadiusKm: 8),
+        );
+        expect(digitalPuts.last['delivery_radius_km'], 8);
+        expect(digitalPuts.last['delivery_options'], isA<List>());
+
+        await expectLater(
+          repo.requestStoreDeletion('delete'),
+          throwsA(isA<ArgumentError>()),
+        );
+        await expectLater(
+          repo.requestStoreDeletion('DELETE'),
+          throwsA(
+            isA<ApiException>().having((e) => e.statusCode, 'status', 501),
+          ),
+        );
+
+        expect(calls, contains('PATCH /shops/shop_1'));
+        expect(calls, contains('PUT /shops/shop_1/digital-store'));
+        expect(calls, isNot(contains('PUT /shops')));
+        expect(calls, isNot(contains('POST /shops/shop_1/request-deletion')));
+      },
+    );
+
+    test(
+      'announcements round-trip categories and image state, and read shop reviews',
+      () async {
+        final calls = <String>[];
+        final repo = _buildRepo((req) async {
+          calls.add('${req.method} ${req.path}');
+          if (req.method == 'GET' &&
+              req.path == '/shops/shop_1/announcements') {
+            return _json(<String, dynamic>{
+              'shop_id': 'shop_1',
+              'count': 1,
+              'announcements': <Map<String, dynamic>>[
+                {
+                  'id': '5',
+                  'title': 'Weekend Sale',
+                  'message': 'Flat 10% off today',
+                  'category': 'OFFER',
+                  'is_pinned': false,
+                  'is_active': true,
+                  'created_at': '2026-02-18T10:00:00Z',
+                },
+              ],
+            });
+          }
+          if (req.method == 'POST' &&
+              req.path == '/shops/shop_1/announcements') {
+            expect(req.data['category'], 'MAINTENANCE');
+            expect(req.data['image_url'], 'https://example.invalid/banner.png');
+            return _json(<String, dynamic>{
+              'id': '6',
+              'title': 'Extended Hours',
               'message': 'Open till 10 PM',
-              'call_to_action': 'Extended Hours',
-              'status': 'PUBLISHED',
+              'category': 'MAINTENANCE',
+              'image_url': 'https://example.invalid/banner.png',
+              'is_pinned': true,
+              'is_active': true,
               'created_at': '2026-02-18T11:00:00Z',
-            },
-          });
-        }
-        if (req.method == 'PUT' && req.path == '/shops/shop_1/announcements') {
-          return _json({
-            'data': {
-              'id': 6,
-              'type': 'ANNOUNCEMENT',
+            });
+          }
+          if (req.method == 'PATCH' &&
+              req.path == '/shops/shop_1/announcements/6') {
+            expect(req.data['category'], 'URGENT');
+            expect(req.data.containsKey('image_url'), true);
+            expect(req.data['image_url'], isNull);
+            return _json(<String, dynamic>{
+              'id': '6',
+              'title': 'Extended Hours',
               'message': 'Updated message',
-              'status': 'PUBLISHED',
+              'category': 'URGENT',
+              'is_pinned': true,
+              'is_active': true,
               'created_at': '2026-02-18T11:00:00Z',
-            },
-          });
-        }
-        if (req.method == 'GET' && req.path == '/digitalstore/shops/shop_1/reviews') {
-          return _json({
-            'data': [
-              {
-                'id': 'rev_1',
-                'user_name': 'Neha',
-                'rating': 5,
-                'review_text': 'Quick delivery!',
-                'created_at': '2026-02-18T09:00:00Z',
-              },
-            ],
-          });
-        }
-        if (req.method == 'GET' &&
-            req.path == '/digitalstore/shops/shop_1/reviews/summary') {
-          return _json({
-            'data': {
+            });
+          }
+          if (req.method == 'GET' && req.path == '/shops/shop_1/reviews') {
+            return _json(<String, dynamic>{
+              'shop_id': 'shop_1',
+              'reviews': <Map<String, dynamic>>[
+                {
+                  'id': 'rev_1',
+                  'customer_name': 'Neha',
+                  'rating': 5,
+                  'comment': 'Quick delivery!',
+                  'created_at': '2026-02-18T09:00:00Z',
+                },
+              ],
               'average_rating': 4.8,
               'review_count': 25,
               'star_counts': {'5': 20, '4': 5},
-            },
-          });
-        }
-        return _json({});
-      });
+            });
+          }
+          return _json({});
+        });
 
-      final created = await repo.createAnnouncement(
-        title: 'Extended Hours',
-        message: 'Open till 10 PM',
-        type: StoreAnnouncementType.general,
-        isPinned: true,
-      );
-      expect(created.id, '6');
-      expect(created.isPinned, isTrue);
+        final created = await repo.createAnnouncement(
+          title: 'Extended Hours',
+          message: 'Open till 10 PM',
+          type: StoreAnnouncementType.maintenance,
+          imageUrl: 'https://example.invalid/banner.png',
+          isPinned: true,
+        );
+        expect(created.id, '6');
+        expect(created.isPinned, isTrue);
+        expect(created.type, StoreAnnouncementType.maintenance);
 
-      final updated = await repo.updateAnnouncement(
-        created.copyWith(message: 'Updated message'),
-      );
-      expect(updated.message, 'Updated message');
+        final updated = await repo.updateAnnouncement(
+          created.copyWith(
+            message: 'Updated message',
+            type: StoreAnnouncementType.urgent,
+            clearImageUrl: true,
+          ),
+        );
+        expect(updated.message, 'Updated message');
+        expect(updated.type, StoreAnnouncementType.urgent);
 
-      final list = await repo.getAnnouncements();
-      expect(list.first.type, StoreAnnouncementType.offer);
+        final list = await repo.getAnnouncements();
+        expect(list.single.title, 'Weekend Sale');
+        expect(list.single.type, StoreAnnouncementType.offer);
 
-      final reviews = await repo.getReviews(exactStars: 5);
-      expect(reviews.single.userName, 'Neha');
+        final reviews = await repo.getReviews(exactStars: 5);
+        expect(reviews.single.userName, 'Neha');
 
-      final summary = await repo.getReviewSummary();
-      expect(summary.averageRating, 4.8);
-      expect(summary.reviewCount, 25);
-    });
+        final summary = await repo.getReviewSummary();
+        expect(summary.averageRating, 4.8);
+        expect(summary.reviewCount, 25);
+
+        expect(calls, contains('POST /shops/shop_1/announcements'));
+        expect(calls, contains('PATCH /shops/shop_1/announcements/6'));
+        expect(
+          calls,
+          isNot(contains('GET /digitalstore/shops/shop_1/reviews')),
+        );
+      },
+    );
 
     test('digitalStoreRepositoryProvider switches mock vs live', () {
       final mockContainer = ProviderContainer(

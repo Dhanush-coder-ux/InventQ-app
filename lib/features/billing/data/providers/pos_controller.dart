@@ -26,8 +26,13 @@ class PosState {
     this.sessionId,
     this.items = const [],
     required this.customer,
-    this.billDiscount = const BillDiscount(mode: DiscountMode.fixedAmount, value: 0.0),
-    this.payments = const [PaymentSplitModel(mode: PaymentMode.cash, amount: 0.0)],
+    this.billDiscount = const BillDiscount(
+      mode: DiscountMode.fixedAmount,
+      value: 0.0,
+    ),
+    this.payments = const [
+      PaymentSplitModel(mode: PaymentMode.cash, amount: 0.0),
+    ],
     this.includeGst = true,
     this.isLoading = false,
     this.lastConfirmedSale,
@@ -84,7 +89,8 @@ class PosState {
   bool get isCreditTenderValid {
     final creditPayment = payments.firstWhere(
       (p) => p.mode == PaymentMode.credit,
-      orElse: () => const PaymentSplitModel(mode: PaymentMode.credit, amount: 0.0),
+      orElse: () =>
+          const PaymentSplitModel(mode: PaymentMode.credit, amount: 0.0),
     );
     if (creditPayment.amount <= 0) return true;
     if (customer.isWalkIn) return false;
@@ -98,6 +104,7 @@ class PosState {
       PaymentMode.cash,
       PaymentMode.upi,
       PaymentMode.card,
+      PaymentMode.bank,
       if (!customer.isWalkIn) PaymentMode.credit,
     ];
     for (final m in candidates) {
@@ -127,7 +134,9 @@ class PosState {
       payments: payments ?? this.payments,
       includeGst: includeGst ?? this.includeGst,
       isLoading: isLoading ?? this.isLoading,
-      lastConfirmedSale: clearSale ? null : (lastConfirmedSale ?? this.lastConfirmedSale),
+      lastConfirmedSale: clearSale
+          ? null
+          : (lastConfirmedSale ?? this.lastConfirmedSale),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -140,16 +149,14 @@ class PosController extends StateNotifier<PosState> {
   Future<void>? _initSessionFuture;
   bool _defaultIncludeGst;
 
-  PosController(
-    this._repo, {
-    bool initialIncludeGst = true,
-  })  : _defaultIncludeGst = initialIncludeGst,
-        super(
-          PosState(
-            customer: CustomerModel.walkIn(),
-            includeGst: initialIncludeGst,
-          ),
-        ) {
+  PosController(this._repo, {bool initialIncludeGst = true})
+    : _defaultIncludeGst = initialIncludeGst,
+      super(
+        PosState(
+          customer: CustomerModel.walkIn(),
+          includeGst: initialIncludeGst,
+        ),
+      ) {
     initSession();
   }
 
@@ -164,12 +171,14 @@ class PosController extends StateNotifier<PosState> {
       isGstRegistered: includeGst,
     );
     final nextPayments = state.payments.length == 1
-        ? [PaymentSplitModel(mode: state.payments[0].mode, amount: totals.payable)]
+        ? [
+            PaymentSplitModel(
+              mode: state.payments[0].mode,
+              amount: totals.payable,
+            ),
+          ]
         : state.payments;
-    state = state.copyWith(
-      includeGst: includeGst,
-      payments: nextPayments,
-    );
+    state = state.copyWith(includeGst: includeGst, payments: nextPayments);
   }
 
   Future<void> initSession() {
@@ -187,7 +196,10 @@ class PosController extends StateNotifier<PosState> {
       state = state.copyWith(sessionId: sid, isLoading: false);
     } catch (e) {
       if (!mounted) return;
-      state = state.copyWith(isLoading: false, errorMessage: 'Failed to init cart session: $e');
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Failed to init cart session: $e',
+      );
     } finally {
       _initSessionFuture = null;
     }
@@ -229,7 +241,9 @@ class PosController extends StateNotifier<PosState> {
       if (existing.isSerialTracked || newItem.isSerialTracked) {
         final mergedSerials = <String>[
           ...existing.serialNumbers,
-          ...newItem.serialNumbers.where((s) => !existing.serialNumbers.contains(s)),
+          ...newItem.serialNumbers.where(
+            (s) => !existing.serialNumbers.contains(s),
+          ),
         ];
         final mergedIds = <String, String>{
           ...existing.serialIds,
@@ -356,7 +370,8 @@ class PosController extends StateNotifier<PosState> {
         : existing.maxStock;
     if (existing.isStockTracked && (newMax == null || newMax <= 0)) {
       state = state.copyWith(
-        errorMessage: 'Insufficient stock to sell ${existing.name} in $unitName.',
+        errorMessage:
+            'Insufficient stock to sell ${existing.name} in $unitName.',
       );
       return;
     }
@@ -393,9 +408,9 @@ class PosController extends StateNotifier<PosState> {
 
   void removeItem(String id) {
     final removed = state.items.cast<CartItemModel?>().firstWhere(
-          (i) => i?.id == id,
-          orElse: () => null,
-        );
+      (i) => i?.id == id,
+      orElse: () => null,
+    );
     final current = state.items.where((i) => i.id != id).toList();
     _updateStateWithAutoPayment(current, clearError: true);
     if (removed != null) {
@@ -440,13 +455,15 @@ class PosController extends StateNotifier<PosState> {
 
     // Update single-payment tender to match new payable
     final newPayments = state.payments.length == 1
-        ? [PaymentSplitModel(mode: state.payments[0].mode, amount: currentTotals.payable)]
+        ? [
+            PaymentSplitModel(
+              mode: state.payments[0].mode,
+              amount: currentTotals.payable,
+            ),
+          ]
         : state.payments;
 
-    state = state.copyWith(
-      billDiscount: discount,
-      payments: newPayments,
-    );
+    state = state.copyWith(billDiscount: discount, payments: newPayments);
   }
 
   void setSinglePaymentMode(PaymentMode mode) {
@@ -457,7 +474,9 @@ class PosController extends StateNotifier<PosState> {
       return;
     }
     state = state.copyWith(
-      payments: [PaymentSplitModel(mode: mode, amount: state.billTotals.payable)],
+      payments: [
+        PaymentSplitModel(mode: mode, amount: state.billTotals.payable),
+      ],
       clearError: true,
     );
   }
@@ -473,10 +492,15 @@ class PosController extends StateNotifier<PosState> {
       return;
     }
     final currentPaid = state.totalTendered;
-    final remaining = ((state.billTotals.payable - currentPaid).clamp(0.0, double.infinity) * 100)
+    final remaining =
+        ((state.billTotals.payable - currentPaid).clamp(0.0, double.infinity) *
+                100)
             .roundToDouble() /
         100.0;
-    final next = [...state.payments, PaymentSplitModel(mode: targetMode, amount: remaining)];
+    final next = [
+      ...state.payments,
+      PaymentSplitModel(mode: targetMode, amount: remaining),
+    ];
     state = state.copyWith(payments: next, clearError: true);
   }
 
@@ -488,9 +512,12 @@ class PosController extends StateNotifier<PosState> {
       );
       return;
     }
-    if (state.payments.asMap().entries.any((e) => e.key != index && e.value.mode == mode)) {
+    if (state.payments.asMap().entries.any(
+      (e) => e.key != index && e.value.mode == mode,
+    )) {
       state = state.copyWith(
-        errorMessage: '${mode.displayName} is already added in another payment split.',
+        errorMessage:
+            '${mode.displayName} is already added in another payment split.',
       );
       return;
     }
@@ -503,7 +530,9 @@ class PosController extends StateNotifier<PosState> {
     if (index < 0 || index >= state.payments.length) return;
     final sanitized = amount < 0 ? 0.0 : amount;
     final next = List<PaymentSplitModel>.from(state.payments);
-    next[index] = next[index].copyWith(amount: (sanitized * 100).roundToDouble() / 100.0);
+    next[index] = next[index].copyWith(
+      amount: (sanitized * 100).roundToDouble() / 100.0,
+    );
     state = state.copyWith(payments: next, clearError: true);
   }
 
@@ -529,7 +558,9 @@ class PosController extends StateNotifier<PosState> {
     Map<String, String> documentCustomFields = const {},
   }) async {
     if (state.customer.isWalkIn) {
-      state = state.copyWith(errorMessage: 'Tax Invoices require an attached registered customer.');
+      state = state.copyWith(
+        errorMessage: 'Tax Invoices require an attached registered customer.',
+      );
       return null;
     }
     return _performCheckout(
@@ -545,7 +576,8 @@ class PosController extends StateNotifier<PosState> {
     if (_isCheckingOut) return null;
     if (_checkedOutSessionKey != null && state.lastConfirmedSale != null) {
       state = state.copyWith(
-        errorMessage: 'Order already confirmed. Start a new bill before checking out again.',
+        errorMessage:
+            'Order already confirmed. Start a new bill before checking out again.',
       );
       return null;
     }
@@ -554,12 +586,16 @@ class PosController extends StateNotifier<PosState> {
       return null;
     }
     if (!state.isPaidInFull) {
-      state = state.copyWith(errorMessage: 'Please settle the balance due of ₹${state.balanceDue.toStringAsFixed(2)}.');
+      state = state.copyWith(
+        errorMessage:
+            'Please settle the balance due of ₹${state.balanceDue.toStringAsFixed(2)}.',
+      );
       return null;
     }
     if (!state.isCreditTenderValid) {
       state = state.copyWith(
-        errorMessage: 'Credit tender exceeds available customer limit (₹${state.customer.availableCredit.toStringAsFixed(2)}).',
+        errorMessage:
+            'Credit tender exceeds available customer limit (₹${state.customer.availableCredit.toStringAsFixed(2)}).',
       );
       return null;
     }
@@ -629,14 +665,14 @@ class PosController extends StateNotifier<PosState> {
 
       _checkedOutSessionKey = activeSessionKey;
       if (!mounted) return sale;
-      state = state.copyWith(
-        isLoading: false,
-        lastConfirmedSale: sale,
-      );
+      state = state.copyWith(isLoading: false, lastConfirmedSale: sale);
       return sale;
     } catch (e) {
       if (!mounted) return null;
-      state = state.copyWith(isLoading: false, errorMessage: 'Checkout failed: $e');
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Checkout failed: $e',
+      );
       return null;
     } finally {
       _isCheckingOut = false;
@@ -721,7 +757,12 @@ class PosController extends StateNotifier<PosState> {
 
     // If single payment mode, automatically sync to the payable amount
     final nextPayments = state.payments.length == 1
-        ? [PaymentSplitModel(mode: state.payments[0].mode, amount: totals.payable)]
+        ? [
+            PaymentSplitModel(
+              mode: state.payments[0].mode,
+              amount: totals.payable,
+            ),
+          ]
         : state.payments;
 
     state = state.copyWith(
@@ -742,10 +783,14 @@ bool _resolveIncludeGst(GstConfigSettings? gstCfg, ShopModel? shop) {
   return true;
 }
 
-final posControllerProvider = StateNotifierProvider<PosController, PosState>((ref) {
+final posControllerProvider = StateNotifierProvider<PosController, PosState>((
+  ref,
+) {
   final repo = ref.watch(billingRepositoryProvider);
   final initialCfg = ref.read(gstConfigProvider).valueOrNull;
-  final initialShop = ref.read(authControllerProvider.select((s) => s.currentShop));
+  final initialShop = ref.read(
+    authControllerProvider.select((s) => s.currentShop),
+  );
   final controller = PosController(
     repo,
     initialIncludeGst: _resolveIncludeGst(initialCfg, initialShop),
@@ -757,15 +802,15 @@ final posControllerProvider = StateNotifierProvider<PosController, PosState>((re
     });
   });
 
-  ref.listen<ShopModel?>(
-    authControllerProvider.select((s) => s.currentShop),
-    (_, nextShop) {
-      final latestCfg = ref.read(gstConfigProvider).valueOrNull;
-      if (latestCfg == null && nextShop != null) {
-        controller.setIncludeGst((nextShop.gstin ?? '').trim().isNotEmpty);
-      }
-    },
-  );
+  ref.listen<ShopModel?>(authControllerProvider.select((s) => s.currentShop), (
+    _,
+    nextShop,
+  ) {
+    final latestCfg = ref.read(gstConfigProvider).valueOrNull;
+    if (latestCfg == null && nextShop != null) {
+      controller.setIncludeGst((nextShop.gstin ?? '').trim().isNotEmpty);
+    }
+  });
 
   return controller;
 });

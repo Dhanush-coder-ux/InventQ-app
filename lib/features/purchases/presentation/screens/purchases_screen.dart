@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/backend_export_sheet.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/stat_card.dart';
 import '../../../suppliers/presentation/widgets/supplier_record_payment_sheet.dart';
@@ -37,6 +39,15 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
       appBar: AppBar(
         title: const Text('Purchases'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.download_outlined),
+            tooltip: 'Export Purchases',
+            onPressed: () => BackendExportSheet.show(
+              context,
+              servicePath: '/purchases',
+              title: 'Export Purchases',
+            ),
+          ),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -148,9 +159,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
     invalidatePurchaseAndSupplierProviders(ref);
     if (mounted) {
       setState(() => _selectedIds.clear());
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selected purchases cancelled.')),
-      );
+      ToastService.info('Selected purchases cancelled.');
     }
   }
 
@@ -316,13 +325,17 @@ class _InvoicesTab extends ConsumerWidget {
                 final cards = [
                   StatCard(
                     title: 'All Purchases',
+                    isSelected: filter.kpiTab == PurchaseKpiTab.all,
                     value: '${st.totalCount}',
+                    subtitle: '${_inr.format(st.totalPurchaseAmount)} total spend',
                     icon: Icons.receipt_long_outlined,
                     onTap: () => ref.read(purchaseFilterProvider.notifier).state =
                         filter.copyWith(kpiTab: PurchaseKpiTab.all),
                   ),
                   StatCard(
-                    title: 'Outstanding',
+                    title: 'Outstanding Payments',
+                    titleMaxLines: 2,
+                    isSelected: filter.kpiTab == PurchaseKpiTab.outstanding,
                     value: '${st.outstandingCount}',
                     icon: Icons.pending_actions_rounded,
                     iconColor: AppColors.warning,
@@ -336,7 +349,8 @@ class _InvoicesTab extends ConsumerWidget {
                     ),
                   ),
                   StatCard(
-                    title: 'Returns',
+                    title: 'Purchase Returns',
+                    isSelected: filter.kpiTab == PurchaseKpiTab.returns,
                     value: '${st.returnsCount}',
                     icon: Icons.assignment_return_outlined,
                     iconColor: AppColors.error,
@@ -348,18 +362,28 @@ class _InvoicesTab extends ConsumerWidget {
                           : PurchaseKpiTab.returns,
                     ),
                   ),
+                  StatCard(
+                    title: 'Purchase Canceled',
+                    titleMaxLines: 2,
+                    isSelected: filter.kpiTab == PurchaseKpiTab.cancelled,
+                    value: '${st.cancelledCount}',
+                    icon: Icons.cancel_outlined,
+                    onTap: () => ref.read(purchaseFilterProvider.notifier).state = filter.copyWith(
+                      kpiTab: filter.kpiTab == PurchaseKpiTab.cancelled ? PurchaseKpiTab.all : PurchaseKpiTab.cancelled,
+                    ),
+                  ),
                 ];
 
-                if (constraints.maxWidth < 360) {
+                if (constraints.maxWidth < 600) {
                   return SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        SizedBox(width: 136, child: cards[0]),
-                        const SizedBox(width: 8),
-                        SizedBox(width: 146, child: cards[1]),
-                        const SizedBox(width: 8),
-                        SizedBox(width: 128, child: cards[2]),
+                        for (final card in cards)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: SizedBox(width: 150, child: card),
+                          ),
                       ],
                     ),
                   );
@@ -372,6 +396,8 @@ class _InvoicesTab extends ConsumerWidget {
                     Expanded(child: cards[1]),
                     const SizedBox(width: 8),
                     Expanded(child: cards[2]),
+                    const SizedBox(width: 8),
+                    Expanded(child: cards[3]),
                   ],
                 );
               },

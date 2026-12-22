@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -49,12 +50,7 @@ class _DropdownSettingsScreenState extends ConsumerState<DropdownSettingsScreen>
 
   void _showMsg(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? AppColors.error : AppColors.success,
-      ),
-    );
+    ToastService.show(msg, type: isError ? ToastType.error : ToastType.success);
   }
 
   void _notifyCatalogChanged() {

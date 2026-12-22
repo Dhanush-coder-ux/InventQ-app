@@ -110,7 +110,7 @@ class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> with Single
               SaleReturnsTab(sale: sale),
             ],
           ),
-          bottomNavigationBar: sale.isReturnable
+          bottomNavigationBar: sale.isReturnable || sale.canRequestReturn
               ? Container(
                   padding: const EdgeInsets.all(16),
                   decoration: const BoxDecoration(
@@ -119,11 +119,25 @@ class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> with Single
                   ),
                   child: SafeArea(
                     child: AppButton(
-                      text: 'Process Return / Exchange',
-                      icon: const Icon(Icons.assignment_return_outlined, size: 16, color: Colors.white),
+                      text: sale.canRequestReturn
+                          ? 'Open Order to Request Return'
+                          : sale.canRefund && sale.canExchange
+                          ? 'Process Return / Exchange'
+                          : sale.canExchange
+                          ? 'Process Exchange'
+                          : 'Process Return',
+                      icon: const Icon(
+                        Icons.assignment_return_outlined,
+                        size: 16,
+                        color: Colors.white,
+                      ),
                       variant: AppButtonVariant.primary,
                       isFullWidth: true,
-                      onPressed: () => context.push('/sales/${sale.id}/return'),
+                      onPressed: () => context.push(
+                        sale.canRequestReturn
+                            ? '/orders/${sale.id}'
+                            : '/sales/${sale.id}/return',
+                      ),
                     ),
                   ),
                 )

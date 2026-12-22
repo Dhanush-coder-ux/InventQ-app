@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -107,18 +108,11 @@ class _CreateReturnRequestSheetState
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Return request submitted successfully!'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      ToastService.success('Return request submitted successfully!');
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _errorMsg = e.toString().replaceFirst('Exception: ', '');
-      });
+      setState(() => _submitting = false);
+      ToastService.error(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 

@@ -1,3 +1,5 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
+import '../../../billing/presentation/widgets/print_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -590,14 +592,7 @@ class _ReceiptPrinterSettingsScreenState
                             setState(
                               () => _lanReachabilityById[p.id] = res.success,
                             );
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(res.message),
-                                backgroundColor: res.success
-                                    ? AppColors.success
-                                    : AppColors.error,
-                              ),
-                            );
+                            ToastService.show(res.message, type: res.success ? ToastType.success : ToastType.error);
                           },
                         ),
                       OutlinedButton.icon(
@@ -629,29 +624,18 @@ class _ReceiptPrinterSettingsScreenState
                             ref.read(settingsDataVersionProvider.notifier).state++;
                           }
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(res.message),
-                              action: res.outcome == PrintOutcome.unsupportedTransport
-                                  ? SnackBarAction(
-                                      label: 'System PDF',
-                                      onPressed: () async {
-                                        final pdfRes = await service.printSale(
-                                          sale: ReceiptPrintService.buildDiagnosticSampleSale(),
-                                          shopInfo: shopInfo,
-                                          template: tpl,
-                                          gstConfig: gst,
-                                          printer: null,
-                                          isInvoice: false,
-                                        );
-                                        if (!context.mounted) return;
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text(pdfRes.message)),
-                                        );
-                                      },
-                                    )
-                                  : null,
-                            ),
+                          showPrintFeedback(
+                            res,
+                            action: res.outcome == PrintOutcome.unsupportedTransport
+                                ? ToastAction(label: 'System PDF', onPressed: () async {
+                                    final pdfRes = await service.printSale(
+                                      sale: ReceiptPrintService.buildDiagnosticSampleSale(),
+                                      shopInfo: shopInfo, template: tpl,
+                                      gstConfig: gst, printer: null, isInvoice: false,
+                                    );
+                                    if (context.mounted) showPrintFeedback(pdfRes);
+                                  })
+                                : null,
                           );
                         },
                       ),
@@ -674,11 +658,7 @@ class _ReceiptPrinterSettingsScreenState
                           child: const Text('Remove'),
                           onPressed: () async {
                             if (printers.length <= 1) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('At least 1 printer must remain configured.'),
-                                ),
-                              );
+                              ToastService.info('At least 1 printer must remain configured.');
                               return;
                             }
                             final ok = await showDialog<bool>(

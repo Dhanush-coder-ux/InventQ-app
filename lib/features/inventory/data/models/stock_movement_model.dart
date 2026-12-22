@@ -7,6 +7,7 @@ enum MovementType {
   poPurchase,
   purchaseUpdate,
   purchaseCancel,
+  purchaseReturn,
   sales,
   saleReturn,
   transfer,
@@ -18,13 +19,15 @@ enum MovementType {
       case MovementType.opening:
         return 'Opening Stock';
       case MovementType.purchase:
-        return 'Direct Purchase';
+        return 'Purchase';
       case MovementType.poPurchase:
         return 'PO Purchase';
       case MovementType.purchaseUpdate:
         return 'Purchase Update';
       case MovementType.purchaseCancel:
         return 'Purchase Cancel';
+      case MovementType.purchaseReturn:
+        return 'Purchase Return';
       case MovementType.sales:
         return 'Sales';
       case MovementType.saleReturn:
@@ -52,6 +55,7 @@ enum MovementType {
       case MovementType.saleReturn:
         return TransactionTypeColors.salesReturn;
       case MovementType.purchaseCancel:
+      case MovementType.purchaseReturn:
         return TransactionTypeColors.purchaseReturn;
       case MovementType.stockAdjustment:
       case MovementType.purchaseUpdate:
@@ -78,6 +82,8 @@ enum MovementType {
       case MovementType.sales:
       case MovementType.purchaseCancel:
         return Icons.trending_down_rounded;
+      case MovementType.purchaseReturn:
+        return Icons.assignment_return_outlined;
       case MovementType.transfer:
         return Icons.swap_horiz_rounded;
       case MovementType.stockAdjustment:

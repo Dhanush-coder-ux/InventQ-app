@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -101,12 +102,7 @@ class _PosCartTabState extends ConsumerState<PosCartTab> {
 
   void _handleProductPicked(CartItemModel prod, {CartItemModel? editingItem}) {
     if (prod.isStockTracked && (prod.maxStock == null || prod.maxStock! <= 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${prod.name} is out of stock (0 available).'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('${prod.name} is out of stock (0 available).');
       return;
     }
 
@@ -149,9 +145,7 @@ class _PosCartTabState extends ConsumerState<PosCartTab> {
       if (item != null) {
         _handleProductPicked(item);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No product found for barcode: $barcode')),
-        );
+        ToastService.warning('No product found for barcode: $barcode');
       }
     }
   }
@@ -231,27 +225,6 @@ class _PosCartTabState extends ConsumerState<PosCartTab> {
                         },
                 );
               },
-            ),
-          ),
-
-        if (posState.errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-              ),
-              child: Text(
-                posState.errorMessage!,
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
             ),
           ),
 

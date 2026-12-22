@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../products/data/models/product_filter.dart';
 import '../../../products/data/models/product_model.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../../../suppliers/data/models/supplier_model.dart';
@@ -119,8 +121,12 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
   WidgetRef ref, {
   required List<PurchaseItemModel> existingItems,
   bool isPoMode = false,
+  bool trackedOnly = false,
 }) async {
   String query = '';
+  final productsFuture = ref.read(productRepositoryProvider).getProducts(
+    filter: trackedOnly ? const ProductFilter(excludeNonTracking: true) : null,
+  );
   final selectedProduct = await AppBottomSheet.show<ProductModel>(
     context: context,
     title: 'Select Inventory Product',
@@ -143,7 +149,7 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
               ),
               Expanded(
                 child: FutureBuilder<List<ProductModel>>(
-                  future: ref.read(productRepositoryProvider).getProducts(),
+                  future: productsFuture,
                   builder: (_, snap) {
                     if (!snap.hasData) {
                       return const Center(child: CircularProgressIndicator());
@@ -219,11 +225,7 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
   ProductVariantModel? chosenVariant;
   if (selectedProduct.hasVariants) {
     if (selectedProduct.variants.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This product has variants enabled, but no variants are generated yet.'),
-        ),
-      );
+      ToastService.info('This product has variants enabled, but no variants are generated yet.');
       return null;
     }
     chosenVariant = await _pickVariantSheet(context, selectedProduct);
@@ -236,13 +238,7 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
       (e) => e.productId == selectedProduct.id && e.variantId == chosenVariant?.id,
     );
     if (duplicate) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${selectedProduct.name}${chosenVariant != null ? ' (${chosenVariant.displayName})' : ''} is already in the list.',
-          ),
-        ),
-      );
+      ToastService.info('${selectedProduct.name}${chosenVariant != null ? ' (${chosenVariant.displayName})' : ''} is already in the list.');
       return null;
     }
   }
@@ -290,6 +286,8 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
     unit: selectedProduct.unitName,
     quantity: 1,
     buyPrice: resolvedBuy,
+    buyPriceIsDefault: resolvedBuy == 0 && batchId == null &&
+        (chosenVariant?.costPriceIsDefault ?? selectedProduct.costPriceIsDefault),
     sellingPrice: resolvedSp,
     mrp: mrp,
     gstRate: selectedProduct.gstRate,
@@ -414,9 +412,13 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
   BuildContext context, {
   required PurchaseItemModel item,
   bool isPoMode = false,
+  bool clearDefaultBuyPrice = false,
 }) {
   final qtyCtrl = TextEditingController(text: item.quantity.toStringAsFixed(0));
-  final buyCtrl = TextEditingController(text: item.buyPrice.toStringAsFixed(2));
+  final buyCtrl = TextEditingController(
+    text: (clearDefaultBuyPrice && item.buyPrice == 0) ? '' : item.buyPrice.toStringAsFixed(2),
+  );
+  var showingBuyPriceDefault = clearDefaultBuyPrice && item.buyPrice == 0;
   final gstCtrl = TextEditingController(text: item.gstRate.toStringAsFixed(0));
   final mrpCtrl = TextEditingController(text: item.mrp != null ? item.mrp!.toStringAsFixed(2) : '');
   final storageCtrl = TextEditingController(text: item.storageLocation ?? '');
@@ -426,8 +428,10 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
   MarginInputMode marginMode = item.marginType;
   final marginOrSpCtrl = TextEditingController(
     text: marginMode == MarginInputMode.sellingPrice
-        ? item.sellingPrice.toStringAsFixed(2)
-        : (item.marginValue?.toStringAsFixed(2) ?? ''),
+        ? (item.sellingPrice > 0 ? item.sellingPrice.toStringAsFixed(2) : '')
+        : (item.marginValue != null && item.marginValue! > 0
+            ? item.marginValue!.toStringAsFixed(2)
+            : ''),
   );
   DateTime? mfg = item.mfgDate;
   DateTime? exp = item.expDate;
@@ -472,10 +476,17 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: AppTextField(
-                      label: 'Buy Price *',
-                      controller: buyCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    child: Focus(
+                      onFocusChange: (hasFocus) {
+                        if (!hasFocus || !showingBuyPriceDefault) return;
+                        showingBuyPriceDefault = false;
+                        buyCtrl.clear();
+                      },
+                      child: AppTextField(
+                        label: 'Buy Price *',
+                        controller: buyCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      ),
                     ),
                   ),
                 ],

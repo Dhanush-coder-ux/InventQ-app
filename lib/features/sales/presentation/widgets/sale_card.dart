@@ -103,6 +103,33 @@ class SaleCard extends StatelessWidget {
               ),
             ],
           ),
+          if (sale.hasReturn || sale.hasExchange || sale.hasDiscount) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (sale.hasReturn)
+                  const TransactionBadge(
+                    kind: SemanticTransactionKind.salesReturn,
+                    label: 'Returned',
+                    compact: true,
+                  ),
+                if (sale.hasExchange)
+                  const TransactionBadge(
+                    kind: SemanticTransactionKind.sales,
+                    label: 'Exchanged',
+                    compact: true,
+                  ),
+                if (sale.hasDiscount)
+                  const TransactionBadge(
+                    kind: SemanticTransactionKind.purchase,
+                    label: 'Discounted',
+                    compact: true,
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

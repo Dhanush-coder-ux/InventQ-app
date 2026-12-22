@@ -1,6 +1,8 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../data/models/order_model.dart';
@@ -61,6 +63,11 @@ class OrderUiActions {
     required OrderStatus nextStatus,
   }) async {
     final controller = ref.read(orderActionsControllerProvider.notifier);
+    final isLive = ref.read(appDataModeProvider) == DataSourceMode.live;
+    if (isLive && nextStatus == OrderStatus.delivered) {
+      await openVerifyDelivery(context: context, order: order);
+      return;
+    }
 
     if (order.status == OrderStatus.pending &&
         nextStatus == OrderStatus.accepted) {
@@ -107,20 +114,30 @@ class OrderUiActions {
 
     if (!context.mounted) return;
     if (updated != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Order ${updated.uiId} marked as ${updated.status.displayLabel}',
+      final code = updated.deliveryCode;
+      if (isLive && nextStatus == OrderStatus.outForDelivery && code != null) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Delivery verification code'),
+            content: SelectableText(
+              '$code\n\nShare this single-use code with the recipient. It expires in 24 hours.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
+            ],
           ),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+        );
+        return;
+      }
+      ToastService.success('Order ${updated.uiId} marked as ${updated.status.displayLabel}');
     } else {
       final err = ref.read(orderActionsControllerProvider).errorMessage;
       if (err != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err), backgroundColor: AppColors.error),
-        );
+        ToastService.error(err);
       }
     }
   }

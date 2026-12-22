@@ -137,156 +137,78 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('Custom Fields HTTP 422 Fix & Multi-Page Pagination', () {
-    test('never sends limit > 100 and fetches + deduplicates >100 items across pages', () async {
-      final requestedPages = <int>[];
-      final requestedLimits = <int>[];
-
-      // Build 125 unique product custom fields (IDs cf_001 .. cf_125)
-      final all125 = List.generate(
-        125,
-        (i) => {
-          'id': 'cf_${i + 1}',
-          'field_name': 'attr_${i + 1}',
-          'label_name': 'Attribute ${i + 1}',
-          'type': i % 2 == 0 ? 'text' : 'number',
-          'required': false,
-          'visible_online': true,
-        },
-      );
-
+  group('Custom Fields Utility API Integration', () {
+    test('lists definitions from /custom-fields/definitions/shop/{id} and maps backend fields', () async {
+      Map<String, dynamic>? query;
       final repo = _buildApiRepo((req) async {
         if (req.method == 'GET' &&
-            req.path == '/inventories/custom-fields/shop_cf_1') {
-          final rawLimit = req.queryParameters['limit'];
-          final parsedLimit = rawLimit is int
-              ? rawLimit
-              : int.tryParse(rawLimit?.toString() ?? '') ?? 10;
-
-          // Enforce FastAPI constraint: Query(10, ge=1, le=100)
-          if (parsedLimit > 100 || parsedLimit < 1) {
-            return _jsonBody(
-              {
-                'detail': [
-                  {
-                    'type': 'less_than_equal',
-                    'loc': ['query', 'limit'],
-                    'msg': 'Input should be less than or equal to 100',
-                    'input': '$parsedLimit',
-                    'ctx': {'le': 100},
-                  },
-                ],
-              },
-              statusCode: 422,
-            );
-          }
-
-          final page = req.queryParameters['page'] is int
-              ? req.queryParameters['page'] as int
-              : int.tryParse(req.queryParameters['page']?.toString() ?? '1') ?? 1;
-          requestedPages.add(page);
-          requestedLimits.add(parsedLimit);
-
-          final start = (page - 1) * parsedLimit;
-          final slice = start >= all125.length
-              ? <Map<String, dynamic>>[]
-              : all125.sublist(
-                  start,
-                  (start + parsedLimit).clamp(0, all125.length),
-                );
-          // Inject an overlapping boundary duplicate on page 2 to verify dedup
-          final items = page == 2 && start > 0
-              ? [all125[start - 1], ...slice]
-              : slice;
-          final totalPages = (all125.length / parsedLimit).ceil();
-
+            req.path == '/custom-fields/definitions/shop/shop_cf_1') {
+          query = Map<String, dynamic>.from(req.queryParameters);
           return _jsonBody({
-            'detail': {'status_code': 200, 'msg': 'Fields Fetched', 'success': true},
-            'data': {
-              'items': items,
-              'total': all125.length,
-              'page': page,
-              'limit': parsedLimit,
-              'total_pages': totalPages,
-            },
+            'shop_id': 'shop_cf_1',
+            'count': 1,
+            'items': [
+              {
+                'id': 'cf1',
+                'shop_id': 'shop_cf_1',
+                'entity_type': 'product',
+                'category': 'cat_elec',
+                'field_name': 'Warranty Months',
+                'field_key': 'warranty_months',
+                'data_type': 'NUMBER',
+                'is_required': true,
+                'visible_online': true,
+                'options': [],
+                'is_active': true,
+              },
+            ],
           });
         }
-        return _jsonBody({'data': []});
+        return _jsonBody({});
       });
 
       final fields = await repo.getCustomFields(CustomFieldScope.product);
-
-      expect(fields.length, 125);
-      expect(fields.map((e) => e.id).toSet().length, 125);
-      expect(fields.first.id, 'cf_1');
-      expect(fields.last.id, 'cf_125');
-      expect(requestedLimits, everyElement(lessThanOrEqualTo(100)));
-      expect(requestedPages, [1, 2, 3]);
+      expect(query?['entity_type'], 'product');
+      expect(query?.containsKey('category'), isFalse);
+      expect(fields.single.id, 'cf1');
+      expect(fields.single.fieldName, 'warranty_months');
+      expect(fields.single.labelName, 'Warranty Months');
+      expect(fields.single.type, 'number');
+      expect(fields.single.categoryId, 'cat_elec');
+      expect(fields.single.required, isTrue);
+      expect(fields.single.visibleOnline, isTrue);
     });
 
-    test('forwards search, category_id, and field_type with page=1 reset and handles all 4 scopes', () async {
+    test('forwards category, filters type/search client-side, and rejects purchase scope', () async {
       final recordedQueries = <String, Map<String, dynamic>>{};
-
+      var httpCalls = 0;
       final repo = _buildApiRepo((req) async {
+        httpCalls++;
         recordedQueries['${req.method} ${req.path}'] =
             Map<String, dynamic>.from(req.queryParameters);
-        if (req.path == '/inventories/custom-fields/shop_cf_1') {
+        if (req.path == '/custom-fields/definitions/shop/shop_cf_1') {
           return _jsonBody({
-            'data': {
-              'items': [
-                {
-                  'id': 'p1',
-                  'field_name': 'warranty_months',
-                  'label_name': 'Warranty Months',
-                  'type': 'number',
-                  'category_id': 'cat_elec',
-                },
-              ],
-              'total': 1,
-              'page': 1,
-              'limit': 50,
-              'total_pages': 1,
-            },
-          });
-        }
-        if (req.path == '/purchase-fields/shop_cf_1') {
-          return _jsonBody({
-            'data': [
+            'shop_id': 'shop_cf_1',
+            'count': 2,
+            'items': [
               {
-                'id': 'pur1',
-                'field_name': 'eway_bill',
-                'label_name': 'E-Way Bill',
-                'type': 'text',
+                'id': 'p1',
+                'field_name': 'Warranty Months',
+                'field_key': 'warranty_months',
+                'data_type': 'NUMBER',
+                'category': 'cat_elec',
+              },
+              {
+                'id': 'p2',
+                'field_name': 'Brand',
+                'field_key': 'brand',
+                'data_type': 'TEXT',
+                'category': 'cat_elec',
               },
             ],
           });
         }
-        if (req.path == '/suppliers/custom-fields/shop_cf_1') {
-          return _jsonBody({
-            'data': [
-              {
-                'id': 'sup1',
-                'field_name': 'credit_days',
-                'label_name': 'Credit Days',
-                'type': 'number',
-              },
-            ],
-          });
-        }
-        if (req.path == '/customers/custom-fields/shop_cf_1') {
-          return _jsonBody({
-            'data': [
-              {
-                'id': 'cus1',
-                'field_name': 'loyalty_tier',
-                'label_name': 'Loyalty Tier',
-                'type': 'select',
-                'options': ['Silver', 'Gold'],
-              },
-            ],
-          });
-        }
-        return _jsonBody({'data': []});
+        return _jsonBody({});
       });
 
       final prod = await repo.getCustomFields(
@@ -296,16 +218,90 @@ void main() {
         fieldType: 'number',
       );
       expect(prod.single.id, 'p1');
-      final prodQ = recordedQueries['GET /inventories/custom-fields/shop_cf_1']!;
-      expect(prodQ['page'], 1);
-      expect(prodQ['limit'], 50);
-      expect(prodQ['category_id'], 'cat_elec');
-      expect(prodQ['search'], 'warranty');
-      expect(prodQ['field_type'], 'number');
+      final prodQ =
+          recordedQueries['GET /custom-fields/definitions/shop/shop_cf_1']!;
+      expect(prodQ['entity_type'], 'product');
+      expect(prodQ['category'], 'cat_elec');
 
-      expect((await repo.getCustomFields(CustomFieldScope.purchase)).single.id, 'pur1');
-      expect((await repo.getCustomFields(CustomFieldScope.supplier)).single.id, 'sup1');
-      expect((await repo.getCustomFields(CustomFieldScope.customer)).single.id, 'cus1');
+      expect(
+        await repo.getCustomFields(CustomFieldScope.supplier, categoryId: 'ALL'),
+        hasLength(2),
+      );
+      expect(
+        recordedQueries['GET /custom-fields/definitions/shop/shop_cf_1']![
+            'entity_type'],
+        'supplier',
+      );
+
+      final before = httpCalls;
+      await expectLater(
+        repo.getCustomFields(CustomFieldScope.purchase),
+        throwsA(isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 501)),
+      );
+      expect(httpCalls, before);
+    });
+
+    test('creates definitions with the backend payload and maps the response', () async {
+      dynamic posted;
+      final repo = _buildApiRepo((req) async {
+        if (req.method == 'POST' && req.path == '/custom-fields/definitions') {
+          posted = req.data;
+          return _jsonBody({
+            'id': 'cf9',
+            'shop_id': 'shop_cf_1',
+            'entity_type': 'product',
+            'category': 'cat_elec',
+            'field_name': 'Batch Grade',
+            'field_key': 'batch_grade',
+            'data_type': 'DROPDOWN',
+            'is_required': true,
+            'visible_online': true,
+            'options': ['A', 'B'],
+            'is_active': true,
+          });
+        }
+        return _jsonBody({});
+      });
+
+      final created = await repo.createCustomField(
+        CustomFieldScope.product,
+        const CustomFieldDefinition(
+          id: '',
+          fieldName: '',
+          labelName: 'Batch Grade',
+          type: 'select',
+          options: ['A', 'B'],
+          required: true,
+          visibleOnline: true,
+          categoryId: 'cat_elec',
+        ),
+      );
+      expect(posted['shop_id'], 'shop_cf_1');
+      expect(posted['entity_type'], 'product');
+      expect(posted['field_name'], 'Batch Grade');
+      expect(posted['data_type'], 'DROPDOWN');
+      expect(posted['is_required'], isTrue);
+      expect(posted['visible_online'], isTrue);
+      expect(posted['options'], ['A', 'B']);
+      expect(posted['category'], 'cat_elec');
+      expect(created.id, 'cf9');
+      expect(created.fieldName, 'batch_grade');
+      expect(created.labelName, 'Batch Grade');
+      expect(created.type, 'select');
+
+      await expectLater(
+        repo.createCustomField(
+          CustomFieldScope.purchase,
+          const CustomFieldDefinition(
+            id: '',
+            fieldName: '',
+            labelName: 'Vehicle Number',
+          ),
+        ),
+        throwsA(isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 501)),
+      );
     });
   });
 

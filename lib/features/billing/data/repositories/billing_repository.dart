@@ -29,6 +29,7 @@ abstract class IBillingRepository {
   Future<CustomerModel> createCustomer({
     required String name,
     required String phone,
+    required String city,
     String? email,
     double creditLimit = 0.0,
   });

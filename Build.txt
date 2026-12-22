@@ -1,0 +1,11 @@
+# Production -> app name: inventQ
+flutter build apk --release --dart-define=APP_ENV=prod --dart-define=USE_MOCK_DATA=false
+
+# Dev -> app name: inventQ Dev
+flutter build apk --release --dart-define=APP_ENV=dev --dart-define=USE_MOCK_DATA=false
+
+# Test / Staging -> app name: inventQ Test
+flutter build apk --release --dart-define=APP_ENV=test --dart-define=USE_MOCK_DATA=false
+
+# Local -> app name: inventQ Local
+flutter build apk --release --dart-define=APP_ENV=local --dart-define=USE_MOCK_DATA=false

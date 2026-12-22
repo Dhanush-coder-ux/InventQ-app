@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -35,6 +36,27 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Parse --dart-define values (APP_ENV / optional APP_NAME) to set the APK launcher name.
+        val dartDefines = mutableMapOf<String, String>()
+        val rawDefines = project.findProperty("dart-defines")?.toString().orEmpty()
+        if (rawDefines.isNotEmpty()) {
+            rawDefines.split(",").forEach { encoded ->
+                val decoded = String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+                val pair = decoded.split("=", limit = 2)
+                if (pair.size == 2) {
+                    dartDefines[pair[0].trim()] = pair[1].trim()
+                }
+            }
+        }
+        val appEnv = dartDefines["APP_ENV"]?.lowercase() ?: "local"
+        val defaultAppName = when (appEnv) {
+            "prod", "production" -> "inventQ"
+            "dev", "development" -> "inventQ Dev"
+            "test", "staging" -> "inventQ Test"
+            else -> "inventQ Local"
+        }
+        manifestPlaceholders["appName"] = dartDefines["APP_NAME"]?.takeIf { it.isNotBlank() } ?: defaultAppName
     }
 
     signingConfigs {

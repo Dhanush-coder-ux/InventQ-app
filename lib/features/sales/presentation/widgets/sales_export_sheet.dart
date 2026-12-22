@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -224,12 +225,10 @@ class _SalesExportSheetState extends ConsumerState<SalesExportSheet> {
   String _format = 'xlsx';
   String _scope = 'visible';
   bool _exporting = false;
-  String? _errorText;
 
   Future<void> _export() async {
     setState(() {
       _exporting = true;
-      _errorText = null;
     });
     try {
       final sales = _scope == 'all'
@@ -284,14 +283,9 @@ class _SalesExportSheetState extends ConsumerState<SalesExportSheet> {
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Exported $fileName (${sales.length} orders)'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      ToastService.info('Exported $fileName (${sales.length} orders)');
     } catch (e) {
-      if (mounted) setState(() => _errorText = 'Export failed: $e');
+      if (mounted) ToastService.error('Export failed: $e');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -358,13 +352,6 @@ class _SalesExportSheetState extends ConsumerState<SalesExportSheet> {
               ),
             ],
           ),
-          if (_errorText != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _errorText!,
-              style: AppTypography.bodySmall.copyWith(color: AppColors.error),
-            ),
-          ],
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,

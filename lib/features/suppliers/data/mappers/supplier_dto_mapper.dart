@@ -87,38 +87,12 @@ class SupplierDtoMapper {
     Map<String, dynamic>? statsJson,
     List<CustomFieldValue>? customFields,
   }) {
-    final datas = _asMap(json['datas']);
-    final additionalInfos = _asMap(json['additional_infos']);
-    final mergedAdditional = additionalInfos.isNotEmpty ? additionalInfos : datas;
-
-    final contactLegacy = _asMap(json['contact_info']);
-    final bizContact = _asMap(json['contact_infos']);
-    final personContact = _asMap(json['contact_person_infos']);
-    final loc = _asMap(
-      json['location_infos'] ?? datas['address'] ?? json['address'],
-    );
-
-    final rawType = _str(
-      mergedAdditional['type'] ??
-          bizContact['type'] ??
-          personContact['type'] ??
-          contactLegacy['type'] ??
-          json['type'],
-    );
-
-    final contactName = _str(
-      personContact['name'] ?? contactLegacy['contact_person'],
-    );
+    final contactName = _str(json['contact_person_name']);
     final contactPerson = contactName != null
         ? SupplierContactPerson(
             name: contactName,
-            designation: _str(
-              personContact['designation'] ?? contactLegacy['designation'],
-            ),
-            email: _str(personContact['email'] ?? contactLegacy['email']),
-            mobileNumber: _str(
-              personContact['mobile_number'] ?? contactLegacy['mobile_number'],
-            ),
+            email: _str(json['contact_person_email']),
+            mobileNumber: _str(json['contact_person_phone']),
           )
         : null;
 
@@ -146,39 +120,22 @@ class SupplierDtoMapper {
     return SupplierModel(
       id: _str(json['id']) ?? '',
       uiId: _str(json['ui_id'] ?? json['uiId']) ?? '',
-      name: _str(
-            json['name'] ??
-                mergedAdditional['supplier_name'] ??
-                datas['supplier_name'],
-          ) ??
-          'Unknown Supplier',
-      phone: _str(
-            bizContact['mobile_number'] ??
-                json['mobile_number'] ??
-                contactLegacy['mobile_number'] ??
-                json['phone'],
-          ) ??
-          '',
-      email: _str(bizContact['email'] ?? json['email']),
-      gstNumber: _str(json['gst_no'] ?? json['gst_number'] ?? json['gstNumber']),
-      type: SupplierType.fromString(rawType),
+      name: _str(json['name']) ?? 'Unknown Supplier',
+      phone: _str(json['phone'] ?? json['mobile_number']) ?? '',
+      email: _str(json['email']),
+      gstNumber: _str(json['gst_number'] ?? json['gst_no'] ?? json['gstNumber']),
+      type: SupplierType.fromString(
+        _str(json['category'] ?? json['type']),
+      ),
       address: SupplierAddress(
-        fullAddress: _str(
-              loc['full_address'] ?? loc['fullAddress'] ?? loc['address'],
-            ) ??
-            '',
-        city: _str(loc['city'] ?? mergedAdditional['city'] ?? datas['city']) ??
-            '',
-        state: _str(loc['state']) ?? '',
-        country: _str(loc['country']) ?? 'India',
-        zipcode: _str(loc['zipcode'] ?? loc['zip_code']) ?? '',
+        fullAddress: _str(json['address']) ?? '',
+        city: _str(json['city']) ?? '',
+        state: _str(json['state']) ?? '',
+        country: _str(json['country']) ?? 'India',
+        zipcode: _str(json['zipcode'] ?? json['zip_code']) ?? '',
       ),
       contactPerson: contactPerson,
-      internalNotes: _str(
-        mergedAdditional['internal_notes'] ??
-            datas['internal_notes'] ??
-            json['notes'],
-      ),
+      internalNotes: _str(json['internal_notes']),
       outstanding: extractOutstanding(json, statsJson: statsJson),
       totalPurchasesCount: _toInt(
             statsJson?['total_purchases_count'] ??
@@ -236,72 +193,53 @@ class SupplierDtoMapper {
     required List<CustomFieldDefinition> definitions,
     required bool isUpdate,
   }) {
-    final supplierEmail =
-        (supplier.email != null && supplier.email!.trim().isNotEmpty)
-            ? supplier.email!.trim()
-            : null;
-    final supplierPhone =
-        supplier.phone.trim().isNotEmpty ? supplier.phone.trim() : null;
-
-    final contactInfos = <String, dynamic>{
-      'email': ?supplierEmail,
-      'mobile_number': ?supplierPhone,
-      'type': supplier.type.label,
-    };
-
-    // Backend supplier_handler.py requires email or mobile_number whenever
-    // contact_person_infos is supplied, so fall back to supplier contact info.
-    Map<String, dynamic>? contactPersonPayload;
-    final cp = supplier.contactPerson;
-    if (cp != null && !cp.isEmpty) {
-      final cpEmail = (cp.email != null && cp.email!.trim().isNotEmpty)
-          ? cp.email!.trim()
-          : supplierEmail;
-      final cpMobile =
-          (cp.mobileNumber != null && cp.mobileNumber!.trim().isNotEmpty)
-              ? cp.mobileNumber!.trim()
-              : supplierPhone;
-      contactPersonPayload = {
-        'name': cp.name.trim(),
-        'email': ?cpEmail,
-        'mobile_number': ?cpMobile,
-      };
+    final city = supplier.address.city.trim();
+    if (!isUpdate && city.isEmpty) {
+      throw ArgumentError('Supplier city is required.');
+    }
+    final phone = supplier.phone.trim();
+    final email = supplier.email?.trim() ?? '';
+    if (!isUpdate && phone.isEmpty && email.isEmpty) {
+      throw ArgumentError(
+        'Provide at least a supplier phone number or email address.',
+      );
     }
 
-    final defNameById = <String, String>{
-      for (final d in definitions) d.id: d.fieldName,
-    };
-    final customFieldsPayload = <String, dynamic>{};
-    for (final cf in supplier.customFields) {
-      if (cf.value.trim().isEmpty) continue;
-      final key = defNameById[cf.fieldId] ?? cf.fieldId;
-      customFieldsPayload[key] = cf.value.trim();
+    final cp = supplier.contactPerson;
+    final hasContactPerson = cp != null && !cp.isEmpty;
+    final cpPhone = hasContactPerson
+        ? ((cp.mobileNumber ?? '').trim().isNotEmpty
+            ? cp.mobileNumber!.trim()
+            : phone)
+        : '';
+    final cpEmail = hasContactPerson
+        ? ((cp.email ?? '').trim().isNotEmpty ? cp.email!.trim() : email)
+        : '';
+    if (hasContactPerson && cpPhone.isEmpty && cpEmail.isEmpty) {
+      throw ArgumentError(
+        'Provide a contact person phone or email when a contact person is set.',
+      );
     }
 
     return <String, dynamic>{
-      if (isUpdate) 'id': supplier.id,
-      'shop_id': shopId,
+      if (!isUpdate) 'shop_id': shopId,
       'name': supplier.name.trim(),
-      if (supplier.gstNumber != null && supplier.gstNumber!.trim().isNotEmpty)
-        'gst_no': supplier.gstNumber!.trim().toUpperCase(),
-      'contact_infos': contactInfos,
-      'location_infos': {
-        'zipcode': supplier.address.zipcode.trim(),
-        'country': supplier.address.country.trim().isEmpty
-            ? 'India'
-            : supplier.address.country.trim(),
-        'state': supplier.address.state.trim(),
-        'full_address': supplier.address.fullAddress.trim(),
-        if (supplier.address.city.trim().isNotEmpty)
-          'city': supplier.address.city.trim(),
+      if (city.isNotEmpty) 'city': city,
+      'category': supplier.type.label,
+      if (phone.isNotEmpty) 'phone': phone,
+      if (email.isNotEmpty) 'email': email,
+      if (hasContactPerson) ...{
+        'contact_person_name': cp.name.trim(),
+        'contact_person_phone': cpPhone.isEmpty ? null : cpPhone,
+        'contact_person_email': cpEmail.isEmpty ? null : cpEmail,
       },
-      'contact_person_infos': ?contactPersonPayload,
-      'additional_infos': {
-        'internal_notes': supplier.internalNotes ?? '',
-        'type': supplier.type.label,
-        'city': supplier.address.city.trim(),
-      },
-      'custom_fields': customFieldsPayload,
+      if ((supplier.internalNotes ?? '').trim().isNotEmpty)
+        'internal_notes': supplier.internalNotes!.trim(),
+      if ((supplier.gstNumber ?? '').trim().isNotEmpty)
+        'gst_number': supplier.gstNumber!.trim().toUpperCase(),
+      if (supplier.address.fullAddress.trim().isNotEmpty)
+        'address': supplier.address.fullAddress.trim(),
+      if (!isUpdate) 'is_active': true,
     };
   }
 
@@ -312,14 +250,17 @@ class SupplierDtoMapper {
     final mapped = rawEntries.whereType<Map>().map((raw) {
       final json = _asMap(raw);
       final rawType = (_str(json['type']) ?? '').toUpperCase();
-      final notes = _str(json['notes']) ?? '';
+      final notes = _str(json['note'] ?? json['notes']) ?? '';
       final lowerNotes = notes.toLowerCase();
       final rawMethod =
           (_str(json['payment_method'] ?? json['method']) ?? '').toUpperCase();
       final entityName = (_str(json['entity_name']) ?? '').toLowerCase();
 
-      var amount = _toDouble(json['cleared_amount'] ?? json['amount']) ?? 0.0;
-      final outstandingAmt = _toDouble(json['outstanding_amount']);
+      var amount =
+          _toDouble(json['cleared_amount'] ?? json['paid_amount'] ?? json['amount']) ??
+              0.0;
+      final outstandingAmt =
+          _toDouble(json['outstanding_amount'] ?? json['remaining_amount']);
 
       final isReturn = rawType == 'PURCHASE_RETURN' ||
           rawType == 'REFUND' ||
@@ -363,8 +304,19 @@ class SupplierDtoMapper {
         entryType = SupplierLedgerEntryType.payment;
       }
 
+      final explicitEntryType = (_str(json['entry_type']) ?? '').toUpperCase();
+      if (explicitEntryType == 'PAYMENT') {
+        entryType = SupplierLedgerEntryType.payment;
+      } else if (explicitEntryType == 'PURCHASE' ||
+          explicitEntryType == 'PURCHASE_CREATED') {
+        entryType = SupplierLedgerEntryType.purchase;
+      } else if (explicitEntryType == 'PURCHASE_RETURN') {
+        entryType = SupplierLedgerEntryType.purchaseReturnAdjusted;
+      }
+
       final refNo = _str(
             json['reference_no'] ??
+                json['purchase_id'] ??
                 json['invoice_no'] ??
                 json['ref_no'] ??
                 json['entity_id'],

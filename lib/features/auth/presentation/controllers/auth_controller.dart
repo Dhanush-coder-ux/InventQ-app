@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'dart:ui' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/providers/shop_scope_provider.dart';
-import '../../../../core/utils/browser_launcher.dart';
-import '../../data/models/browser_auth_models.dart';
+import '../../data/models/auth_result_models.dart';
 import '../../data/models/shop_model.dart';
 import '../../data/models/user_model.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -16,9 +15,6 @@ class AuthState {
   final bool isLoading;
   final bool hasInitialized;
   final String? error;
-  final BrowserAuthTicket? browserTicket;
-  final bool isPollingBrowserAuth;
-  final String? browserStatusMessage;
   final bool sessionExpiredPrompt;
 
   const AuthState({
@@ -28,9 +24,6 @@ class AuthState {
     this.isLoading = false,
     this.hasInitialized = false,
     this.error,
-    this.browserTicket,
-    this.isPollingBrowserAuth = false,
-    this.browserStatusMessage,
     this.sessionExpiredPrompt = false,
   });
 
@@ -46,11 +39,6 @@ class AuthState {
     bool? hasInitialized,
     String? error,
     bool clearError = false,
-    BrowserAuthTicket? browserTicket,
-    bool clearBrowserTicket = false,
-    bool? isPollingBrowserAuth,
-    String? browserStatusMessage,
-    bool clearBrowserStatusMessage = false,
     bool? sessionExpiredPrompt,
   }) {
     return AuthState(
@@ -60,12 +48,6 @@ class AuthState {
       isLoading: isLoading ?? this.isLoading,
       hasInitialized: hasInitialized ?? this.hasInitialized,
       error: clearError ? null : (error ?? this.error),
-      browserTicket:
-          clearBrowserTicket ? null : (browserTicket ?? this.browserTicket),
-      isPollingBrowserAuth: isPollingBrowserAuth ?? this.isPollingBrowserAuth,
-      browserStatusMessage: clearBrowserStatusMessage
-          ? null
-          : (browserStatusMessage ?? this.browserStatusMessage),
       sessionExpiredPrompt: sessionExpiredPrompt ?? this.sessionExpiredPrompt,
     );
   }
@@ -73,25 +55,16 @@ class AuthState {
 
 class AuthController extends StateNotifier<AuthState> {
   final IAuthRepository _repository;
-  final IBrowserLauncher? _browserLauncher;
   final VoidCallback? _onShopScopeChanged;
-  final Duration _pollInterval;
 
-  Timer? _pollTimer;
-  DateTime? _pollExpiresAt;
   StreamSubscription<void>? _expiredSub;
-  bool _isPollingRequestInFlight = false;
 
   AuthController(
     this._repository, {
-    IBrowserLauncher? browserLauncher,
     VoidCallback? onShopScopeChanged,
     Stream<void>? sessionExpiredStream,
-    Duration pollInterval = const Duration(seconds: 2),
-  })  : _browserLauncher = browserLauncher,
-        _onShopScopeChanged = onShopScopeChanged,
-        _pollInterval = pollInterval,
-        super(const AuthState()) {
+  }) : _onShopScopeChanged = onShopScopeChanged,
+       super(const AuthState()) {
     _expiredSub = sessionExpiredStream?.listen((_) {
       forceSessionExpired();
     });
@@ -100,7 +73,6 @@ class AuthController extends StateNotifier<AuthState> {
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     _expiredSub?.cancel();
     super.dispose();
   }
@@ -182,8 +154,8 @@ class AuthController extends StateNotifier<AuthState> {
       final shops = await _repository.getUserShops();
       if (!mounted) return;
       final currentId = state.currentShop?.id;
-      final updatedCurrent = currentId != null &&
-              shops.any((s) => s.id == currentId)
+      final updatedCurrent =
+          currentId != null && shops.any((s) => s.id == currentId)
           ? shops.firstWhere((s) => s.id == currentId)
           : (shops.isNotEmpty ? shops.first : null);
       if (updatedCurrent == null) {
@@ -221,7 +193,7 @@ class AuthController extends StateNotifier<AuthState> {
     );
   }
 
-  /// Removes a deleted shop from auth state and clears active shop selection.
+  /// Removes a shop from auth state and clears active shop selection.
   Future<void> handleShopDeleted(String deletedShopId) async {
     final remaining = state.availableShops
         .where((s) => s.id != deletedShopId)
@@ -247,238 +219,128 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  // ── Option B: Browser DAuth OAuth + ShopiQ Polling ─────────────────────────
+  // ── New backend auth flows ─────────────────────────────────────────────────
 
-  Future<bool> startBrowserAuth({bool isSignUp = false}) async {
-    _stopPolling();
-    state = state.copyWith(
-      isLoading: true,
-      clearError: true,
-      clearBrowserTicket: true,
-      clearBrowserStatusMessage: true,
-      isPollingBrowserAuth: false,
-    );
-
+  Future<AuthActionResult?> _runAuthAction(
+    Future<AuthActionResult> Function() action, {
+    bool reinitialize = false,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final ticket = await _repository.startBrowserAuth(isSignUp: isSignUp);
-      if (!mounted) return false;
-      _pollExpiresAt =
-          DateTime.now().add(Duration(seconds: ticket.expiresInSeconds));
-
-      bool launched = true;
-      if (_browserLauncher != null) {
-        launched = await _browserLauncher.launchExternalUrl(Uri.parse(ticket.authUrl));
-        if (!mounted) return false;
-      }
-
-      state = state.copyWith(
-        isLoading: false,
-        browserTicket: ticket,
-        isPollingBrowserAuth: true,
-        browserStatusMessage: launched
-            ? 'Complete verification in your browser. Returning automatically once signed in.'
-            : 'Open the verification link below in your browser to finish signing in.',
-      );
-
-      _pollTimer = Timer.periodic(_pollInterval, (_) {
-        pollBrowserAuthOnce();
-      });
-      return true;
-    } catch (e) {
-      if (!mounted) return false;
-      state = state.copyWith(
-        isLoading: false,
-        isPollingBrowserAuth: false,
-        error: _cleanError(e),
-      );
-      return false;
-    }
-  }
-
-  Future<bool> reopenBrowserAuthUrl() async {
-    final ticket = state.browserTicket;
-    if (ticket == null || _browserLauncher == null) return false;
-    return _browserLauncher.launchExternalUrl(Uri.parse(ticket.authUrl));
-  }
-
-  Future<bool> pollBrowserAuthOnce() async {
-    final ticket = state.browserTicket;
-    if (ticket == null || _isPollingRequestInFlight) return false;
-
-    if (_pollExpiresAt != null && DateTime.now().isAfter(_pollExpiresAt!)) {
-      _stopPolling();
-      state = state.copyWith(
-        clearBrowserTicket: true,
-        isPollingBrowserAuth: false,
-        error: 'Verification timed out. Please launch browser sign-in again.',
-      );
-      return false;
-    }
-
-    _isPollingRequestInFlight = true;
-    try {
-      final result = await _repository.pollBrowserAuthStatus(ticket.tempId);
-      if (!mounted) return false;
-      if (result.status == BrowserAuthPollStatus.authenticated) {
-        _stopPolling();
+      final result = await action();
+      if (!mounted) return result;
+      if (reinitialize) {
         await initialize();
-        if (!mounted) return false;
-        state = state.copyWith(
-          clearBrowserTicket: true,
-          isPollingBrowserAuth: false,
-          clearBrowserStatusMessage: true,
-        );
-        _onShopScopeChanged?.call();
-        return state.isAuthenticated;
-      }
-
-      if (result.status == BrowserAuthPollStatus.expired) {
-        _stopPolling();
-        state = state.copyWith(
-          clearBrowserTicket: true,
-          isPollingBrowserAuth: false,
-          error: result.message ??
-              'Authentication session expired. Please try again.',
-        );
-        return false;
-      }
-
-      return false;
-    } catch (e) {
-      // Surface non-transient errors if polling itself cannot continue; keep retrying
-      // silently unless the ticket has expired.
-      if (!mounted) return false;
-      state = state.copyWith(
-        browserStatusMessage: 'Waiting for browser verification... (${_cleanError(e)})',
-      );
-      return false;
-    } finally {
-      _isPollingRequestInFlight = false;
-    }
-  }
-
-  void cancelBrowserAuth() {
-    _stopPolling();
-    state = state.copyWith(
-      clearBrowserTicket: true,
-      isPollingBrowserAuth: false,
-      clearBrowserStatusMessage: true,
-    );
-  }
-
-  Future<bool> handleDeepLinkCallback({
-    String? tokenId,
-    String? accessToken,
-    String? refreshToken,
-    String? sessionId,
-    String? errorMessage,
-  }) async {
-    _stopPolling();
-    if (errorMessage != null && errorMessage.trim().isNotEmpty) {
-      state = state.copyWith(
-        isLoading: false,
-        clearBrowserTicket: true,
-        isPollingBrowserAuth: false,
-        error: errorMessage.trim(),
-      );
-      return false;
-    }
-
-    final hasTokenId = tokenId != null && tokenId.trim().isNotEmpty;
-    final hasAccessToken = accessToken != null && accessToken.trim().isNotEmpty;
-    if (!hasTokenId && !hasAccessToken) {
-      return state.isAuthenticated;
-    }
-
-    state = state.copyWith(
-      isLoading: true,
-      clearError: true,
-      sessionExpiredPrompt: false,
-    );
-    try {
-      if (hasAccessToken) {
-        await _repository.completeDirectTokens(
-          accessToken: accessToken.trim(),
-          refreshToken: refreshToken?.trim(),
-          sessionId: sessionId?.trim(),
-        );
+        if (!mounted) return result;
+        state = state.copyWith(isLoading: false);
       } else {
-        await _repository.completeBrowserCallback(tokenId: (tokenId ?? '').trim());
+        state = state.copyWith(isLoading: false);
       }
-      if (!mounted) return false;
-      await initialize();
-      if (!mounted) return false;
-      state = state.copyWith(
-        clearBrowserTicket: true,
-        isPollingBrowserAuth: false,
-        clearBrowserStatusMessage: true,
-        sessionExpiredPrompt: false,
-      );
-      _onShopScopeChanged?.call();
-      return state.isAuthenticated;
+      return result;
     } catch (e) {
-      if (!mounted) return false;
-      state = state.copyWith(
-        isLoading: false,
-        clearBrowserTicket: true,
-        isPollingBrowserAuth: false,
-        error: _cleanError(e),
-      );
-      return false;
-    }
-  }
-
-  // ── Demo / Mock OTP Flows ──────────────────────────────────────────────────
-
-  Future<bool> requestOtp(String identifier, {bool isSignUp = false}) async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      await _repository.requestOtp(identifier, isSignUp: isSignUp);
-      if (!mounted) return true;
-      state = state.copyWith(isLoading: false);
-      return true;
-    } catch (e) {
-      if (!mounted) return false;
+      if (!mounted) return null;
       state = state.copyWith(isLoading: false, error: _cleanError(e));
-      return false;
+      return null;
     }
   }
 
-  Future<bool> login(String phone, String otp) async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      await _repository.signInWithPhone(phone, otp);
-      if (!mounted) return false;
-      await initialize();
-      return mounted && state.isAuthenticated;
-    } catch (e) {
-      if (!mounted) return false;
-      state = state.copyWith(isLoading: false, error: _cleanError(e));
-      return false;
-    }
-  }
-
-  Future<bool> signUp({
-    required String name,
-    required String phone,
-    String? email,
-    required String otp,
+  Future<PlatformAuthConfig?> loadPlatformConfig({
+    String platform = 'inventq',
   }) async {
-    state = state.copyWith(isLoading: true, clearError: true);
     try {
-      await _repository.signUpWithOtp(
-        name: name,
+      return await _repository.getPlatformConfig(platform: platform);
+    } catch (_) {
+      // Fall back to password + OTP modes; login errors still surface.
+      return null;
+    }
+  }
+
+  Future<AuthActionResult?> signIn({
+    required String email,
+    String? password,
+    String? otp,
+    String? shopId,
+  }) async {
+    final result = await _runAuthAction(
+      () => _repository.signIn(
+        email: email,
+        password: password,
+        otp: otp,
+        shopId: shopId,
+      ),
+      reinitialize: true,
+    );
+    if (result != null && state.isAuthenticated) {
+      _onShopScopeChanged?.call();
+    }
+    return result;
+  }
+
+  Future<AuthActionResult?> signUp({
+    required String email,
+    String? password,
+    String? otp,
+    String? fullName,
+    String? phone,
+  }) async {
+    final result = await _runAuthAction(
+      () => _repository.signUp(
+        email: email,
+        password: password,
+        otp: otp,
+        fullName: fullName,
         phone: phone,
+      ),
+      reinitialize: true,
+    );
+    if (result != null && state.isAuthenticated) {
+      _onShopScopeChanged?.call();
+    }
+    return result;
+  }
+
+  Future<AuthActionResult?> sendOtp({
+    required String email,
+    OtpPurpose purpose = OtpPurpose.signIn,
+  }) {
+    return _runAuthAction(
+      () => _repository.sendOtp(email: email, purpose: purpose),
+    );
+  }
+
+  Future<AuthActionResult?> forgotPassword({required String email}) {
+    return _runAuthAction(() => _repository.forgotPassword(email: email));
+  }
+
+  Future<AuthActionResult?> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) {
+    return _runAuthAction(
+      () => _repository.resetPassword(
         email: email,
         otp: otp,
-      );
-      if (!mounted) return false;
-      await initialize();
-      return mounted && state.isAuthenticated;
+        newPassword: newPassword,
+      ),
+    );
+  }
+
+  Future<AuthActionResult?> changePassword({required String newPassword}) {
+    return _runAuthAction(
+      () => _repository.changePassword(newPassword: newPassword),
+    );
+  }
+
+  Future<void> refreshProfile() async {
+    if (!state.isAuthenticated) return;
+    try {
+      final result = await _repository.fetchMe();
+      if (!mounted || result.user == null) return;
+      state = state.copyWith(user: result.user);
     } catch (e) {
-      if (!mounted) return false;
-      state = state.copyWith(isLoading: false, error: _cleanError(e));
-      return false;
+      if (!mounted) return;
+      state = state.copyWith(error: _cleanError(e));
     }
   }
 
@@ -495,8 +357,9 @@ class AuthController extends StateNotifier<AuthState> {
       final matched = shops.any((s) => s.id == created.id)
           ? shops.firstWhere((s) => s.id == created.id)
           : created;
-      final mergedShops =
-          shops.any((s) => s.id == matched.id) ? shops : [...shops, matched];
+      final mergedShops = shops.any((s) => s.id == matched.id)
+          ? shops
+          : [...shops, matched];
       state = state.copyWith(
         availableShops: mergedShops,
         currentShop: matched,
@@ -512,7 +375,6 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
-    _stopPolling();
     await _repository.signOut();
     if (!mounted) return;
     state = const AuthState(hasInitialized: true, sessionExpiredPrompt: false);
@@ -520,7 +382,6 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   void forceSessionExpired() {
-    _stopPolling();
     if (state.isAuthenticated) {
       state = state.copyWith(
         sessionExpiredPrompt: true,
@@ -539,28 +400,22 @@ class AuthController extends StateNotifier<AuthState> {
   Future<void> restartExpiredSession() async {
     await logout();
   }
-
-  void _stopPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    _pollExpiresAt = null;
-  }
 }
 
-final authControllerProvider = StateNotifierProvider<AuthController, AuthState>((ref) {
-  final repo = ref.watch(authRepositoryProvider);
-  final launcher = ref.watch(browserLauncherProvider);
-  final expiredStream = ref.watch(sessionExpiredStreamProvider);
-  return AuthController(
-    repo,
-    browserLauncher: launcher,
-    sessionExpiredStream: expiredStream,
-    onShopScopeChanged: () {
-      ref.read(shopScopeEpochProvider.notifier).state++;
-      ref.read(shopInvalidatorCallbackProvider)();
-    },
-  );
-});
+final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(
+  (ref) {
+    final repo = ref.watch(authRepositoryProvider);
+    final expiredStream = ref.watch(sessionExpiredStreamProvider);
+    return AuthController(
+      repo,
+      sessionExpiredStream: expiredStream,
+      onShopScopeChanged: () {
+        ref.read(shopScopeEpochProvider.notifier).state++;
+        ref.read(shopInvalidatorCallbackProvider)();
+      },
+    );
+  },
+);
 
 final activeShopIdProvider = Provider<String?>((ref) {
   return ref.watch(authControllerProvider.select((s) => s.currentShop?.id));

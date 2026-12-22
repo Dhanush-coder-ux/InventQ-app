@@ -1,0 +1,235 @@
+﻿Resolving dependencies...
+Downloading packages...
+  archive 4.0.9 (4.7.1 available)
+  bidi 2.0.13 (3.0.0 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_selector_macos 0.9.5+1 (0.9.5+2 available)
+  fl_chart 1.3.1 (1.3.2 available)
+  flutter_riverpod 2.6.1 (3.5.0 available)
+  go_router 17.5.0 (18.2.1 available)
+  google_fonts 8.2.1 (9.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+! image 4.9.2 (overridden) (4.13.1 available)
+  image_picker_android 0.8.13+17 (0.8.13+25 available)
+  image_picker_ios 0.8.13+10 (0.8.13+16 available)
+  jni 1.2.1 (1.3.0 available)
+  jni_flutter 1.1.0 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.17.0 (1.19.0 available)
+  mobile_scanner 6.0.11 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  pdf 3.12.0 (3.13.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  printing 5.14.3 (5.15.1 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  riverpod 2.6.1 (3.5.0 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.7 (2.6.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.10 (0.7.16 available)
+  url_launcher_android 6.3.30 (6.3.35 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_math 2.2.0 (2.4.4 available)
+  web 1.1.1 (1.1.2 available)
+  xml 6.6.1 (7.2.0 available)
+Got dependencies!
+41 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart
+00:00 +0: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper getGstConfig and saveGstConfig preserve shop business_infos
+00:00 +0 -1: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper getGstConfig and saveGstConfig preserve shop business_infos [E]
+  Expected: true
+    Actual: <false>
+  
+  package:matcher                                                expect
+  package:flutter_test/src/widget_tester.dart 473:18             expect
+  test\features\settings\api_settings_repository_test.dart 91:7  main.<fn>.<fn>
+  
+00:00 +0 -1: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper ID prefixes, custom categories, and custom units integrate Utility Service
+00:00 +0 -2: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper ID prefixes, custom categories, and custom units integrate Utility Service [E]
+  Bad state: No element
+  dart:collection                                                  ListBase.firstWhere
+  test\features\settings\api_settings_repository_test.dart 140:32  main.<fn>.<fn>
+  
+00:00 +0 -2: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper subscription state, switchPlan, toggleCancelRenewal & audit logs map cleanly
+00:00 +0 -3: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper subscription state, switchPlan, toggleCancelRenewal & audit logs map cleanly [E]
+  Expected: 'pro'
+    Actual: 'basic'
+     Which: is different.
+            Expected: pro
+              Actual: basic
+                      ^
+             Differ at offset 0
+  
+  package:matcher                                                 expect
+  package:flutter_test/src/widget_tester.dart 473:18              expect
+  test\features\settings\api_settings_repository_test.dart 256:7  main.<fn>.<fn>
+  
+00:00 +0 -3: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper settingsRepositoryProvider switches mock vs live
+00:01 +1 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields HTTP 422 Fix & Multi-Page Pagination never sends limit > 100 and fetches + deduplicates >100 items across pages
+00:01 +1 -4: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields HTTP 422 Fix & Multi-Page Pagination never sends limit > 100 and fetches + deduplicates >100 items across pages [E]
+  Expected: <125>
+    Actual: <0>
+  
+  package:matcher                                                  expect
+  package:flutter_test/src/widget_tester.dart 473:18               expect
+  test\features\settings\custom_fields_pagination_test.dart 219:7  main.<fn>.<fn>
+  
+00:01 +1 -4: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields HTTP 422 Fix & Multi-Page Pagination forwards search, category_id, and field_type with page=1 reset and handles all 4 scopes
+00:01 +1 -5: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields HTTP 422 Fix & Multi-Page Pagination forwards search, category_id, and field_type with page=1 reset and handles all 4 scopes [E]
+  Bad state: No element
+  dart:core                                                         List.single
+  test\features\settings\custom_fields_pagination_test.dart 298:19  main.<fn>.<fn>
+  
+00:01 +1 -5: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:02 +1 -6: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:02 +1 -6: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Phase 2ΓÇô5 Settings Parity & Cross-Module Integration ShopProfile image removal clears rawAdditionalInfos & sets null payload [E]
+  type 'Null' is not a subtype of type 'Map<String, dynamic>' in type cast
+  test\features\settings\settings_full_parity_test.dart 176:52  main.<fn>.<fn>
+  
+00:02 +2 -6: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:02 +3 -6: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:02 +4 -6: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +4 -7: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +4 -7: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: API & Mapper Parity ΓÇö Sections 1..10 ShopModel.fromJson never injects fake city or state when missing [E]
+  Expected: empty
+    Actual: ['general']
+  
+  package:matcher                                               expect
+  package:flutter_test/src/widget_tester.dart 473:18            expect
+  test\features\settings\settings_parity_phase3_test.dart 96:7  main.<fn>.<fn>
+  
+00:03 +4 -7: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Phase 2ΓÇô5 Settings Parity & Cross-Module Integration Invoice & Bill PDF generation honors InvoiceTemplateSettingsData, custom fields, QR & GST
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Courier has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Courier has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+00:03 +5 -7: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +5 -8: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +5 -8: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: API & Mapper Parity ΓÇö Sections 1..10 saveGstConfig persists default_gst_rate and include_on_invoices (audit fix) [E]
+  Expected: <12.0>
+    Actual: <18.0>
+  
+  package:matcher                                                expect
+  package:flutter_test/src/widget_tester.dart 473:18             expect
+  test\features\settings\settings_parity_phase3_test.dart 128:7  main.<fn>.<fn>
+  
+00:03 +5 -9: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +5 -9: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: API & Mapper Parity ΓÇö Sections 1..10 Shop Profile load, update, followers, and 2-step OTP deletion [E]
+  Expected: 'Saravanas Stores'
+    Actual: ''
+     Which: is different. Both strings start the same, but the actual value is missing the following trailing characters: Saravanas  ...
+  
+  package:matcher                                                expect
+  package:flutter_test/src/widget_tester.dart 473:18             expect
+  test\features\settings\settings_parity_phase3_test.dart 193:7  main.<fn>.<fn>
+  
+00:03 +5 -10: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +5 -10: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Phase 2ΓÇô5 Settings Parity & Cross-Module Integration Activity Log mapper unpacks nested fields, Python literals, and 4-scope ID lookups [E]
+  Bad state: No element
+  dart:core                                                     List.single
+  test\features\settings\settings_full_parity_test.dart 406:19  main.<fn>.<fn>
+  
+00:03 +5 -11: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +5 -11: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: API & Mapper Parity ΓÇö Sections 1..10 Dropdown Categories, Units + Sub-Units, Custom Fields & Printer Ping [E]
+  NoSuchMethodError: The method '[]' was called on null.
+  Receiver: null
+  Tried calling: []("sub_units")
+  dart:core                                                       Object.noSuchMethod
+  test\features\settings\settings_parity_phase3_test.dart 255:29  main.<fn>.<fn>
+  
+00:03 +6 -11: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +7 -11: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +7 -12: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +7 -12: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: API & Mapper Parity ΓÇö Sections 1..10 Activity Log sends exclude_system=true, resolves UUID names & Razorpay verify flow [E]
+  Expected: 'true'
+    Actual: <null>
+     Which: not an <Instance of 'String'>
+  
+  package:matcher                                                expect
+  package:flutter_test/src/widget_tester.dart 473:18             expect
+  test\features\settings\settings_parity_phase3_test.dart 352:7  main.<fn>.<fn>
+  
+00:05 +8 -12: D:/InventQ/mobile_app/test/features/settings/plans_billing_parity_test.dart: Settings Cleanup Parity SettingsScreen exposes exact 9 sections without removed pages
+00:05 +9 -12: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:06 +10 -12: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +11 -12: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +12 -12: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +13 -12: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +14 -12: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:08 +15 -12: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:08 +16 -12: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:08 +17 -12: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:08 +18 -12: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:08 +18 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:08 +18 -13: D:/InventQ/mobile_app/test/features/settings/settings_repository_test.dart: GST Validation & IdPrefixFormatting formats ID prefixes as PREFIX-0001 and persists normalized uppercase [E]
+  Bad state: No element
+  dart:collection                                             ListBase.firstWhere
+  test\features\settings\settings_repository_test.dart 52:29  main.<fn>.<fn>
+  
+00:09 +19 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:09 +20 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:09 +21 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:09 +22 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:09 +23 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:09 +24 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:09 +25 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:10 +26 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:10 +27 -13: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification InvoicePreviewScreen & ThermalReceiptView reflect template settings and ActivityLogScreen expands diffs
+00:11 +28 -13: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification InvoicePreviewScreen & ThermalReceiptView reflect template settings and ActivityLogScreen expands diffs
+00:11 +29 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:12 +30 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:12 +31 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:13 +32 -13: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:13 +32 -14: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:13 +32 -14: D:/InventQ/mobile_app/test/features/digital_store/api_digital_store_repository_test.dart: ApiDigitalStoreRepository & DigitalStoreDtoMapper getStoreProfile aggregates shop, hours, delivery, and followers [E]
+  Bad state: Shop record not found for shop_1.
+  package:mobile_app/features/digital_store/data/repositories/api_digital_store_repository.dart 76:7  ApiDigitalStoreRepository._fetchShopWithDigital
+  
+00:13 +33 -14: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:13 +34 -14: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:13 +34 -15: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:13 +34 -15: D:/InventQ/mobile_app/test/features/digital_store/api_digital_store_repository_test.dart: ApiDigitalStoreRepository & DigitalStoreDtoMapper updates shop details, return policy, vacation, operating hours, delivery & deletion [E]
+  ApiException(501, Not Supported): Shop deletion is not supported by the inventory/shop API (no request-deletion route exists).
+  package:mobile_app/features/digital_store/data/repositories/api_digital_store_repository.dart 312:5  ApiDigitalStoreRepository.requestStoreDeletion
+  test\features\digital_store\api_digital_store_repository_test.dart 219:37                            main.<fn>.<fn>
+  
+00:13 +35 -15: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:13 +35 -16: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:13 +35 -16: D:/InventQ/mobile_app/test/features/digital_store/api_digital_store_repository_test.dart: ApiDigitalStoreRepository & DigitalStoreDtoMapper announcements CRUD and customer reviews work against live routes [E]
+  Expected: true
+    Actual: <false>
+  
+  package:matcher                                                           expect
+  package:flutter_test/src/widget_tester.dart 473:18                        expect
+  test\features\digital_store\api_digital_store_repository_test.dart 301:7  main.<fn>.<fn>
+  
+00:13 +36 -16: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:14 +37 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:15 +38 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:15 +39 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:15 +40 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:15 +41 -16: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:15 +42 -16: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:15 +43 -16: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:15 +44 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 412px
+00:16 +45 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 412px
+00:17 +46 -16: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 412px
+00:17 +47 -16: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:17 +48 -16: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:18 +49 -16: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:18 +50 -16: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +51 -16: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:21 +52 -16: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: OperatingHoursScreen updates weekday preset and DeliveryPreferencesScreen shows live fee calculator
+00:22 +53 -16: Some tests failed.

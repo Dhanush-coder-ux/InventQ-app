@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -192,17 +193,13 @@ class _PurchaseReturnSheetState extends ConsumerState<PurchaseReturnSheet> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Purchase return recorded (${_inr.format(totalValue)})')),
-        );
+        ToastService.success('Purchase return recorded (${_inr.format(totalValue)})');
         Navigator.of(context).pop(true);
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _submitting = false;
-          _errorMsg = e.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', '');
-        });
+        setState(() => _submitting = false);
+        ToastService.error(e.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', ''));
       }
     }
   }

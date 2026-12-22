@@ -1,3 +1,5 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
+import '../../../billing/presentation/widgets/print_feedback.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -42,21 +44,11 @@ class _InvoiceTemplateSettingsScreenState
     if (cfg == null) return;
     if (cfg.showUpiQr &&
         !InvoiceTemplateSettingsData.isValidUpi(cfg.upiId)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a valid UPI ID (e.g. store@okicici) before saving.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Enter a valid UPI ID (e.g. store@okicici) before saving.');
       return;
     }
     if (cfg.fields.any((f) => f.label.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('All custom invoice fields must have a label.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('All custom invoice fields must have a label.');
       return;
     }
 
@@ -65,17 +57,10 @@ class _InvoiceTemplateSettingsScreenState
       await ref.read(settingsRepositoryProvider).saveInvoiceTemplateSettings(cfg);
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Invoice template configuration saved.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('Invoice template configuration saved.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
-      );
+      ToastService.error('$e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -176,9 +161,7 @@ class _InvoiceTemplateSettingsScreenState
           isInvoice: true,
         );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(res.message)),
-    );
+    showPrintFeedback(res);
   }
 
   Future<void> _pickSignatureImage(InvoiceTemplateSettingsData d) async {
@@ -191,12 +174,7 @@ class _InvoiceTemplateSettingsScreenState
     final bytes = await File(picked.path).readAsBytes();
     if (bytes.length > 2 * 1024 * 1024) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Signature image must be smaller than 2 MB.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Signature image must be smaller than 2 MB.');
       return;
     }
     final dataUrl = 'data:image/png;base64,${base64Encode(bytes)}';
@@ -217,11 +195,7 @@ class _InvoiceTemplateSettingsScreenState
     final cfg = _draft;
     if (cfg == null) return;
     if (cfg.fields.length >= InvoiceTemplateSettingsData.maxFields) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Maximum 10 custom invoice fields reached.'),
-        ),
-      );
+      ToastService.info('Maximum 10 custom invoice fields reached.');
       return;
     }
     final next = DocumentCustomField(

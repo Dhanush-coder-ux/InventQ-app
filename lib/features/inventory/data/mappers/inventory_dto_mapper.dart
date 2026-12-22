@@ -51,11 +51,45 @@ class InventoryDtoMapper {
     return stockItemFromProduct(product);
   }
 
-  /// Flattens a `StockAdjMov` header document (`products` / `items` list)
-  /// into one or more [StockMovementRecord] entries matching `StockMovement.tsx`.
+  /// Flattens a stock movement header document into [StockMovementRecord]
+  /// entries. Supports the `inventq-stockmovement-service` ledger record
+  /// (`source_type`, `change_qty`, `before_qty`, `after_qty`, `reason`) and the
+  /// legacy `StockAdjMov` document (`products` / `items` list).
   static List<StockMovementRecord> stockMovementsFromBackendJson(
-    Map<String, dynamic> raw,
-  ) {
+    Map<String, dynamic> raw, {
+    Map<String, ({String name, String sku})> productLookup = const {},
+  }) {
+    if (raw.containsKey('change_qty') || raw.containsKey('before_qty')) {
+      final pid = (raw['product_id'] ?? '').toString().trim();
+      final lookup = productLookup[pid];
+      final sourceType =
+          (raw['source_type'] ?? 'ADJUSTMENT').toString().toUpperCase();
+      final locations = _locationsForType(sourceType);
+      final id = _firstNonEmpty([raw['id'], raw['movement_id']]) ?? '';
+      final uiId = _firstNonEmpty([raw['ui_id']]);
+      final reference = uiId ??
+          (id.length >= 8 ? id.substring(0, 8).toUpperCase() : id);
+      return [
+        StockMovementRecord(
+          id: id,
+          reference: reference,
+          type: _parseMovementType(sourceType),
+          productId: pid,
+          productName: lookup?.name ?? pid,
+          sku: lookup?.sku ?? '',
+          variantId: _firstNonEmpty([raw['variant_id']]),
+          quantity: _toDouble(raw['change_qty']),
+          stocksBefore: _toDouble(raw['before_qty']),
+          stocksAfter: _toDouble(raw['after_qty']),
+          sourceLocation: locations.$1,
+          destinationLocation: locations.$2,
+          timestamp: _parseDateTime(raw['created_at']) ?? DateTime.now(),
+          executedBy: 'System',
+          notes: _firstNonEmpty([raw['reason']]),
+        ),
+      ];
+    }
+
     final rawType =
         (raw['movement_type'] ?? raw['type'] ?? 'ADJUSTMENT').toString().toUpperCase();
     final movementType = _parseMovementType(rawType);
@@ -203,7 +237,7 @@ class InventoryDtoMapper {
     if (upper.contains('PURCHASE_CANCEL')) return MovementType.purchaseCancel;
     if (upper.contains('PURCHASE_UPDATE')) return MovementType.purchaseUpdate;
     if (upper.contains('PO_') || upper == 'PO_PURCHASE') return MovementType.poPurchase;
-    if (upper.contains('PURCHASE_RETURN')) return MovementType.purchaseCancel;
+    if (upper.contains('PURCHASE_RETURN')) return MovementType.purchaseReturn;
     if (upper.contains('PURCHASE')) return MovementType.purchase;
     if (upper.contains('RETURN')) return MovementType.saleReturn;
     if (upper.contains('SALES') || upper.contains('ORDER') || upper.contains('EXCHANGE')) {

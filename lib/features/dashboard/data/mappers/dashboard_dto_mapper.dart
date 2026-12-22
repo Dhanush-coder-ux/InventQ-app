@@ -2,7 +2,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../models/dashboard_models.dart';
 
-/// Translates `Hyperlocal-Analytics-Service` (`/analytics-dashboard/`) responses
+/// Translates the Gateway analytics responses
 /// plus optional order/purchase/product/supplier enrichment lists into
 /// Flutter [DashboardData].
 class DashboardDtoMapper {
@@ -66,7 +66,14 @@ class DashboardDtoMapper {
         );
       case DashboardPeriod.week:
         final weekStart = ref.subtract(Duration(days: ref.weekday - 1));
-        final start = DateTime(weekStart.year, weekStart.month, weekStart.day, 0, 0, 0);
+        final start = DateTime(
+          weekStart.year,
+          weekStart.month,
+          weekStart.day,
+          0,
+          0,
+          0,
+        );
         final weekEnd = start.add(const Duration(days: 6));
         return (
           start: start,
@@ -86,8 +93,22 @@ class DashboardDtoMapper {
         return null;
       case DashboardPeriod.custom:
         if (customStart != null && customEnd != null) {
-          final start = DateTime(customStart.year, customStart.month, customStart.day, 0, 0, 0);
-          final end = DateTime(customEnd.year, customEnd.month, customEnd.day, 23, 59, 59);
+          final start = DateTime(
+            customStart.year,
+            customStart.month,
+            customStart.day,
+            0,
+            0,
+            0,
+          );
+          final end = DateTime(
+            customEnd.year,
+            customEnd.month,
+            customEnd.day,
+            23,
+            59,
+            59,
+          );
           return (start: start, end: end.isBefore(start) ? start : end);
         }
         return (
@@ -111,7 +132,10 @@ class DashboardDtoMapper {
           customStart: customStart,
           customEnd: customEnd,
         ) ??
-        (start: DateTime(2000, 1, 1), end: DateTime(ref.year, ref.month, ref.day, 23, 59, 59));
+        (
+          start: DateTime(2000, 1, 1),
+          end: DateTime(ref.year, ref.month, ref.day, 23, 59, 59),
+        );
   }
 
   /// Normalizes payment labels identically to React `normalizePaymentMethod`.
@@ -167,6 +191,7 @@ class DashboardDtoMapper {
 
   static DashboardData fromUnifiedPayload(
     dynamic rawUnified, {
+    dynamic serviceKpis,
     required DashboardPeriod period,
     DateTime? customStart,
     DateTime? customEnd,
@@ -176,6 +201,7 @@ class DashboardDtoMapper {
     List<Map<String, dynamic>> purchases = const [],
     List<Map<String, dynamic>> products = const [],
     List<Map<String, dynamic>> suppliers = const [],
+    List<Map<String, dynamic>> stock = const [],
     DateTime? now,
   }) {
     final clock = now ?? DateTime.now();
@@ -188,11 +214,65 @@ class DashboardDtoMapper {
     final cleanSupplierFilter = (supplierId ?? '').trim();
     final root = ApiResponseParser.extractMap(rawUnified) ?? _asMap(rawUnified);
 
-    final overview = _asMap(root['overview']);
+    final summary = _asMap(root['summary']);
+    final service = _asMap(ApiResponseParser.extractMap(serviceKpis)?['kpis']);
+    final purchaseCard = _asMap(service['purchase']);
+    final productCard = _asMap(service['product']);
+    final inventoryCard = _asMap(service['inventory']);
+    final orderCard = _asMap(service['order']);
+    final isServiceDashboard = summary.isNotEmpty;
+    final useServicePurchaseTotals =
+        summary['total_purchase_amount'] != null ||
+        purchaseCard['total_purchase_amount'] != null;
+    final revenueRankedProducts = _asList(root['top_revenue_products']);
+    final overview = isServiceDashboard
+        ? <String, dynamic>{
+            'sales': {
+              'total_sales': summary['total_orders'],
+              'total_sales_amounts': summary['total_revenue'],
+              'total_profit': summary['total_profit'],
+              'total_cost': summary['total_landed_cost'],
+              'total_received_amount': summary['total_received_amount'],
+              'total_offline_sales': summary['offline_orders'],
+              'total_online_sales': summary['online_orders'],
+            },
+            'purchase': {
+              'total_purchase_amounts':
+                  summary['total_purchase_amount'] ??
+                  purchaseCard['total_purchase_amount'],
+              'total_purchase':
+                  summary['total_purchases'] ?? purchaseCard['total_purchases'],
+              'total_outstanding_amounts':
+                  purchaseCard['outstanding_purchase_amount'],
+              'total_paid_amounts':
+                  summary['total_paid_to_suppliers'] ??
+                  purchaseCard['total_paid_to_suppliers'],
+              'gst_amount':
+                  summary['total_procurement_itc'] ??
+                  purchaseCard['itc_input_gst'],
+            },
+            'inventory': {
+              'total_active_products': productCard['active_products'],
+              'total_inactive_product':
+                  _toInt(productCard['total_products']) -
+                  _toInt(productCard['active_products']),
+              'total_stocks': inventoryCard['total_stock_units'],
+              'total_low_stocks': inventoryCard['low_stock_items'],
+              'total_no_stocks': inventoryCard['out_of_stock_items'],
+            },
+          }
+        : _asMap(root['overview']);
     final dashboard = _asMap(root['dashboard']);
     final trends = _asMap(root['trends']);
     final inventorySection = _asMap(root['inventory']);
-    final top = _asMap(root['top']);
+    final top = isServiceDashboard
+        ? {
+            'top_products': revenueRankedProducts.isNotEmpty
+                ? revenueRankedProducts
+                : root['top_selling_products'],
+            'top_suppliers': root['top_suppliers'],
+          }
+        : _asMap(root['top']);
 
     final dashSales = _asMap(dashboard['sales']);
     final dashPurchase = _asMap(dashboard['purchase']);
@@ -230,14 +310,16 @@ class DashboardDtoMapper {
     for (final s in suppliers) {
       final id = (s['id'] ?? s['supplier_id'] ?? '').toString();
       final datas = _asMap(s['datas']);
-      final name = (s['name'] ??
-              s['supplier_name'] ??
-              s['business_name'] ??
-              datas['supplier_name'] ??
-              datas['name'] ??
-              '')
-          .toString()
-          .trim();
+      final name =
+          (s['name'] ??
+                  s['supplier_name'] ??
+                  s['business_name'] ??
+                  s['full_name'] ??
+                  datas['supplier_name'] ??
+                  datas['name'] ??
+                  '')
+              .toString()
+              .trim();
       if (id.isNotEmpty && name.isNotEmpty) {
         supplierNameById[id] = name;
         supplierOptions.add(DashboardSupplierOption(id: id, name: name));
@@ -256,20 +338,23 @@ class DashboardDtoMapper {
     final prodCostAcc = <String, ({double costSum, double qtySum})>{};
     final prodChargeAcc = <String, ({double chargeSum, double qtySum})>{};
     final batchChargeMap = <String, double>{};
+    final filteredPurchases = <Map<String, dynamic>>[];
 
     for (final p in purchases) {
       final st = (p['status'] ?? '').toString().trim().toUpperCase();
       if (st == 'CANCELLED' || st == 'CANCELED' || st == 'DRAFT') continue;
       final sid = (p['supplier_id'] ?? p['supplier'] ?? '').toString().trim();
-      if (cleanSupplierFilter.isNotEmpty && sid != cleanSupplierFilter) continue;
+      if (cleanSupplierFilter.isNotEmpty && sid != cleanSupplierFilter) {
+        continue;
+      }
 
-      final rawPDate = (p['purchase_date'] ?? p['created_at'] ?? p['date'] ?? '')
-          .toString()
-          .trim()
-          .replaceAll(' ', 'T');
-      final pDate = (rawPDate.isEmpty ||
-              rawPDate == 'null' ||
-              rawPDate == 'undefined')
+      final rawPDate =
+          (p['purchase_date'] ?? p['created_at'] ?? p['date'] ?? '')
+              .toString()
+              .trim()
+              .replaceAll(' ', 'T');
+      final pDate =
+          (rawPDate.isEmpty || rawPDate == 'null' || rawPDate == 'undefined')
           ? null
           : DateTime.tryParse(rawPDate)?.toLocal();
       if (range != null &&
@@ -279,6 +364,7 @@ class DashboardDtoMapper {
       }
 
       filteredPurchaseCount++;
+      filteredPurchases.add(p);
       final pCalc = _asMap(p['calculation_infos'] ?? p['calculations']);
       final pItemInfos = _asMap(p['item_infos']);
       final pChargesInfos = _asMap(p['charges_infos']);
@@ -291,16 +377,19 @@ class DashboardDtoMapper {
         itemsTotal += _toDouble(it['total_amount']);
       }
       final calcTotal = _toDouble(pCalc['grand_total'] ?? pCalc['total']);
-      final itemInfoTotal = _toDouble(pItemInfos['total_pur_cost']) +
+      final itemInfoTotal =
+          _toDouble(pItemInfos['total_pur_cost']) +
           _toDouble(pItemInfos['total_gst_amount']);
       final directTotal = _toDouble(p['total_amount'] ?? p['grand_total']);
       final pTotal = directTotal > 0
           ? directTotal
           : (calcTotal > 0
-              ? calcTotal
-              : (itemsTotal > 0
-                  ? itemsTotal
-                  : (itemInfoTotal > 0 ? itemInfoTotal : _toDouble(p['total']))));
+                ? calcTotal
+                : (itemsTotal > 0
+                      ? itemsTotal
+                      : (itemInfoTotal > 0
+                            ? itemInfoTotal
+                            : _toDouble(p['total']))));
       purchaseGrossSpend += pTotal;
 
       var pRetAmt = 0.0;
@@ -383,17 +472,27 @@ class DashboardDtoMapper {
           orderStocks += _toInt(it['quantity'] ?? it['stocks'], 1);
         }
       }
-      if (orderStocks <= 0) orderStocks = _toInt(p['total_items'], pItems.length);
-      totalPurchaseStocksFromList += (orderStocks - pRetQty).clamp(0, orderStocks);
-      final unitAllocCharge = orderStocks > 0 && pCharges > 0 ? (pCharges / orderStocks) : 0.0;
+      if (orderStocks <= 0) {
+        orderStocks = _toInt(p['total_items'], pItems.length);
+      }
+      totalPurchaseStocksFromList += (orderStocks - pRetQty).clamp(
+        0,
+        orderStocks,
+      );
+      final unitAllocCharge = orderStocks > 0 && pCharges > 0
+          ? (pCharges / orderStocks)
+          : 0.0;
 
       for (final it in pItems) {
-        final pid = (it['product_id'] ?? it['inventory_id'] ?? it['id'] ?? '').toString();
+        final pid = (it['product_id'] ?? it['inventory_id'] ?? it['id'] ?? '')
+            .toString();
         if (pid.isEmpty) continue;
         final qty = _toInt(it['stocks'] ?? it['quantity'], 0);
         final retQty = _toInt(it['returned_quantity'], 0);
         final netQty = (qty - retQty).clamp(0, qty);
-        final unitCost = _toDouble(it['unit_cost_with_gst'] ?? it['buy_price'] ?? it['cost_price']);
+        final unitCost = _toDouble(
+          it['unit_cost_with_gst'] ?? it['buy_price'] ?? it['cost_price'],
+        );
         if (netQty > 0 && unitCost > 0) {
           final prev = prodCostAcc[pid] ?? (costSum: 0.0, qtySum: 0.0);
           prodCostAcc[pid] = (
@@ -428,14 +527,22 @@ class DashboardDtoMapper {
     final filteredOrders = orders.where((o) {
       final status = (o['status'] ?? '').toString().trim().toUpperCase();
       if (status == 'CANCELLED' || status == 'CANCELED') return false;
+      final recordType = (o['record_type'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase();
+      if (recordType == 'RETURN' || recordType == 'EXCHANGE') return false;
       if (range == null) return true;
-      final dt = DateTime.tryParse((o['created_at'] ?? o['date'] ?? '').toString());
+      final dt = DateTime.tryParse(
+        (o['created_at'] ?? o['date'] ?? '').toString(),
+      );
       if (dt == null) return true;
       return !dt.isBefore(range.start) && !dt.isAfter(range.end);
     }).toList();
 
     // Aggregate payment breakdown, GST, returns, freight, category & product totals
     var orderGross = 0.0;
+    var orderNet = 0.0;
     var orderRefunds = 0.0;
     var orderCollected = 0.0;
     var activeSalesGst = 0.0;
@@ -454,26 +561,50 @@ class DashboardDtoMapper {
     var partiallyReturnedOrdersCount = 0;
 
     final paymentTotals = <String, ({double amount, int count})>{};
-    final prodAgg = <String, ({String name, String category, String sku, int qty, double rev, double cost})>{};
+    final prodAgg =
+        <
+          String,
+          ({
+            String name,
+            String category,
+            String sku,
+            int qty,
+            double rev,
+            double cost,
+          })
+        >{};
     final catAgg = <String, ({double amount, int itemsSold})>{};
 
     for (final o in filteredOrders) {
       final calcInfo = _asMap(o['calculation_infos']);
       final itemInfos = _asMap(o['item_infos']);
       final chargesInfo = _asMap(o['charges_infos']);
+      final settledTotal = o['grand_total'];
+      final orderIsGstRegistered =
+          isGstRegistered && o['is_gst_registered'] != false;
       final total = _toDouble(
-        calcInfo['grand_total'] ??
+        settledTotal ??
+            calcInfo['grand_total'] ??
             calcInfo['total'] ??
             o['total_amount'] ??
             itemInfos['total_order_amount'] ??
             o['total_sellprice'] ??
             o['total'],
       );
-      orderGross += total;
 
-      final billingType = (o['billing_type'] ?? '').toString().trim().toUpperCase();
-      final originRaw = (o['origin'] ?? o['order_type'] ?? 'OFFLINE').toString().trim().toUpperCase();
-      if (originRaw == 'EXCHANGE' || billingType == 'EXCHANGE' || _asList(o['exchanges']).isNotEmpty) {
+      final billingType = (o['billing_type'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase();
+      final originRaw =
+          (o['channel'] ?? o['origin'] ?? o['order_type'] ?? 'OFFLINE')
+              .toString()
+              .trim()
+              .toUpperCase();
+      if (originRaw == 'EXCHANGE' ||
+          billingType == 'EXCHANGE' ||
+          o['status'] == 'EXCHANGED' ||
+          _asList(o['exchanges']).isNotEmpty) {
         exchangedOrdersCount++;
       }
 
@@ -484,20 +615,31 @@ class DashboardDtoMapper {
           ret['total_refund_amount'] ?? ret['refund_amount'] ?? ret['amount'],
         );
         for (final ri in _asList(ret['items'])) {
-          final key = (ri['order_item_id'] ?? ri['product_id'] ?? ri['id'] ?? '').toString();
+          final key =
+              (ri['order_item_id'] ?? ri['product_id'] ?? ri['id'] ?? '')
+                  .toString();
           if (key.isNotEmpty) {
-            returnedQtyByItem[key] = (returnedQtyByItem[key] ?? 0) + _toInt(ri['quantity'], 0);
+            returnedQtyByItem[key] =
+                (returnedQtyByItem[key] ?? 0) + _toInt(ri['quantity'], 0);
           }
         }
       }
       for (final rr in _asList(o['return_requests'])) {
         final rSt = (rr['status'] ?? '').toString().trim().toUpperCase();
-        if (rSt == 'ACCEPTED' || rSt == 'APPROVED' || rSt == 'COMPLETED' || rSt == 'RETURNED') {
-          orderRefund += _toDouble(rr['refund_amount'] ?? rr['total_refund_amount']);
+        if (rSt == 'ACCEPTED' ||
+            rSt == 'APPROVED' ||
+            rSt == 'COMPLETED' ||
+            rSt == 'RETURNED') {
+          orderRefund += _toDouble(
+            rr['refund_amount'] ?? rr['total_refund_amount'],
+          );
           for (final ri in _asList(rr['items'])) {
-            final key = (ri['order_item_id'] ?? ri['product_id'] ?? ri['id'] ?? '').toString();
+            final key =
+                (ri['order_item_id'] ?? ri['product_id'] ?? ri['id'] ?? '')
+                    .toString();
             if (key.isNotEmpty) {
-              returnedQtyByItem[key] = (returnedQtyByItem[key] ?? 0) + _toInt(ri['quantity'], 0);
+              returnedQtyByItem[key] =
+                  (returnedQtyByItem[key] ?? 0) + _toInt(ri['quantity'], 0);
             }
           }
         }
@@ -508,30 +650,42 @@ class DashboardDtoMapper {
       if ((status == 'RETURNED' || status == 'REFUNDED') && orderRefund <= 0) {
         orderRefund = total;
       }
-      orderRefund = orderRefund.clamp(0.0, total > 0 ? total : orderRefund);
-      if (orderRefund > 0) returnedOrdersCount++;
+      final isFullyReturned =
+          status == 'RETURNED' ||
+          status == 'REFUNDED' ||
+          (settledTotal == null && total > 0 && orderRefund >= total - 0.01);
+      final isPartiallyReturned =
+          !isFullyReturned &&
+          (status == 'PARTIALLY_RETURNED' || orderRefund > 0);
+      final netOrderAmt = isFullyReturned
+          ? 0.0
+          : (settledTotal != null ? total : total - orderRefund).clamp(
+              0.0,
+              double.infinity,
+            );
+      orderGross += settledTotal != null ? netOrderAmt + orderRefund : total;
+      orderNet += netOrderAmt;
       orderRefunds += orderRefund;
-      final netOrderAmt = (total - orderRefund) < 0 ? 0.0 : (total - orderRefund);
+      if (isFullyReturned || isPartiallyReturned) returnedOrdersCount++;
 
       final isOnline = originRaw == 'ONLINE' || o['is_online'] == true;
       if (isOnline) {
-        onlineCnt++;
+        if (!isFullyReturned) onlineCnt++;
         onlineRev += netOrderAmt;
       } else {
-        offlineCnt++;
+        if (!isFullyReturned) offlineCnt++;
         offlineRev += netOrderAmt;
       }
 
       // Payment methods & collected amount
-      final pInfosRaw = o['payment_infos'] ?? o['payments'];
+      final pInfosRaw =
+          o['payment_splits'] ?? o['payment_infos'] ?? o['payments'];
+      final outstanding = _toDouble(o['remaining_amount']);
       var orderReceived = 0.0;
       var hasCredit = false;
-      final isFullyReturned = status == 'RETURNED' ||
-          status == 'REFUNDED' ||
-          (total > 0 && orderRefund >= total - 0.01);
       if (isFullyReturned) {
         fullyReturnedOrdersCount++;
-      } else if (orderRefund > 0) {
+      } else if (isPartiallyReturned) {
         partiallyReturnedOrdersCount++;
       }
 
@@ -568,8 +722,10 @@ class DashboardDtoMapper {
           final m = p is String
               ? p
               : (pMap['method'] ?? pMap['payment_method'] ?? pMap['mode'] ?? '')
-                  .toString();
-          final amt = pMap.isNotEmpty ? _toDouble(pMap['amount'], total) : total;
+                    .toString();
+          final amt = pMap.isNotEmpty
+              ? _toDouble(pMap['amount'], total)
+              : total;
           final method = normalizePaymentMethod(m);
           if (method != 'On Credit') {
             orderReceived += amt;
@@ -579,7 +735,11 @@ class DashboardDtoMapper {
           tenders.add((method: method, amount: amt));
         }
       } else {
-        final rawMethod = (o['payment_method'] ?? o['payment_mode'] ?? 'CASH').toString();
+        final rawMethod =
+            (o['payment_method'] ??
+                    o['payment_mode'] ??
+                    (outstanding > 0 ? 'ON_CREDIT' : 'CASH'))
+                .toString();
         final method = normalizePaymentMethod(rawMethod);
         if (method != 'On Credit') {
           orderReceived = total;
@@ -596,21 +756,41 @@ class DashboardDtoMapper {
       }
 
       if (!isFullyReturned && tenders.isNotEmpty) {
-        final totalTenderAmt = tenders.fold<double>(0.0, (s, t) => s + t.amount);
+        final totalTenderAmt = tenders.fold<double>(
+          0.0,
+          (s, t) => s + t.amount,
+        );
+        final refundToAllocate = settledTotal != null
+            ? (totalTenderAmt - netOrderAmt).clamp(0.0, totalTenderAmt)
+            : orderRefund;
         for (final t in tenders) {
-          final allocatedRefund = (orderRefund > 0 && totalTenderAmt > 0)
-              ? (orderRefund * (t.amount / totalTenderAmt))
+          final allocatedRefund = (refundToAllocate > 0 && totalTenderAmt > 0)
+              ? (refundToAllocate * (t.amount / totalTenderAmt))
               : 0.0;
           final eff = (t.amount - allocatedRefund).clamp(0.0, t.amount);
           final prev = paymentTotals[t.method] ?? (amount: 0.0, count: 0);
-          paymentTotals[t.method] = (amount: prev.amount + eff, count: prev.count + 1);
+          paymentTotals[t.method] = (
+            amount: prev.amount + eff,
+            count: prev.count + 1,
+          );
+        }
+        if (outstanding > 0 && !hasCredit) {
+          final prev = paymentTotals['On Credit'] ?? (amount: 0.0, count: 0);
+          paymentTotals['On Credit'] = (
+            amount: prev.amount + outstanding,
+            count: prev.count + 1,
+          );
         }
       }
 
       if (orderReceived <= 0 && !hasCredit && total > 0) {
         orderReceived = total;
       }
-      orderCollected += (orderReceived - orderRefund).clamp(0.0, orderReceived);
+      if (!isFullyReturned) {
+        orderCollected += o['paid_amount'] != null
+            ? _toDouble(o['paid_amount'])
+            : (orderReceived - orderRefund).clamp(0.0, orderReceived);
+      }
 
       // Item-level product, GST, ITC, freight & category aggregation
       final rawItems = _asList(calcInfo['items']).isNotEmpty
@@ -618,49 +798,72 @@ class DashboardDtoMapper {
           : _asList(o['items']);
       var itemLevelReturnedProfit = 0.0;
       for (final it in rawItems) {
-        final pid = (it['product_id'] ?? it['inventory_id'] ?? it['id'] ?? '').toString();
+        final pid = (it['product_id'] ?? it['inventory_id'] ?? it['id'] ?? '')
+            .toString();
         if (pid.isEmpty) continue;
         final prod = productById[pid] ?? const <String, dynamic>{};
         final prodDatas = _asMap(prod['datas']);
-        final name = (prod['name'] ?? prodDatas['name'] ?? it['name'] ?? 'Product').toString();
+        final name =
+            (prod['name'] ?? prodDatas['name'] ?? it['name'] ?? 'Product')
+                .toString();
         final categories = prod['categories'] is List
             ? (prod['categories'] as List)
-            : (prodDatas['categories'] is List ? prodDatas['categories'] as List : const []);
+            : (prodDatas['categories'] is List
+                  ? prodDatas['categories'] as List
+                  : const []);
         final cat = categories.isNotEmpty
             ? categories.first.toString()
             : (prod['category'] ?? it['category'] ?? 'General').toString();
-        final sku = (prod['sku'] ?? prod['ui_id'] ?? it['sku'] ?? '').toString();
-        final qty = _toInt(it['quantity'] ?? it['stocks'], 1);
-        final mappedRetQty = returnedQtyByItem[(it['order_item_id'] ?? '').toString()] ??
+        final sku = (prod['sku'] ?? prod['ui_id'] ?? it['sku'] ?? '')
+            .toString();
+        final qty = _toDouble(it['qty'] ?? it['quantity'] ?? it['stocks'], 1);
+        final mappedRetQty =
+            returnedQtyByItem[(it['order_item_id'] ?? '').toString()] ??
             returnedQtyByItem[pid] ??
             0;
-        final itemRetQty = _toInt(it['returned_quantity'], 0);
+        final itemRetQty = _toDouble(
+          it['returned_qty'] ?? it['returned_quantity'],
+        );
         final retQty = isFullyReturned
             ? qty
-            : (itemRetQty > mappedRetQty ? itemRetQty : mappedRetQty).clamp(0, qty);
-        final netQty = isFullyReturned ? 0 : (qty - retQty).clamp(0, qty);
+            : (itemRetQty > mappedRetQty ? itemRetQty : mappedRetQty).clamp(
+                0,
+                qty,
+              );
+        final netQty = isFullyReturned ? 0.0 : (qty - retQty).clamp(0.0, qty);
 
         final unitSp = _toDouble(
           qty > 0 && it['final_inclusive'] != null
               ? _toDouble(it['final_inclusive']) / qty
-              : it['sell_price'] ?? it['price'],
-          qty > 0 ? (_toDouble(it['total_amount']) / qty) : 0.0,
+              : it['unit_price'] ?? it['sell_price'] ?? it['price'],
+          qty > 0
+              ? (_toDouble(it['line_total'] ?? it['total_amount']) / qty)
+              : 0.0,
         );
 
-        final prodGstRate = _toDouble(it['gst'] ?? it['gst_rate'] ?? prod['gst_rate']);
-        final salesGstRate = isGstRegistered
-            ? _toDouble(it['gst_rate'] ?? it['gst'] ?? prod['gst_rate'])
-            : 0.0;
+        final prodGstRate = _toDouble(
+          it['gst_percent'] ??
+              it['gst'] ??
+              it['gst_rate'] ??
+              prod['gst_percent'] ??
+              prod['gst_rate'],
+        );
+        final salesGstRate = orderIsGstRegistered ? prodGstRate : 0.0;
         final lineTax = _toDouble(it['tax_amount'] ?? it['gst_amount']);
-        final unitGst = !isGstRegistered
+        final unitGst = !orderIsGstRegistered
             ? 0.0
             : (lineTax > 0 && qty > 0
-                ? lineTax / qty
-                : (salesGstRate > 0 ? unitSp - (unitSp / (1 + salesGstRate / 100)) : 0.0));
+                  ? lineTax / qty
+                  : (salesGstRate > 0
+                        ? unitSp - (unitSp / (1 + salesGstRate / 100))
+                        : 0.0));
 
-        final rawBp = _toDouble(it['raw_buy_price'] ?? it['buy_price'] ?? prod['buy_price']);
+        final rawBp = _toDouble(
+          it['raw_buy_price'] ?? it['buy_price'] ?? prod['buy_price'],
+        );
         final costAtSale = _toDouble(it['cost_at_sale'] ?? it['cost_price']);
-        var unitCost = productPurchaseUnitCostMap[pid] ??
+        var unitCost =
+            productPurchaseUnitCostMap[pid] ??
             (costAtSale > 0 ? costAtSale : rawBp);
         if (productPurchaseUnitCostMap[pid] == null &&
             it['cost_includes_gst'] != true &&
@@ -670,11 +873,13 @@ class DashboardDtoMapper {
           unitCost = unitCost * (1 + prodGstRate / 100);
         }
 
-        final unitItc = !isGstRegistered || prodGstRate <= 0 || unitCost <= 0
+        final unitItc =
+            !orderIsGstRegistered || prodGstRate <= 0 || unitCost <= 0
             ? 0.0
             : unitCost - (unitCost / (1 + prodGstRate / 100));
         final batchKey = '$pid|${(it['batch_id'] ?? '').toString().trim()}';
-        final unitFreight = batchChargeMap[batchKey] ?? productAllocatedChargesMap[pid] ?? 0.0;
+        final unitFreight =
+            batchChargeMap[batchKey] ?? productAllocatedChargesMap[pid] ?? 0.0;
 
         if (retQty > 0) {
           itemLevelReturnedProfit +=
@@ -684,7 +889,7 @@ class DashboardDtoMapper {
         if (netQty <= 0) continue;
 
         final rev = unitSp * netQty;
-        soldItemsQty += netQty;
+        soldItemsQty += netQty.toInt();
         activeSalesGst += unitGst * netQty;
         activeSoldInputGst += unitItc * netQty;
         activeCostWithGst += unitCost * netQty;
@@ -697,7 +902,7 @@ class DashboardDtoMapper {
           name: name,
           category: cat,
           sku: sku,
-          qty: (prevP?.qty ?? 0) + netQty,
+          qty: (prevP?.qty ?? 0) + netQty.toInt(),
           rev: (prevP?.rev ?? 0.0) + rev,
           cost: (prevP?.cost ?? 0.0) + cost,
         );
@@ -705,7 +910,7 @@ class DashboardDtoMapper {
         final prevC = catAgg[cat] ?? (amount: 0.0, itemsSold: 0);
         catAgg[cat] = (
           amount: prevC.amount + rev,
-          itemsSold: prevC.itemsSold + netQty,
+          itemsSold: prevC.itemsSold + netQty.toInt(),
         );
       }
       if (orderRefund > 0) {
@@ -720,95 +925,176 @@ class DashboardDtoMapper {
     final backendSalesAmount = _toDouble(salesOverall['total_sales_amounts']);
     final backendProfit = _toDouble(salesOverall['total_profit']);
     final backendCost = _toDouble(salesOverall['total_cost']);
-    final backendOfflineAmt = _toDouble(salesOverall['total_offline_sales_amount']);
+    final backendOfflineAmt = _toDouble(
+      salesOverall['total_offline_sales_amount'],
+    );
     final backendOfflineCnt = _toInt(salesOverall['total_offline_sales']);
-    final backendOnlineAmt = _toDouble(salesOverall['total_online_sales_amount']);
+    final backendOnlineAmt = _toDouble(
+      salesOverall['total_online_sales_amount'],
+    );
     final backendOnlineCnt = _toInt(salesOverall['total_online_sales']);
+    final useServiceSales =
+        isServiceDashboard &&
+        (backendTotalOrders > 0 ||
+            backendSalesAmount != 0 ||
+            filteredOrders.isEmpty ||
+            cleanSupplierFilter.isNotEmpty);
 
     double round2(double v) =>
         (v.isNaN || v.isInfinite) ? 0.0 : (v * 100).roundToDouble() / 100.0;
 
-    final netRevenue = filteredOrders.isNotEmpty
-        ? (orderGross - orderRefunds).clamp(0.0, orderGross)
+    final netRevenue = !useServiceSales && filteredOrders.isNotEmpty
+        ? orderNet
         : backendSalesAmount;
-    final grossSales = filteredOrders.isNotEmpty
-        ? orderGross
-        : _toDouble(salesOverall['gross_revenue'], backendSalesAmount);
-    final totalOrders = filteredOrders.isNotEmpty
-        ? (filteredOrders.length - fullyReturnedOrdersCount)
-            .clamp(0, filteredOrders.length)
+    final totalOrders = !useServiceSales && filteredOrders.isNotEmpty
+        ? (filteredOrders.length - fullyReturnedOrdersCount).clamp(
+            0,
+            filteredOrders.length,
+          )
         : backendTotalOrders;
-    final effectiveCost = activeCostWithGst > 0
+    final effectiveCost = useServiceSales
+        ? backendCost
+        : activeCostWithGst > 0
         ? activeCostWithGst
-        : (backendCost > 0 ? backendCost : (netRevenue - backendProfit).clamp(0.0, netRevenue));
-    final grossProfit = (netRevenue > 0 && effectiveCost > 0)
+        : (backendCost > 0
+              ? backendCost
+              : (netRevenue - backendProfit).clamp(0.0, netRevenue));
+    final grossProfit = useServiceSales
+        ? (backendSalesAmount - backendCost)
+        : (netRevenue > 0 && effectiveCost > 0)
         ? (netRevenue - effectiveCost)
-        : (salesOverall['total_profit'] != null ? backendProfit : (netRevenue - effectiveCost));
+        : (salesOverall['total_profit'] != null
+              ? backendProfit
+              : (netRevenue - effectiveCost));
 
-    final listPurchaseGst =
-        (grossPurchaseGst - returnedPurchaseGst).clamp(0.0, grossPurchaseGst);
+    final listPurchaseGst = (grossPurchaseGst - returnedPurchaseGst).clamp(
+      0.0,
+      grossPurchaseGst,
+    );
     final purchaseGstAmount = isGstRegistered
         ? (purchaseOverall['gst_amount'] != null
-            ? _toDouble(purchaseOverall['gst_amount'])
-            : listPurchaseGst)
+              ? _toDouble(purchaseOverall['gst_amount'])
+              : listPurchaseGst)
         : 0.0;
-    final listNetPurchase =
-        (purchaseGrossSpend - purchaseReturns).clamp(0.0, purchaseGrossSpend);
+    final listNetPurchase = (purchaseGrossSpend - purchaseReturns).clamp(
+      0.0,
+      purchaseGrossSpend,
+    );
     final poPurchaseAmt = _toDouble(purchaseOverall['total_purchase_amounts']);
-    final totalPurchaseAmt =
-        listNetPurchase > 0 ? listNetPurchase : poPurchaseAmt;
+    final totalPurchaseAmt = useServicePurchaseTotals
+        ? poPurchaseAmt
+        : (listNetPurchase > 0 ? listNetPurchase : poPurchaseAmt);
     final poPurchaseCnt = _toInt(purchaseOverall['total_purchase']);
     final totalPurchaseCount =
-        filteredPurchaseCount > 0 ? filteredPurchaseCount : poPurchaseCnt;
+        purchaseOverall['total_purchase'] != null && isServiceDashboard
+        ? poPurchaseCnt
+        : (filteredPurchaseCount > 0 ? filteredPurchaseCount : poPurchaseCnt);
     final poStocks = _toInt(purchaseOverall['total_purchase_stocks']);
-    final totalPurchaseStocks =
-        poStocks > 0 ? poStocks : totalPurchaseStocksFromList;
+    final totalPurchaseStocks = poStocks > 0
+        ? poStocks
+        : totalPurchaseStocksFromList;
 
     final hasNoSales = totalOrders == 0 || netRevenue <= 0;
     final purchaseGstClaimed = hasNoSales
         ? 0.0
         : (activeSoldInputGst > 0
-            ? activeSoldInputGst
-            : (totalPurchaseStocks > 0 && purchaseGstAmount > 0
-                ? ((purchaseGstAmount / totalPurchaseStocks) *
-                        (soldItemsQty > 0 ? soldItemsQty : totalOrders))
-                    .clamp(0.0, purchaseGstAmount)
-                : purchaseGstAmount));
-    final itcAmount = isGstRegistered ? purchaseGstClaimed : 0.0;
-    final outputGstAmount = isGstRegistered ? activeSalesGst : 0.0;
-    final salesTaxableRevenue = isGstRegistered
+              ? activeSoldInputGst
+              : (totalPurchaseStocks > 0 && purchaseGstAmount > 0
+                    ? ((purchaseGstAmount / totalPurchaseStocks) *
+                              (soldItemsQty > 0 ? soldItemsQty : totalOrders))
+                          .clamp(0.0, purchaseGstAmount)
+                    : purchaseGstAmount));
+    final itcAmount = isGstRegistered && !hasNoSales
+        ? (useServiceSales
+              ? _toDouble(summary['sold_items_itc'] ?? summary['itc_input_gst'])
+              : purchaseGstClaimed)
+        : 0.0;
+    final outputGstAmount = isGstRegistered
+        ? (useServiceSales ? _toDouble(summary['output_gst']) : activeSalesGst)
+        : 0.0;
+    final salesTaxableRevenue = isGstRegistered && !useServiceSales
         ? (netRevenue - outputGstAmount).clamp(0.0, netRevenue)
         : netRevenue;
     final netGstPayable = isGstRegistered
-        ? (outputGstAmount - itcAmount).clamp(0.0, double.infinity)
+        ? (useServiceSales && summary['net_gst_payable'] != null
+              ? _toDouble(summary['net_gst_payable'])
+              : (outputGstAmount - itcAmount).clamp(0.0, double.infinity))
         : 0.0;
     final itcSurplus = isGstRegistered
-        ? (itcAmount - outputGstAmount).clamp(0.0, double.infinity)
+        ? (hasNoSales && outputGstAmount == 0
+              ? purchaseGstAmount
+              : (itcAmount - outputGstAmount).clamp(0.0, double.infinity))
         : 0.0;
 
-    final netRealizedProfit = (outputGstAmount > 0 || activeTransportCharges > 0 || itcAmount > 0)
+    final netRealizedProfit = useServiceSales
+        ? backendProfit
+        : (outputGstAmount > 0 || activeTransportCharges > 0 || itcAmount > 0)
         ? (grossProfit - outputGstAmount - activeTransportCharges + itcAmount)
         : (backendProfit != 0.0 ? backendProfit : grossProfit);
     final displayedNetRevenue = isGstRegistered
         ? salesTaxableRevenue
         : netRevenue;
+    final grossSales = useServiceSales
+        ? _toDouble(salesOverall['gross_revenue'], netRevenue + outputGstAmount)
+        : filteredOrders.isNotEmpty
+        ? orderGross
+        : _toDouble(salesOverall['gross_revenue'], netRevenue);
 
-    final effectiveOfflineAmt = filteredOrders.isNotEmpty ? offlineRev : backendOfflineAmt;
-    final effectiveOfflineCnt = filteredOrders.isNotEmpty ? offlineCnt : backendOfflineCnt;
-    final effectiveOnlineAmt = filteredOrders.isNotEmpty ? onlineRev : backendOnlineAmt;
-    final effectiveOnlineCnt = filteredOrders.isNotEmpty ? onlineCnt : backendOnlineCnt;
-    final aov = totalOrders > 0 ? round2(displayedNetRevenue / totalOrders) : 0.0;
+    final effectiveOfflineAmt = filteredOrders.isNotEmpty
+        ? offlineRev
+        : backendOfflineAmt;
+    final effectiveOfflineCnt = !useServiceSales && filteredOrders.isNotEmpty
+        ? offlineCnt
+        : backendOfflineCnt;
+    final effectiveOnlineAmt = filteredOrders.isNotEmpty
+        ? onlineRev
+        : backendOnlineAmt;
+    final effectiveOnlineCnt = !useServiceSales && filteredOrders.isNotEmpty
+        ? onlineCnt
+        : backendOnlineCnt;
+    final aov = totalOrders > 0
+        ? round2(displayedNetRevenue / totalOrders)
+        : 0.0;
 
-    final receivables = round2(_toDouble(customerOverall['total_outstandings']));
+    final receivables = round2(
+      isServiceDashboard
+          ? filteredOrders
+                .where((order) {
+                  final status = (order['status'] ?? '')
+                      .toString()
+                      .toUpperCase();
+                  return status != 'RETURNED' && status != 'REFUNDED';
+                })
+                .fold<double>(
+                  0,
+                  (sum, order) => sum + _toDouble(order['remaining_amount']),
+                )
+          : _toDouble(customerOverall['total_outstandings']),
+    );
     final poOut = _toDouble(purchaseOverall['total_outstanding_amounts']);
     final supOut = _toDouble(supplierOverall['total_outstandings']);
-    final fallbackOut =
-        (totalPurchaseAmt - purchasePaidAmt).clamp(0.0, totalPurchaseAmt);
+    final purchaseSettlementTotal = _toDouble(
+      summary['total_purchase_gross'],
+      listNetPurchase > 0 ? listNetPurchase : totalPurchaseAmt,
+    );
+    final fallbackPaid = _toDouble(
+      purchaseOverall['total_paid_amounts'],
+      purchasePaidAmt,
+    );
+    final fallbackOut = (purchaseSettlementTotal - fallbackPaid).clamp(
+      0.0,
+      purchaseSettlementTotal,
+    );
     final payables = round2(
-      poOut > 0 ? poOut : (supOut > 0 ? supOut : fallbackOut),
+      useServicePurchaseTotals &&
+              purchaseCard['outstanding_purchase_amount'] != null
+          ? poOut
+          : (poOut > 0 ? poOut : (supOut > 0 ? supOut : fallbackOut)),
     );
     final totalCollected = round2(
-      filteredOrders.isNotEmpty
+      useServiceSales && salesOverall['total_received_amount'] != null
+          ? _toDouble(salesOverall['total_received_amount'])
+          : filteredOrders.isNotEmpty
           ? orderCollected
           : _toDouble(
               salesOverall['total_received_amount'],
@@ -819,7 +1105,9 @@ class DashboardDtoMapper {
             ),
     );
     final effectivePurchasePaid = round2(
-      filteredPurchaseCount > 0
+      useServicePurchaseTotals && purchaseOverall['total_paid_amounts'] != null
+          ? _toDouble(purchaseOverall['total_paid_amounts'])
+          : filteredPurchaseCount > 0
           ? purchasePaidAmt
           : _toDouble(
               purchaseOverall['total_paid_amounts'],
@@ -851,8 +1139,11 @@ class DashboardDtoMapper {
       totalCostOfGoods: round2(effectiveCost),
       grossProfit: round2(grossProfit),
       totalPurchaseAmount: round2(
-        isGstRegistered
-            ? (totalPurchaseAmt - purchaseGstAmount).clamp(0.0, totalPurchaseAmt)
+        isGstRegistered && !useServicePurchaseTotals
+            ? (totalPurchaseAmt - purchaseGstAmount).clamp(
+                0.0,
+                totalPurchaseAmt,
+              )
             : totalPurchaseAmt,
       ),
       totalPurchaseCount: totalPurchaseCount,
@@ -866,18 +1157,43 @@ class DashboardDtoMapper {
       salesReturnedProfit: round2(salesReturnedProfit),
       partiallyReturnedOrdersCount: partiallyReturnedOrdersCount,
       fullyReturnedOrdersCount: fullyReturnedOrdersCount,
-      exchangedOrdersCount: exchangedOrdersCount,
-      returnedOrdersCount: returnedOrdersCount,
+      exchangedOrdersCount: _toInt(orderCard['order_exchanges']) > 0
+          ? _toInt(orderCard['order_exchanges'])
+          : exchangedOrdersCount,
+      returnedOrdersCount: _toInt(orderCard['order_returns']) > 0
+          ? _toInt(orderCard['order_returns'])
+          : returnedOrdersCount,
     );
 
+    int available(Map<String, dynamic> row) => _toInt(
+      row['available_qty'],
+      _toInt(row['stock_qty']) - _toInt(row['reserved_qty']),
+    );
+    final lowStock = stock
+        .where(
+          (row) =>
+              available(row) > 0 &&
+              available(row) <= _toInt(row['offline_rop']),
+        )
+        .toList();
     final activeProds = _toInt(inventoryOverall['total_active_products']);
     final nonTracking = _toInt(inventoryOverall['total_non_tracking_products']);
     final inventory = InventoryOverview(
-      totalProducts: activeProds + _toInt(inventoryOverall['total_inactive_product']),
-      activeSkus: activeProds + nonTracking,
-      totalStockUnits: _toInt(inventoryOverall['total_stocks']),
-      lowStockCount: _toInt(inventoryOverall['total_low_stocks']),
-      outOfStockCount: _toInt(inventoryOverall['total_no_stocks']),
+      totalProducts: products.isNotEmpty && isServiceDashboard
+          ? products.length
+          : activeProds + _toInt(inventoryOverall['total_inactive_product']),
+      activeSkus: products.isNotEmpty && isServiceDashboard
+          ? products.where((row) => row['is_active'] == true).length
+          : activeProds + nonTracking,
+      totalStockUnits: stock.isNotEmpty
+          ? stock.fold<int>(0, (sum, row) => sum + _toInt(row['stock_qty']))
+          : _toInt(inventoryOverall['total_stocks']),
+      lowStockCount: stock.isNotEmpty
+          ? lowStock.length
+          : _toInt(inventoryOverall['total_low_stocks']),
+      outOfStockCount: stock.isNotEmpty
+          ? stock.where((row) => available(row) <= 0).length
+          : _toInt(inventoryOverall['total_no_stocks']),
     );
 
     final collectionDenom = totalCollected + receivables;
@@ -894,29 +1210,50 @@ class DashboardDtoMapper {
     );
 
     // Trend points
-    final rawSalesTrend = _asList(trends['sales']).isNotEmpty
+    final rawSalesTrend = useServiceSales
+        ? _asList(root['sales_trend'])
+        : isServiceDashboard
+        ? const <Map<String, dynamic>>[]
+        : _asList(trends['sales']).isNotEmpty
         ? _asList(trends['sales'])
         : _asList(dashSales['trend']);
-    final trendPoints = rawSalesTrend.map((t) {
-      final rawRev = _toDouble(t['total_sales_amounts']);
+    String trendDate(Map<String, dynamic> row) =>
+        (row['_id'] ?? row['date'] ?? '').toString();
+    final sortedSalesTrend =
+        rawSalesTrend.where((row) => trendDate(row).isNotEmpty).toList()
+          ..sort((a, b) => trendDate(a).compareTo(trendDate(b)));
+    final trendPoints = sortedSalesTrend.map((t) {
+      final rawRev = _toDouble(t['revenue'] ?? t['total_sales_amounts']);
       final cost = _toDouble(t['total_cost']);
-      final rawProf = t['total_profit'] != null ? _toDouble(t['total_profit']) : (rawRev - cost);
-      final scaledRev = isGstRegistered && netRevenue > 0 && outputGstAmount > 0
-          ? (rawRev - (rawRev / netRevenue) * outputGstAmount).clamp(0.0, rawRev)
+      final rawProf = _toDouble(
+        t['profit'] ?? t['total_profit'],
+        rawRev - cost,
+      );
+      final scaledRev =
+          !useServiceSales &&
+              isGstRegistered &&
+              netRevenue > 0 &&
+              outputGstAmount > 0
+          ? (rawRev - (rawRev / netRevenue) * outputGstAmount).clamp(
+              0.0,
+              rawRev,
+            )
           : rawRev;
-      final hasAdjustments = outputGstAmount > 0 || activeTransportCharges > 0 || itcAmount > 0;
-      final scaledProf = hasAdjustments
+      final hasAdjustments =
+          outputGstAmount > 0 || activeTransportCharges > 0 || itcAmount > 0;
+      final scaledProf = !useServiceSales && hasAdjustments
           ? (grossProfit != 0
-              ? (rawProf / grossProfit) * netRealizedProfit
-              : rawProf -
-                  (rawRev > 0 && netRevenue > 0
-                      ? (rawRev / netRevenue) *
-                          (outputGstAmount + activeTransportCharges - itcAmount)
-                      : 0.0))
+                ? (rawProf / grossProfit) * netRealizedProfit
+                : rawProf -
+                      (rawRev > 0 && netRevenue > 0
+                          ? (rawRev / netRevenue) *
+                                (outputGstAmount +
+                                    activeTransportCharges -
+                                    itcAmount)
+                          : 0.0))
           : rawProf;
-      final rawDate = (t['_id'] ?? t['date'] ?? '').toString();
       return TrendPoint(
-        label: _formatTrendLabel(rawDate),
+        label: _formatTrendLabel(trendDate(t)),
         revenue: round2(scaledRev),
         profit: round2(scaledProf),
       );
@@ -942,46 +1279,53 @@ class DashboardDtoMapper {
         final amt = _toDouble(item['amount'] ?? item['value']);
         final cnt = _toInt(item['count']);
         final prev = paymentTotals[method] ?? (amount: 0.0, count: 0);
-        paymentTotals[method] = (amount: prev.amount + amt, count: prev.count + cnt);
+        paymentTotals[method] = (
+          amount: prev.amount + amt,
+          count: prev.count + cnt,
+        );
       }
     }
-    final totalPaymentAmt = paymentTotals.values.fold<double>(0.0, (s, e) => s + e.amount);
-    final paymentBreakdown = paymentTotals.entries
-        .where((e) => e.value.amount > 0 || e.value.count > 0)
-        .map((e) {
-          final pct = totalPaymentAmt > 0
-              ? (e.value.amount / totalPaymentAmt) * 100
-              : 0.0;
-          return PaymentMethodItem(
-            method: e.key,
-            amount: e.value.amount,
-            count: e.value.count,
-            percentage: double.parse(pct.toStringAsFixed(1)),
-          );
-        })
-        .toList()
-      ..sort((a, b) => b.amount.compareTo(a.amount));
+    final totalPaymentAmt = paymentTotals.values.fold<double>(
+      0.0,
+      (s, e) => s + e.amount,
+    );
+    final paymentBreakdown =
+        paymentTotals.entries
+            .where((e) => e.value.amount > 0 || e.value.count > 0)
+            .map((e) {
+              final pct = totalPaymentAmt > 0
+                  ? (e.value.amount / totalPaymentAmt) * 100
+                  : 0.0;
+              return PaymentMethodItem(
+                method: e.key,
+                amount: e.value.amount,
+                count: e.value.count,
+                percentage: double.parse(pct.toStringAsFixed(1)),
+              );
+            })
+            .toList()
+          ..sort((a, b) => b.amount.compareTo(a.amount));
 
     // Top products
     List<TopProductItem> topProducts;
-    if (prodAgg.isNotEmpty) {
-      topProducts = prodAgg.entries.map((e) {
-        final v = e.value;
-        final margin = v.rev > 0 ? ((v.rev - v.cost) / v.rev) * 100 : 0.0;
-        return TopProductItem(
-          id: e.key,
-          name: v.name,
-          category: v.category,
-          sku: v.sku,
-          unitsSold: v.qty,
-          revenue: v.rev,
-          profitMargin: double.parse(margin.toStringAsFixed(1)),
-        );
-      }).toList()
-        ..sort((a, b) {
-          final qtyCmp = b.unitsSold.compareTo(a.unitsSold);
-          return qtyCmp != 0 ? qtyCmp : b.revenue.compareTo(a.revenue);
-        });
+    if (!useServiceSales && prodAgg.isNotEmpty) {
+      topProducts =
+          prodAgg.entries.map((e) {
+            final v = e.value;
+            final margin = v.rev > 0 ? ((v.rev - v.cost) / v.rev) * 100 : 0.0;
+            return TopProductItem(
+              id: e.key,
+              name: v.name,
+              category: v.category,
+              sku: v.sku,
+              unitsSold: v.qty,
+              revenue: v.rev,
+              profitMargin: double.parse(margin.toStringAsFixed(1)),
+            );
+          }).toList()..sort((a, b) {
+            final qtyCmp = b.unitsSold.compareTo(a.unitsSold);
+            return qtyCmp != 0 ? qtyCmp : b.revenue.compareTo(a.revenue);
+          });
       if (topProducts.length > 10) {
         topProducts = topProducts.sublist(0, 10);
       }
@@ -989,33 +1333,57 @@ class DashboardDtoMapper {
       final rawTopProds = _asList(top['top_products']).isNotEmpty
           ? _asList(top['top_products'])
           : _asList(dashInventory['top_products']);
-      topProducts = rawTopProds.map((p) {
-        final pid = (p['product_id'] ?? p['id'] ?? '').toString();
-        final prod = productById[pid] ?? const <String, dynamic>{};
-        final prodDatas = _asMap(prod['datas']);
-        final categories = prod['categories'] is List
-            ? (prod['categories'] as List)
-            : (prodDatas['categories'] is List ? prodDatas['categories'] as List : const []);
-        final cat = categories.isNotEmpty
-            ? categories.first.toString()
-            : (p['category'] ?? prod['category'] ?? 'General').toString();
-        final rev = _toDouble(p['total_sales_amounts'] ?? p['total_revenue']);
-        final units = _toInt(p['total_sales_stocks'] ?? p['total_qty'], rev > 0 ? 1 : 0);
-        final prof = _toDouble(p['total_profit']);
-        final margin = rev > 0 && prof > 0 ? (prof / rev) * 100 : 0.0;
-        return TopProductItem(
-          id: pid,
-          name: (prod['name'] ?? p['product_name'] ?? p['name'] ?? pid).toString(),
-          category: cat,
-          sku: (prod['sku'] ?? prod['ui_id'] ?? p['sku'] ?? '').toString(),
-          unitsSold: units,
-          revenue: rev,
-          profitMargin: double.parse(margin.toStringAsFixed(1)),
-        );
-      }).toList();
+      topProducts =
+          rawTopProds
+              .map((p) {
+                final pid = (p['product_id'] ?? p['id'] ?? '').toString();
+                final prod = productById[pid] ?? const <String, dynamic>{};
+                final prodDatas = _asMap(prod['datas']);
+                final categories = prod['categories'] is List
+                    ? (prod['categories'] as List)
+                    : (prodDatas['categories'] is List
+                          ? prodDatas['categories'] as List
+                          : const []);
+                final cat = categories.isNotEmpty
+                    ? categories.first.toString()
+                    : (p['category'] ?? prod['category'] ?? 'General')
+                          .toString();
+                final rev = _toDouble(
+                  p['revenue'] ??
+                      p['total_sales_amounts'] ??
+                      p['total_revenue'],
+                );
+                final units = _toInt(
+                  p['qty_sold'] ?? p['total_sales_stocks'] ?? p['total_qty'],
+                  rev > 0 ? 1 : 0,
+                );
+                final prof = _toDouble(p['profit'] ?? p['total_profit']);
+                final margin = rev > 0 ? (prof / rev) * 100 : 0.0;
+                return TopProductItem(
+                  id: pid,
+                  name: (prod['name'] ?? p['product_name'] ?? p['name'] ?? pid)
+                      .toString(),
+                  category: cat,
+                  sku: (prod['sku'] ?? prod['ui_id'] ?? p['sku'] ?? '')
+                      .toString(),
+                  unitsSold: units,
+                  revenue: rev,
+                  profitMargin: double.parse(margin.toStringAsFixed(1)),
+                );
+              })
+              .where((product) => product.revenue > 0 || product.unitsSold > 0)
+              .toList()
+            ..sort((a, b) {
+              final qty = b.unitsSold.compareTo(a.unitsSold);
+              return qty != 0 ? qty : b.revenue.compareTo(a.revenue);
+            });
     }
 
     // Category breakdown
+    if (useServiceSales &&
+        (topProducts.isNotEmpty || cleanSupplierFilter.isNotEmpty)) {
+      catAgg.clear();
+    }
     if (catAgg.isEmpty && topProducts.isNotEmpty) {
       for (final tp in topProducts) {
         final prev = catAgg[tp.category] ?? (amount: 0.0, itemsSold: 0);
@@ -1026,19 +1394,17 @@ class DashboardDtoMapper {
       }
     }
     final totalCatAmt = catAgg.values.fold<double>(0.0, (s, e) => s + e.amount);
-    final categorySales = catAgg.entries
-        .where((e) => e.value.amount > 0)
-        .map((e) {
-          final pct = totalCatAmt > 0 ? (e.value.amount / totalCatAmt) * 100 : 0.0;
-          return CategorySalesItem(
-            categoryName: e.key,
-            amount: e.value.amount,
-            percentage: double.parse(pct.toStringAsFixed(1)),
-            itemsSold: e.value.itemsSold,
-          );
-        })
-        .toList()
-      ..sort((a, b) => b.amount.compareTo(a.amount));
+    final categorySales = catAgg.entries.where((e) => e.value.amount > 0).map((
+      e,
+    ) {
+      final pct = totalCatAmt > 0 ? (e.value.amount / totalCatAmt) * 100 : 0.0;
+      return CategorySalesItem(
+        categoryName: e.key,
+        amount: e.value.amount,
+        percentage: double.parse(pct.toStringAsFixed(1)),
+        itemsSold: e.value.itemsSold,
+      );
+    }).toList()..sort((a, b) => b.amount.compareTo(a.amount));
 
     // Top customers
     final rawTopCusts = _asList(top['top_customers']).isNotEmpty
@@ -1047,8 +1413,9 @@ class DashboardDtoMapper {
     final topCustomers = rawTopCusts.map((c) {
       return TopCustomerItem(
         id: (c['customer_id'] ?? c['id'] ?? '').toString(),
-        name: (c['customer_name'] ?? c['name'] ?? c['customer_id'] ?? 'Customer')
-            .toString(),
+        name:
+            (c['customer_name'] ?? c['name'] ?? c['customer_id'] ?? 'Customer')
+                .toString(),
         phone: (c['mobile_number'] ?? c['phone'] ?? '').toString(),
         ordersCount: _toInt(c['total_sales'] ?? c['orders_count']),
         totalSpent: _toDouble(c['total_sales_amount'] ?? c['total_spent']),
@@ -1060,23 +1427,38 @@ class DashboardDtoMapper {
     final rawTopSupps = _asList(top['top_suppliers']).isNotEmpty
         ? _asList(top['top_suppliers'])
         : _asList(dashSupplier['top_suppliers']);
-    final topSuppliers = rawTopSupps.map((s) {
-      final sid = (s['supplier_id'] ?? s['id'] ?? '').toString();
-      return TopSupplierItem(
-        id: sid,
-        name: supplierNameById[sid] ??
-            (s['supplier_name'] ?? s['name'] ?? sid).toString(),
-        contactPerson: (s['contact_person'] ?? s['mobile_number'] ?? '').toString(),
-        purchasesCount: _toInt(s['total_purchases']),
-        totalVolume: _toDouble(
-          s['total_purchase_amounts'] ?? s['total_cleared_amounts'],
-        ),
-        pendingDues: _toDouble(s['total_outstandings']),
-      );
-    }).where((s) => s.totalVolume > 0 || s.purchasesCount > 0 || s.pendingDues > 0).toList();
+    final topSuppliers = rawTopSupps
+        .map((s) {
+          final sid = (s['supplier_id'] ?? s['id'] ?? '').toString();
+          return TopSupplierItem(
+            id: sid,
+            name:
+                supplierNameById[sid] ??
+                (s['supplier_name'] ?? s['name'] ?? sid).toString(),
+            contactPerson: (s['contact_person'] ?? s['mobile_number'] ?? '')
+                .toString(),
+            purchasesCount: _toInt(s['purchase_count'] ?? s['total_purchases']),
+            totalVolume: _toDouble(
+              s['total_purchase_amount'] ??
+                  s['total_purchase_amounts'] ??
+                  s['total_cleared_amounts'],
+            ),
+            pendingDues: _toDouble(
+              s['outstanding_amount'] ?? s['total_outstandings'],
+            ),
+          );
+        })
+        .where(
+          (s) =>
+              (cleanSupplierFilter.isEmpty || s.id == cleanSupplierFilter) &&
+              (s.totalVolume > 0 || s.purchasesCount > 0 || s.pendingDues > 0),
+        )
+        .toList();
 
     // Low stock items
-    final rawLowStock = _asList(inventorySection['low_stock']).isNotEmpty
+    final rawLowStock = stock.isNotEmpty
+        ? lowStock
+        : _asList(inventorySection['low_stock']).isNotEmpty
         ? _asList(inventorySection['low_stock'])
         : _asList(dashInventory['low_stock']);
     final lowStockItems = rawLowStock.map((l) {
@@ -1085,52 +1467,82 @@ class DashboardDtoMapper {
       final prodDatas = _asMap(prod['datas']);
       final categories = prod['categories'] is List
           ? (prod['categories'] as List)
-          : (prodDatas['categories'] is List ? prodDatas['categories'] as List : const []);
+          : (prodDatas['categories'] is List
+                ? prodDatas['categories'] as List
+                : const []);
       return LowStockItem(
         id: pid,
-        name: (prod['name'] ?? l['product_name'] ?? l['name'] ?? pid).toString(),
+        name: (prod['name'] ?? l['product_name'] ?? l['name'] ?? pid)
+            .toString(),
         category: categories.isNotEmpty
             ? categories.first.toString()
             : (l['category'] ?? prod['category'] ?? 'General').toString(),
-        currentStock: _toInt(l['stocks'] ?? l['current_stock'] ?? l['low_stocks']),
-        reorderLevel: _toInt(l['low_stock_threshold'] ?? l['reorder_level'], 10),
+        currentStock: _toInt(
+          l['available_qty'] ??
+              l['stocks'] ??
+              l['current_stock'] ??
+              l['low_stocks'],
+        ),
+        reorderLevel: _toInt(
+          l['offline_rop'] ?? l['low_stock_threshold'] ?? l['reorder_level'],
+          10,
+        ),
         unit: (prod['unit'] ?? l['unit'] ?? 'pcs').toString(),
         supplierName: (l['supplier_name'] ?? '').toString(),
       );
     }).toList();
 
     // Recent sales & purchases
-    final sortedOrders = [...orders]
+    final sortedOrders = [...filteredOrders]
       ..sort((a, b) {
-        final da = DateTime.tryParse((a['created_at'] ?? '').toString()) ?? DateTime(1970);
-        final db = DateTime.tryParse((b['created_at'] ?? '').toString()) ?? DateTime(1970);
+        final da =
+            DateTime.tryParse((a['created_at'] ?? '').toString()) ??
+            DateTime(1970);
+        final db =
+            DateTime.tryParse((b['created_at'] ?? '').toString()) ??
+            DateTime(1970);
         return db.compareTo(da);
       });
     final recentSales = sortedOrders.take(8).map((o) {
       final calcInfo = _asMap(o['calculation_infos']);
       final customerInfo = _asMap(o['customer_infos']);
-      final dt = DateTime.tryParse((o['created_at'] ?? o['date'] ?? '').toString());
+      final dt = DateTime.tryParse(
+        (o['created_at'] ?? o['date'] ?? '').toString(),
+      );
       final items = _asList(o['items']);
-      final rawMethod = (o['payment_method'] ?? o['payment_mode'] ?? '').toString();
+      final rawMethod = (o['payment_method'] ?? o['payment_mode'] ?? '')
+          .toString();
       return RecentSaleItem(
         invoiceNo: (o['ui_id'] ?? o['invoice_no'] ?? o['id'] ?? '').toString(),
-        customerName: (customerInfo['name'] ?? o['customer_name'] ?? 'Walk-in Customer').toString(),
-        itemsCount: items.isNotEmpty ? items.length : _toInt(o['items_count'], 1),
-        amount: _toDouble(calcInfo['grand_total'] ?? o['total_amount'] ?? o['total']),
+        customerName:
+            (customerInfo['name'] ?? o['customer_name'] ?? 'Walk-in Customer')
+                .toString(),
+        itemsCount: items.isNotEmpty
+            ? items.length
+            : _toInt(o['items_count'], 1),
+        amount: _toDouble(
+          o['grand_total'] ??
+              calcInfo['grand_total'] ??
+              o['total_amount'] ??
+              o['total'],
+        ),
         paymentMethod: normalizePaymentMethod(rawMethod),
         timeAgo: _formatTimeAgo(dt, clock),
         status: (o['status'] ?? 'COMPLETED').toString(),
       );
     }).toList();
 
-    final sortedPurchases = purchases.where((p) {
-      final st = (p['status'] ?? '').toString().trim().toUpperCase();
-      return st != 'CANCELLED' && st != 'CANCELED' && st != 'DRAFT';
-    }).toList()
+    final sortedPurchases = filteredPurchases
       ..sort((a, b) {
-        final da = DateTime.tryParse((a['created_at'] ?? a['purchase_date'] ?? '').toString()) ??
+        final da =
+            DateTime.tryParse(
+              (a['created_at'] ?? a['purchase_date'] ?? '').toString(),
+            ) ??
             DateTime(1970);
-        final db = DateTime.tryParse((b['created_at'] ?? b['purchase_date'] ?? '').toString()) ??
+        final db =
+            DateTime.tryParse(
+              (b['created_at'] ?? b['purchase_date'] ?? '').toString(),
+            ) ??
             DateTime(1970);
         return db.compareTo(da);
       });
@@ -1143,11 +1555,19 @@ class DashboardDtoMapper {
       final parsedDate = DateTime.tryParse(rawDate);
       return RecentPurchaseItem(
         poNumber: (p['ui_id'] ?? p['po_number'] ?? p['id'] ?? '').toString(),
-        supplierName: supplierNameById[sid] ??
-            (supplierInfo['name'] ?? p['supplier_name'] ?? 'Supplier').toString(),
-        itemsCount: items.isNotEmpty ? items.length : _toInt(p['total_items'], 1),
-        amount: _toDouble(calcInfo['grand_total'] ?? p['total_amount'] ?? p['total']),
-        date: parsedDate != null ? DateFormat('dd MMM yyyy').format(parsedDate) : rawDate,
+        supplierName:
+            supplierNameById[sid] ??
+            (supplierInfo['name'] ?? p['supplier_name'] ?? 'Supplier')
+                .toString(),
+        itemsCount: items.isNotEmpty
+            ? items.length
+            : _toInt(p['total_items'], 1),
+        amount: _toDouble(
+          calcInfo['grand_total'] ?? p['total_amount'] ?? p['total'],
+        ),
+        date: parsedDate != null
+            ? DateFormat('dd MMM yyyy').format(parsedDate)
+            : rawDate,
         status: (p['status'] ?? 'RECEIVED').toString(),
       );
     }).toList();
@@ -1168,7 +1588,9 @@ class DashboardDtoMapper {
       recentSales: recentSales,
       recentPurchases: recentPurchases,
       supplierOptions: supplierOptions,
-      selectedSupplierId: cleanSupplierFilter.isEmpty ? null : cleanSupplierFilter,
+      selectedSupplierId: cleanSupplierFilter.isEmpty
+          ? null
+          : cleanSupplierFilter,
       customStartDate: customStart,
       customEndDate: customEnd,
     );

@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -164,9 +165,7 @@ class _PurchaseOrderFormScreenState
       invalidatePurchaseAndSupplierProviders(ref, supplierId: saved.supplierId, purchaseId: saved.id);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_isEdit ? 'PO updated' : 'PO ${saved.poReference ?? saved.uiId} created')),
-        );
+        ToastService.success(_isEdit ? 'PO updated' : 'PO ${saved.poReference ?? saved.uiId} created');
         context.pop(saved);
       }
     } catch (e) {
@@ -218,15 +217,11 @@ class _PurchaseOrderFormScreenState
     await ref.read(purchaseRepositoryProvider).saveLocalDraft(draft);
     ref.invalidate(purchaseDraftsProvider);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('PO saved as local draft.')),
-    );
+    ToastService.success('PO saved as local draft.');
   }
 
   void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: AppColors.error),
-    );
+    ToastService.error(msg);
   }
 
   @override

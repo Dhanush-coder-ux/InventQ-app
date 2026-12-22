@@ -169,6 +169,7 @@ class ProductVariantModel {
   final Map<String, String> attributes; // e.g. {'Color': 'Black', 'Size': 'XL'}
   final double sellingPrice;
   final double costPrice;
+  final bool costPriceIsDefault;
   final double? mrp;
   final double stock;
   final double reorderPoint;
@@ -181,6 +182,7 @@ class ProductVariantModel {
     required this.attributes,
     required this.sellingPrice,
     required this.costPrice,
+    this.costPriceIsDefault = false,
     this.mrp,
     this.stock = 0,
     this.reorderPoint = 1,
@@ -200,6 +202,7 @@ class ProductVariantModel {
     double? sellingPrice,
     double? costPrice,
     double? mrp,
+    bool clearMrp = false,
     double? stock,
     double? reorderPoint,
     bool? isActive,
@@ -211,7 +214,8 @@ class ProductVariantModel {
       attributes: attributes ?? this.attributes,
       sellingPrice: sellingPrice ?? this.sellingPrice,
       costPrice: costPrice ?? this.costPrice,
-      mrp: mrp ?? this.mrp,
+      costPriceIsDefault: costPrice == null && costPriceIsDefault,
+      mrp: clearMrp ? null : mrp ?? this.mrp,
       stock: stock ?? this.stock,
       reorderPoint: reorderPoint ?? this.reorderPoint,
       isActive: isActive ?? this.isActive,
@@ -350,6 +354,7 @@ class ProductModel {
   final double sellingPrice; // ALWAYS Inclusive of GST
   final double? onlineSellingPrice;
   final double costPrice;
+  final bool costPriceIsDefault;
   final bool buyPriceTaxInclusive;
   final double gstRate; // 0, 5, 12, 18, 28
 
@@ -361,6 +366,8 @@ class ProductModel {
 
   // Stock & Inventory
   final bool trackStock;
+  /// `'UNLIMITED'` or `'LIMITED'` when [trackStock] is `false`.
+  final String? notTrackedType;
   final double openingStock;
   final double currentStock;
   final double reorderPoint;
@@ -401,6 +408,7 @@ class ProductModel {
     required this.sellingPrice,
     this.onlineSellingPrice,
     required this.costPrice,
+    this.costPriceIsDefault = false,
     this.buyPriceTaxInclusive = false,
     this.gstRate = 0.0,
     this.discountType = 'percent',
@@ -408,6 +416,7 @@ class ProductModel {
     this.discountAmount = 0.0,
     this.offerValidUntil,
     this.trackStock = true,
+    this.notTrackedType,
     this.openingStock = 0.0,
     this.currentStock = 0.0,
     this.reorderPoint = 1.0,
@@ -449,12 +458,19 @@ class ProductModel {
     return currentStock;
   }
 
-  bool get isOutOfStock => trackStock && effectiveStock <= 0;
+  bool get isLimitedNonTracked =>
+      !trackStock && (notTrackedType ?? '').toUpperCase() == 'LIMITED';
+
+  bool get isUnlimitedNonTracked => !trackStock && !isLimitedNonTracked;
+
+  bool get isOutOfStock => (trackStock || isLimitedNonTracked) && effectiveStock <= 0;
   bool get isLowStock =>
-      trackStock && effectiveStock > 0 && effectiveStock <= reorderPoint;
+      (trackStock || isLimitedNonTracked) &&
+      effectiveStock > 0 &&
+      effectiveStock <= reorderPoint;
 
   String get stockStatusText {
-    if (!trackStock) return 'Service / Non-Stocked';
+    if (isUnlimitedNonTracked) return 'Unlimited';
     if (isOutOfStock) return 'Out of Stock';
     if (isLowStock) return 'Low Stock';
     return 'In Stock';
@@ -501,6 +517,7 @@ class ProductModel {
     double? discountAmount,
     DateTime? offerValidUntil,
     bool? trackStock,
+    String? notTrackedType,
     double? openingStock,
     double? currentStock,
     double? reorderPoint,
@@ -537,6 +554,7 @@ class ProductModel {
       sellingPrice: sellingPrice ?? this.sellingPrice,
       onlineSellingPrice: onlineSellingPrice ?? this.onlineSellingPrice,
       costPrice: costPrice ?? this.costPrice,
+      costPriceIsDefault: costPrice == null && costPriceIsDefault,
       buyPriceTaxInclusive: buyPriceTaxInclusive ?? this.buyPriceTaxInclusive,
       gstRate: gstRate ?? this.gstRate,
       discountType: discountType ?? this.discountType,
@@ -544,6 +562,7 @@ class ProductModel {
       discountAmount: discountAmount ?? this.discountAmount,
       offerValidUntil: offerValidUntil ?? this.offerValidUntil,
       trackStock: trackStock ?? this.trackStock,
+      notTrackedType: notTrackedType ?? this.notTrackedType,
       openingStock: openingStock ?? this.openingStock,
       currentStock: currentStock ?? this.currentStock,
       reorderPoint: reorderPoint ?? this.reorderPoint,
@@ -589,6 +608,7 @@ class ProductModel {
         'discountAmount': discountAmount,
         'offerValidUntil': offerValidUntil?.toIso8601String(),
         'trackStock': trackStock,
+        'notTrackedType': notTrackedType,
         'openingStock': openingStock,
         'currentStock': currentStock,
         'reorderPoint': reorderPoint,
@@ -638,6 +658,7 @@ class ProductModel {
           ? DateTime.tryParse(json['offerValidUntil'] as String)
           : null,
       trackStock: json['trackStock'] as bool? ?? true,
+      notTrackedType: json['notTrackedType'] as String?,
       openingStock: (json['openingStock'] as num?)?.toDouble() ?? 0.0,
       currentStock: (json['currentStock'] as num?)?.toDouble() ?? 0.0,
       reorderPoint: (json['reorderPoint'] as num?)?.toDouble() ?? 1.0,

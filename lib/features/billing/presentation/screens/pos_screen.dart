@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -49,6 +50,9 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(posControllerProvider.select((state) => state.errorMessage), (_, error) {
+      if (error != null) ToastService.error(error);
+    });
     final posState = ref.watch(posControllerProvider);
     final posNotifier = ref.read(posControllerProvider.notifier);
     final itemsCount = posState.items.length;
@@ -68,9 +72,7 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
             onPressed: () async {
               await posNotifier.cancelCurrentSessionAndReset();
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Fresh billing session initialized')),
-              );
+              ToastService.info('Fresh billing session initialized');
             },
           ),
         ],

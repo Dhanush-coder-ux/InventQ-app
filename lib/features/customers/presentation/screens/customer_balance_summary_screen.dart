@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -166,14 +167,7 @@ class _CustomerBalanceSummaryScreenState
 
   Future<void> _deleteSingle(CustomerModel customer) async {
     if (customer.hasOutstanding) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Clear ₹${customer.outstanding.toStringAsFixed(2)} outstanding before deleting ${customer.name}.',
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Clear ₹${customer.outstanding.toStringAsFixed(2)} outstanding before deleting ${customer.name}.');
       return;
     }
     final confirmed = await confirmBulkDeleteDialog(
@@ -187,18 +181,11 @@ class _CustomerBalanceSummaryScreenState
       ref.invalidate(customersListProvider);
       ref.invalidate(customerDirectoryStatsProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${customer.name} deleted.')),
-        );
+        ToastService.success('${customer.name} deleted.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Delete failed: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error('Delete failed: $e');
       }
     }
   }
@@ -226,18 +213,11 @@ class _CustomerBalanceSummaryScreenState
           _selectedIds.clear();
           _selectionMode = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Deleted $count customer(s).')),
-        );
+        ToastService.success('Deleted $count customer(s).');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Bulk delete failed: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error('Bulk delete failed: $e');
       }
     } finally {
       if (mounted) setState(() => _bulkDeleting = false);
@@ -306,6 +286,7 @@ class _CustomerBalanceSummaryScreenState
                           Expanded(
                             child: StatCard(
                               title: 'Total Customers',
+                              onTap: () => ref.read(customerListFilterProvider.notifier).state = CustomerFilter.all,
                               value: '${stats.totalCount}',
                               subtitle: 'Active ledger directory',
                               icon: Icons.people_alt_outlined,
@@ -316,12 +297,13 @@ class _CustomerBalanceSummaryScreenState
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: StatCard(
-                              title: 'Total Outstanding',
-                              value: _inrCompact.format(stats.totalOutstanding),
-                              subtitle: '${stats.outstandingCount} pending dues',
-                              icon: Icons.account_balance_wallet_outlined,
-                              iconColor: AppColors.error,
-                              iconBgColor: AppColors.errorBg,
+                              title: 'Active Customers',
+                              onTap: () => ref.read(customerListFilterProvider.notifier).state =
+                                  activeFilter == CustomerFilter.active ? CustomerFilter.all : CustomerFilter.active,
+                              value: '${stats.activeCount}',
+                              icon: Icons.people_outline,
+                              iconColor: AppColors.success,
+                              iconBgColor: AppColors.successBg,
                             ),
                           ),
                         ],
@@ -331,10 +313,12 @@ class _CustomerBalanceSummaryScreenState
                         children: [
                           Expanded(
                             child: StatCard(
-                              title: 'Credit Customers',
-                              value: '${stats.creditEnabledCount}',
-                              subtitle: 'With Khata limit',
-                              icon: Icons.verified_user_outlined,
+                              title: 'Outstanding Customers',
+                              titleMaxLines: 2,
+                              onTap: () => ref.read(customerListFilterProvider.notifier).state =
+                                  activeFilter == CustomerFilter.outstanding ? CustomerFilter.all : CustomerFilter.outstanding,
+                              value: '${stats.outstandingCount}',
+                              icon: Icons.account_balance_wallet_outlined,
                               iconColor: AppColors.info,
                               iconBgColor: AppColors.infoBg,
                             ),
@@ -342,9 +326,10 @@ class _CustomerBalanceSummaryScreenState
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: StatCard(
-                              title: 'Total Credit Limit',
-                              value: _inrCompact.format(stats.totalCreditLimit),
-                              subtitle: 'Approved exposure',
+                              title: 'Outstanding Balance',
+                              onTap: () => ref.read(customerListFilterProvider.notifier).state =
+                                  activeFilter == CustomerFilter.outstanding ? CustomerFilter.all : CustomerFilter.outstanding,
+                              value: stats.totalOutstanding == null ? '—' : _inrCompact.format(stats.totalOutstanding),
                               icon: Icons.credit_score_outlined,
                               iconColor: AppColors.success,
                               iconBgColor: AppColors.successBg,

@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,7 +41,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
 
   String _customerType = 'Normal';
   bool _canHaveCredit = false;
-  String _creditTerms = '7_DAYS';
+  String _creditTerms = '30_DAYS';
   bool _loadingInitial = false;
   bool _submitting = false;
   CustomerModel? _existingCustomer;
@@ -197,23 +198,13 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     final email = normalizeOptionalString(_emailController.text);
 
     if (phone == null && email == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please provide at least a mobile number or email address'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Please provide at least a mobile number or email address');
       return;
     }
 
     final limit = double.tryParse(_creditLimitController.text.trim()) ?? 0.0;
     if (_canHaveCredit && limit <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Credit limit must be greater than 0 when credit is enabled'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Credit limit must be greater than 0 when credit is enabled');
       return;
     }
 
@@ -278,23 +269,13 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
       ref.invalidate(customerSearchResultsProvider);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isEdit ? 'Customer updated' : 'Customer created'),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        ToastService.success(isEdit ? 'Customer updated' : 'Customer created');
         context.pop(saved);
       }
     } catch (e) {
       if (mounted) {
         setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error(e.toString().replaceFirst('Invalid argument(s): ', ''));
       }
     }
   }
@@ -439,8 +420,12 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                             Expanded(
                               child: AppTextField(
                                 controller: _cityController,
-                                label: 'City',
+                                label: isEdit ? 'City' : 'City *',
                                 hint: 'Bengaluru',
+                                validator: (value) =>
+                                    !isEdit && (value?.trim().isEmpty ?? true)
+                                    ? 'City is required'
+                                    : null,
                               ),
                             ),
                             const SizedBox(width: AppSpacing.sm),
@@ -520,6 +505,11 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                             ),
                             items: const [
                               DropdownMenuItem(value: '7_DAYS', child: Text('7 Days')),
+                              DropdownMenuItem(value: '15_DAYS', child: Text('15 Days')),
+                              DropdownMenuItem(value: '30_DAYS', child: Text('30 Days')),
+                              DropdownMenuItem(value: '45_DAYS', child: Text('45 Days')),
+                              DropdownMenuItem(value: '60_DAYS', child: Text('60 Days')),
+                              DropdownMenuItem(value: '90_DAYS', child: Text('90 Days')),
                             ],
                             onChanged: (v) {
                               if (v != null) setState(() => _creditTerms = v);

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
@@ -5,14 +6,18 @@ import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
+import '../../../settings/data/mappers/settings_dto_mapper.dart';
+import '../../../settings/data/models/settings_model.dart';
 import '../mappers/product_dto_mapper.dart';
 import '../models/product_filter.dart';
 import '../models/product_model.dart';
 import 'product_repository.dart';
 
-/// Live HTTP implementation of [IProductRepository] wired to
-/// `Hyperlocal-Inventory-Service` (`/inventories/*`) and
-/// `Hyperlocal-Utility-Service` (`/utilities/shop-categories`, `/utilities/shop-units`).
+/// Live HTTP implementation of [IProductRepository] backed by
+/// `inventq-product-service` (`/products/*`), `inventq-inventory-service`
+/// (`/inventory/*` for stock/pricing), `inventq-utility-service`
+/// (`/catalog/*` categories & units, `/custom-fields/values/*`), and
+/// `inventq-stockmovement-service` (`/stock-movements/*` history).
 class ApiProductRepository implements IProductRepository {
   final ApiClient _apiClient;
   final String? Function() _shopIdGetter;
@@ -26,8 +31,8 @@ class ApiProductRepository implements IProductRepository {
   ApiProductRepository({
     required ApiClient apiClient,
     required String? Function() shopIdGetter,
-  })  : _apiClient = apiClient,
-        _shopIdGetter = shopIdGetter;
+  }) : _apiClient = apiClient,
+       _shopIdGetter = shopIdGetter;
 
   String _requireShopId() {
     final id = _shopIdGetter()?.trim() ?? '';
@@ -39,42 +44,127 @@ class ApiProductRepository implements IProductRepository {
     return id;
   }
 
+  String _newIdempotencyKey() {
+    final rand = Random.secure();
+    final suffix = List.generate(
+      8,
+      (_) => rand.nextInt(36).toRadixString(36),
+    ).join();
+    return 'mob-${DateTime.now().microsecondsSinceEpoch}-$suffix';
+  }
+
+  Map<String, List<Map<String, dynamic>>> _groupInventoryByProduct(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final out = <String, List<Map<String, dynamic>>>{};
+    for (final row in rows) {
+      final pid = (row['product_id'] ?? '').toString().trim();
+      if (pid.isEmpty) continue;
+      out.putIfAbsent(pid, () => <Map<String, dynamic>>[]).add(row);
+    }
+    return out;
+  }
+
   @override
   Future<List<ProductModel>> getProducts({ProductFilter? filter}) async {
     final shopId = _requireShopId();
     await _ensureCatalogMetadataLoaded(shopId);
 
-    final q = (filter?.query ?? '').trim();
-    final raw = await _apiClient.get(
-      '${ApiEndpoints.inventories}/by/shop/$shopId',
-      queryParameters: {
-        'limit': '200',
-        'offset': '1',
-        'include_serialno': 'true',
-        if (filter?.activeOnly == true) 'active': 'true',
-        if (filter?.excludeNonTracking == true) 'exclude_non_tracking': 'true',
-        if (q.isNotEmpty) 'q': q,
-      },
+    final results = await Future.wait<dynamic>([
+      _apiClient.get(
+        ApiEndpoints.productsByShop(shopId),
+        queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+      ),
+      _apiClient.get(
+        ApiEndpoints.inventoryByShop(shopId),
+        queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+      ),
+    ]);
+
+    final inventoryByProduct = _groupInventoryByProduct(
+      ApiResponseParser.extractList(results[1]),
     );
 
-    final items = ApiResponseParser.extractList(raw)
-        .map(
-          (item) => ProductDtoMapper.fromBackendJson(
-            item,
-            categoryNamesById: _categoryIdToName,
-            unitNamesById: _unitIdToName,
-          ),
-        )
-        .toList();
+    final items = <ProductModel>[];
+    for (final raw in ApiResponseParser.extractList(results[0])) {
+      if (filter?.activeOnly == true && raw['is_active'] != true) continue;
+      if (filter?.inactiveOnly == true && raw['is_active'] != false) continue;
+      final pid = (raw['id'] ?? '').toString();
+      items.add(
+        ProductDtoMapper.fromBackendJson(
+          <String, dynamic>{
+            ...raw,
+            '_inventory_items': inventoryByProduct[pid] ?? const [],
+          },
+          categoryNamesById: _categoryIdToName,
+          unitNamesById: _unitIdToName,
+        ),
+      );
+    }
 
-    _cachedBrands = items
-        .map((p) => p.brand.trim())
-        .where((b) => b.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    _cachedBrands =
+        items
+            .map((p) => p.brand.trim())
+            .where((b) => b.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
 
     return _applyFilterAndSort(items, filter);
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchInventoryForProduct(
+    String shopId,
+    String productId,
+  ) async {
+    try {
+      final res = await _apiClient.get(
+        ApiEndpoints.inventoryByProduct(productId),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
+      );
+      final map = ApiResponseParser.extractMap(res);
+      if (map == null) return const [];
+      final inventory = map['inventory'];
+      if (inventory is Map) {
+        return <Map<String, dynamic>>[Map<String, dynamic>.from(inventory)];
+      }
+      final variants = map['variants'];
+      if (variants is List) {
+        return variants
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      if (map.containsKey('product_id') && map.containsKey('id')) {
+        return <Map<String, dynamic>>[map];
+      }
+      return const [];
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
+  }
+
+  Future<List<StockMovementModel>> _fetchProductMovements(
+    String shopId,
+    String productId,
+  ) async {
+    try {
+      final res = await _apiClient.get(
+        ApiEndpoints.stockMovementsByShop(shopId),
+        queryParameters: <String, dynamic>{
+          'product_id': productId,
+          'limit': 100,
+          'offset': 0,
+        },
+      );
+      return ProductDtoMapper.stockMovementsFromProductHistory(
+        ApiResponseParser.extractList(res),
+        productId: productId,
+      );
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
@@ -83,62 +173,23 @@ class ApiProductRepository implements IProductRepository {
     await _ensureCatalogMetadataLoaded(shopId);
     try {
       final raw = await _apiClient.get(
-        '${ApiEndpoints.inventories}/by/id/$shopId/$id',
-        queryParameters: {'include_serialno': 'true'},
+        ApiEndpoints.productById(id),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
       );
       final map = ApiResponseParser.extractMap(raw);
       if (map == null) return null;
 
-      final baseModel = ProductDtoMapper.fromBackendJson(
-        map,
+      final inventoryItems = await _fetchInventoryForProduct(shopId, id);
+      final base = ProductDtoMapper.fromBackendJson(
+        <String, dynamic>{...map, '_inventory_items': inventoryItems},
         categoryNamesById: _categoryIdToName,
         unitNamesById: _unitIdToName,
       );
-
-      // Enrich product detail with movements, purchases & custom field values.
-      Future<List<Map<String, dynamic>>> safeGetList(
-        String path, {
-        Map<String, dynamic>? queryParameters,
-      }) async {
-        try {
-          final res = await _apiClient.get(path, queryParameters: queryParameters);
-          return ApiResponseParser.extractList(res);
-        } catch (_) {
-          return const [];
-        }
-      }
-
-      final enrichments = await Future.wait<List<Map<String, dynamic>>>([
-        safeGetList('${ApiEndpoints.stockMovAdj}/by/product/$shopId/$id'),
-        safeGetList(
-          '${ApiEndpoints.purchases}/by/product/$shopId/$id',
-          queryParameters: {'exclude_cancel': 'true', 'exclude_draft': 'true'},
-        ),
-        safeGetList('${ApiEndpoints.inventoryCustomFields}/values/$shopId/$id'),
-      ]);
-
-      final movements = ProductDtoMapper.stockMovementsFromProductHistory(
-        enrichments[0],
-        productId: baseModel.id,
-        productName: baseModel.name,
-      );
-      final purchases = ProductDtoMapper.purchaseHistoryFromProductPurchases(
-        enrichments[1],
-        productId: baseModel.id,
-        fallbackCost: baseModel.costPrice,
-      );
-      final cfValues = <String, String>{};
-      for (final row in enrichments[2]) {
-        final fid = (row['field_id'] ?? row['fieldId'] ?? '').toString().trim();
-        if (fid.isNotEmpty) {
-          cfValues[fid] = (row['value'] ?? '').toString();
-        }
-      }
-
-      return baseModel.copyWith(
+      final movements = await _fetchProductMovements(shopId, id);
+      final customValues = await getProductCustomFieldValues(id);
+      return base.copyWith(
         stockMovements: movements,
-        purchaseHistory: purchases,
-        customFieldValues: cfValues,
+        customFieldValues: customValues,
       );
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
@@ -150,8 +201,32 @@ class ApiProductRepository implements IProductRepository {
   Future<ProductModel?> getProductByBarcode(String barcode) async {
     final clean = barcode.trim();
     if (clean.isEmpty) return null;
+    final shopId = _requireShopId();
+    await _ensureCatalogMetadataLoaded(shopId);
 
-    final matches = await getProducts(filter: ProductFilter(query: clean));
+    List<ProductModel> matches;
+    try {
+      final res = await _apiClient.get(
+        ApiEndpoints.productsSearch,
+        queryParameters: <String, dynamic>{
+          'shop_id': shopId,
+          'q': clean,
+          'limit': 50,
+        },
+      );
+      matches = ApiResponseParser.extractList(res)
+          .map(
+            (raw) => ProductDtoMapper.fromBackendJson(
+              raw,
+              categoryNamesById: _categoryIdToName,
+              unitNamesById: _unitIdToName,
+            ),
+          )
+          .toList();
+    } catch (_) {
+      matches = await getProducts(filter: ProductFilter(query: clean));
+    }
+
     final lower = clean.toLowerCase();
     for (final p in matches) {
       if (p.barcode.toLowerCase() == lower || p.sku.toLowerCase() == lower) {
@@ -171,27 +246,16 @@ class ApiProductRepository implements IProductRepository {
   @override
   Future<List<String>> getCategories() async {
     final shopId = _requireShopId();
-    var list = await _fetchCategoriesRaw(shopId);
-    if (list.isEmpty) {
-      await _apiClient.post('${ApiEndpoints.shopCategories}/$shopId', data: {});
-      list = await _fetchCategoriesRaw(shopId);
-    }
-    _indexMetadata(list, _categoryIdToName, _categoryNameToId);
-    final names = _categoryIdToName.values.toSet().toList()..sort();
-    return names;
+    final rows = await _fetchCategoriesRaw(shopId);
+    _indexMetadata(rows, _categoryIdToName, _categoryNameToId);
+    return _categoryIdToName.values.toSet().toList()..sort();
   }
 
   @override
   Future<List<String>> getUnits() async {
-    final shopId = _requireShopId();
-    var list = await _fetchUnitsRaw(shopId);
-    if (list.isEmpty) {
-      await _apiClient.post('${ApiEndpoints.shopUnits}/$shopId', data: {});
-      list = await _fetchUnitsRaw(shopId);
-    }
-    _indexMetadata(list, _unitIdToName, _unitNameToId);
-    final names = _unitIdToName.values.toSet().toList()..sort();
-    return names;
+    final rows = await _fetchUnitsRaw();
+    _indexMetadata(rows, _unitIdToName, _unitNameToId);
+    return _unitIdToName.values.toSet().toList()..sort();
   }
 
   @override
@@ -210,8 +274,8 @@ class ApiProductRepository implements IProductRepository {
   Future<ProductModel> createProduct(ProductModel product) async {
     final shopId = _requireShopId();
     await _ensureCatalogMetadataLoaded(shopId);
-    final categoryId = _resolveCategoryId(product);
-    final unitId = _resolveUnitId(product);
+    final categoryId = _resolveCategoryCode(product);
+    final unitId = _resolveUnitCode(product);
 
     final payload = ProductDtoMapper.toCreatePayload(
       product,
@@ -220,24 +284,56 @@ class ApiProductRepository implements IProductRepository {
       unitId: unitId,
     );
 
-    final raw = await _apiClient.post(ApiEndpoints.inventories, data: payload);
+    final raw = await _apiClient.post(
+      ApiEndpoints.products,
+      data: payload,
+      options: Options(headers: {'X-Idempotency-Key': _newIdempotencyKey()}),
+    );
     final map = ApiResponseParser.extractMap(raw);
     if (map == null) {
       return product.copyWith(categoryId: categoryId, unitId: unitId);
     }
-    return ProductDtoMapper.fromBackendJson(
+
+    final createdId = (map['id'] ?? '').toString().trim();
+    var created = ProductDtoMapper.fromBackendJson(
       map,
       categoryNamesById: _categoryIdToName,
       unitNamesById: _unitIdToName,
     );
+
+    if (createdId.isNotEmpty) {
+      final stockPayloads = ProductDtoMapper.toOpeningStockPayloads(
+        product,
+        shopId: shopId,
+        productId: createdId,
+      );
+      if (stockPayloads.isNotEmpty) {
+        for (final stockPayload in stockPayloads) {
+          await _apiClient.post(
+            ApiEndpoints.inventoryStockIn,
+            data: stockPayload,
+            options: Options(
+              headers: {'X-Idempotency-Key': _newIdempotencyKey()},
+            ),
+          );
+        }
+        await _apiClient.post(
+          ApiEndpoints.productsActivate,
+          data: <String, dynamic>{'product_id': createdId},
+        );
+        final refreshed = await getProductById(createdId);
+        if (refreshed != null) created = refreshed;
+      }
+    }
+    return created;
   }
 
   @override
   Future<ProductModel> updateProduct(ProductModel product) async {
     final shopId = _requireShopId();
     await _ensureCatalogMetadataLoaded(shopId);
-    final categoryId = _resolveCategoryId(product);
-    final unitId = _resolveUnitId(product);
+    final categoryId = _resolveCategoryCode(product);
+    final unitId = _resolveUnitCode(product);
 
     final payload = ProductDtoMapper.toUpdatePayload(
       product,
@@ -246,8 +342,19 @@ class ApiProductRepository implements IProductRepository {
       unitId: unitId,
     );
 
-    final raw = await _apiClient.put(ApiEndpoints.inventories, data: payload);
+    final raw = await _apiClient.patch(
+      ApiEndpoints.productById(product.id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: payload,
+    );
     final map = ApiResponseParser.extractMap(raw);
+    if (product.hasVariants && map?['variants'] is! List) {
+      if (_shopIdGetter() != shopId) {
+        throw StateError('Active shop changed while saving the product.');
+      }
+      final refreshed = await getProductById(product.id);
+      if (refreshed != null) return refreshed;
+    }
     if (map == null) {
       return product.copyWith(
         categoryId: categoryId,
@@ -264,19 +371,23 @@ class ApiProductRepository implements IProductRepository {
 
   @override
   Future<bool> deleteProduct(String id) async {
-    final shopId = _requireShopId();
-    await _apiClient.delete('${ApiEndpoints.inventories}/$shopId/$id');
-    return true;
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting products is not supported by the inventq-product-service API.',
+    );
   }
 
   @override
   Future<void> bulkDeleteProducts(List<String> ids) async {
-    final clean = ids.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    if (clean.isEmpty) return;
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      '${ApiEndpoints.inventories}/$shopId/bulk-delete',
-      data: {'ids': clean},
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Bulk product deletion is not supported by the inventq-product-service API.',
     );
   }
 
@@ -289,35 +400,28 @@ class ApiProductRepository implements IProductRepository {
     int startIndex = 0,
     int endIndex = 50,
   }) async {
-    final shopId = _requireShopId();
-    final fmt = format.toLowerCase() == 'csv' ? 'csv' : 'xlsx';
-    final body = <String, dynamic>{
-      'shop_id': shopId,
-      'format': fmt,
-      'scope': scope,
-      if (filter != null && filter.query.isNotEmpty) 'q': filter.query,
-      if (filter?.categoryId != null && filter!.categoryId!.isNotEmpty)
-        'category_id': filter.categoryId,
-      if (filter?.brand != null && filter!.brand!.isNotEmpty)
-        'brand': filter.brand,
-      if (scope == 'visible' && visibleProducts != null)
-        'product_ids': visibleProducts.map((p) => p.id).toList(),
-      if (scope == 'custom') ...{
-        'start': startIndex,
-        'end': endIndex,
-      },
-    };
-    return _apiClient.downloadBytes(
-      '${ApiEndpoints.inventoryExport}/download',
-      data: body,
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Product export/download is not supported by the inventq backend API.',
     );
   }
 
   @override
   Future<List<Map<String, dynamic>>> getProductNames() async {
-    final shopId = _requireShopId();
-    final raw = await _apiClient.get('${ApiEndpoints.inventories}/names/$shopId');
-    return ApiResponseParser.extractList(raw);
+    final products = await getProducts();
+    return products
+        .map(
+          (p) => <String, dynamic>{
+            'id': p.id,
+            'name': p.name,
+            'sku': p.sku,
+            'barcode': p.barcode,
+          },
+        )
+        .toList();
   }
 
   @override
@@ -326,7 +430,7 @@ class ApiProductRepository implements IProductRepository {
     final shopId = _requireShopId();
     await _ensureCatalogMetadataLoaded(shopId);
 
-    final payloads = <Map<String, dynamic>>[];
+    final items = <Map<String, dynamic>>[];
     for (final row in rows) {
       final name = '${row['name'] ?? row['Name'] ?? row['product_name'] ?? ''}'
           .trim();
@@ -335,90 +439,90 @@ class ApiProductRepository implements IProductRepository {
           '${row['category'] ?? row['Category'] ?? row['category_name'] ?? ''}'
               .trim();
       final unitInput =
-          '${row['unit'] ?? row['Unit'] ?? row['unit_name'] ?? 'Pieces'}'
-              .trim();
-      final catId = _categoryNameToId[catInput.toLowerCase()] ??
-          (catInput.isNotEmpty ? catInput : (_categoryIdToName.keys.firstOrNull ?? ''));
-      final unitId = _unitNameToId[unitInput.toLowerCase()] ??
-          (_unitIdToName.keys.firstOrNull ?? '');
+          '${row['unit'] ?? row['Unit'] ?? row['unit_name'] ?? 'pcs'}'.trim();
 
-      final sellPrice = double.tryParse(
+      final categoryCode =
+          _categoryNameToId[catInput.toLowerCase()] ??
+          (catInput.isNotEmpty
+              ? catInput
+              : (_categoryIdToName.keys.firstOrNull ?? 'general'));
+      final unitCode =
+          _unitNameToId[unitInput.toLowerCase()] ??
+          (unitInput.isNotEmpty
+              ? unitInput
+              : (_unitIdToName.keys.firstOrNull ?? 'pcs'));
+
+      final sellPrice =
+          double.tryParse(
             '${row['sell_price'] ?? row['selling_price'] ?? row['Selling Price'] ?? 0}',
           ) ??
           0.0;
-      final buyPrice = double.tryParse(
+      final buyPrice =
+          double.tryParse(
             '${row['buy_price'] ?? row['cost_price'] ?? row['Cost Price'] ?? 0}',
           ) ??
           0.0;
-      final gst = double.tryParse(
-            '${row['gst'] ?? row['gst_rate'] ?? row['GST %'] ?? 18}'
-                .replaceAll('%', ''),
+      final gst =
+          double.tryParse(
+            '${row['gst'] ?? row['gst_rate'] ?? row['GST %'] ?? 0}'.replaceAll(
+              '%',
+              '',
+            ),
           ) ??
-          18.0;
-      final openingStock = double.tryParse(
+          0.0;
+      final openingStock =
+          double.tryParse(
             '${row['opening_stock'] ?? row['stock'] ?? row['Stock'] ?? 0}',
           ) ??
           0.0;
-
       final parsedMrp = double.tryParse('${row['mrp'] ?? row['MRP'] ?? ''}');
       final effectiveMrp = (parsedMrp == null || parsedMrp <= 0)
           ? (sellPrice > 0 ? sellPrice : null)
           : (sellPrice > parsedMrp ? sellPrice : parsedMrp);
 
-      payloads.add({
-        'shop_id': shopId,
+      items.add(<String, dynamic>{
         'name': name,
-        'description': '${row['description'] ?? row['Description'] ?? name}'.trim(),
         'brand': '${row['brand'] ?? row['Brand'] ?? ''}'.trim(),
-        'category_id': catId,
-        if (catInput.isNotEmpty) 'category_name': catInput,
-        'unit_id': unitId,
-        if (unitInput.isNotEmpty) 'unit_name': unitInput,
-        'sku': '${row['sku'] ?? row['SKU'] ?? ''}'.trim(),
-        'barcode': '${row['barcode'] ?? row['Barcode'] ?? ''}'.trim(),
-        'hsn_code': '${row['hsn'] ?? row['hsn_code'] ?? row['HSN'] ?? ''}'.trim(),
-        'mrp': ?effectiveMrp,
-        'sell_price': sellPrice,
-        'buy_price': buyPrice,
-        'gst': '${gst.toStringAsFixed(gst == gst.roundToDouble() ? 0 : 1)}%',
+        'category': categoryCode,
+        'unit': unitCode,
+        'description': '${row['description'] ?? row['Description'] ?? name}'
+            .trim(),
+        'mrp': effectiveMrp,
+        'product_type': 'SIMPLE',
         'have_tracking': true,
-        'stocks': openingStock,
-        'opening_stock': openingStock,
-        'is_active': openingStock > 0,
-        'type_infos': const <String, dynamic>{
-          'has_variant': false,
-          'has_batch': false,
-          'has_serialno': false,
-        },
-        'reorder_point':
-            double.tryParse('${row['reorder_point'] ?? row['Reorder Point'] ?? 5}') ??
-                5.0,
+        'gst_percent': gst,
+        'qty': openingStock.round(),
+        'buy_price': buyPrice,
+        'offline_sell_price': sellPrice,
+        'offline_rop':
+            (double.tryParse(
+                      '${row['reorder_point'] ?? row['Reorder Point'] ?? 5}',
+                    ) ??
+                    5)
+                .round(),
       });
     }
 
-    if (payloads.isEmpty) {
+    if (items.isEmpty) {
       throw const ValidationException(
         message: 'No valid product rows found to import.',
       );
     }
 
-    const chunkSize = 100;
-    for (var i = 0; i < payloads.length; i += chunkSize) {
-      final end = (i + chunkSize) > payloads.length ? payloads.length : i + chunkSize;
-      final chunk = payloads.sublist(i, end);
-      await _apiClient.post(
-        '${ApiEndpoints.inventories}/bulk-import',
-        data: chunk,
-      );
-    }
-    return payloads.length;
+    final raw = await _apiClient.post(
+      ApiEndpoints.inventoryBulkImport,
+      data: <String, dynamic>{'shop_id': shopId, 'items': items},
+    );
+    final map = ApiResponseParser.extractMap(raw);
+    final imported = map?['imported_count'];
+    if (imported is num) return imported.toInt();
+    return items.length;
   }
 
   @override
   Future<bool> checkSkuAvailable(String sku, {String? excludeProductId}) async {
     final clean = sku.trim().toLowerCase();
     if (clean.isEmpty) return true;
-
     final matches = await getProducts(filter: ProductFilter(query: sku.trim()));
     return !matches.any((p) {
       if (excludeProductId != null && p.id == excludeProductId) return false;
@@ -429,18 +533,10 @@ class ApiProductRepository implements IProductRepository {
 
   @override
   Future<bool> checkProductNameAvailable(String name) async {
-    final shopId = _requireShopId();
-    final raw = await _apiClient.post(
-      '${ApiEndpoints.inventories}/check-name',
-      data: {'shop_id': shopId, 'name': name.trim()},
-    );
-    final map = ApiResponseParser.extractMap(raw);
-    if (map == null) return true;
-    final available = map['available'] ?? map['is_available'];
-    if (available is bool) return available;
-    final exists = map['exists'] ?? map['is_duplicate'];
-    if (exists is bool) return !exists;
-    return true;
+    final clean = name.trim().toLowerCase();
+    if (clean.isEmpty) return true;
+    final products = await getProducts();
+    return !products.any((p) => p.name.trim().toLowerCase() == clean);
   }
 
   @override
@@ -456,26 +552,20 @@ class ApiProductRepository implements IProductRepository {
       files.add(await ApiClient.multipartFileFromPath(path));
     }
     if (files.isEmpty) return const [];
-    final formData = FormData.fromMap({
-      'shop_id': shopId,
-      'product_id': productId,
-      'files': files,
-    });
+
+    final formData = FormData.fromMap(<String, dynamic>{'files': files});
     final raw = await _apiClient.postMultipart(
-      '${ApiEndpoints.inventories}/upload/images',
+      ApiEndpoints.productImages(productId),
       formData: formData,
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
     final map = ApiResponseParser.extractMap(raw);
-    if (map != null) {
-      final urls = map['urls'] ?? map['images'] ?? map['image_url'];
-      if (urls is List) {
-        return urls
-            .map((e) => e?.toString().trim() ?? '')
-            .where((s) => s.isNotEmpty)
-            .toList();
-      }
-      final single = (map['image_url'] ?? map['url'] ?? '').toString().trim();
-      if (single.isNotEmpty && single != 'true') return [single];
+    final urls = map?['image_urls'];
+    if (urls is List) {
+      return urls
+          .map((e) => e?.toString().trim() ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
     }
     final refreshed = await getProductById(productId);
     return refreshed?.imageUrls ?? const [];
@@ -483,17 +573,40 @@ class ApiProductRepository implements IProductRepository {
 
   @override
   Future<void> deleteProductImages(String productId, List<String> urls) async {
-    final shopId = _requireShopId();
-    final cleanUrls = urls.where((u) => u.trim().isNotEmpty).toList();
-    if (cleanUrls.isEmpty) return;
-    await _apiClient.delete(
-      '${ApiEndpoints.inventories}/upload/images',
-      data: {
-        'shop_id': shopId,
-        'product_id': productId,
-        'urls': cleanUrls,
-      },
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting product images is not supported; upload replacements with replace=true instead.',
     );
+  }
+
+  Future<Map<String, dynamic>> _fetchRawCustomFieldValues(
+    String shopId,
+    String productId,
+  ) async {
+    final res = await _apiClient.get(
+      ApiEndpoints.customFieldValuesByEntity('product', productId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+    );
+    final map = ApiResponseParser.extractMap(res) ?? <String, dynamic>{};
+    final values = map['values'];
+    return values is Map
+        ? Map<String, dynamic>.from(values)
+        : <String, dynamic>{};
+  }
+
+  Future<List<CustomFieldDefinition>> _fetchCustomFieldDefinitions(
+    String shopId,
+  ) async {
+    final res = await _apiClient.get(
+      ApiEndpoints.customFieldDefinitionsByShop(shopId),
+      queryParameters: <String, dynamic>{'entity_type': 'product'},
+    );
+    return ApiResponseParser.extractList(
+      res,
+    ).map(SettingsDtoMapper.customFieldFromApi).toList();
   }
 
   @override
@@ -502,17 +615,16 @@ class ApiProductRepository implements IProductRepository {
   ) async {
     final shopId = _requireShopId();
     try {
-      final raw = await _apiClient.get(
-        '${ApiEndpoints.inventoryCustomFields}/values/$shopId/$productId',
-      );
-      final out = <String, String>{};
-      for (final row in ApiResponseParser.extractList(raw)) {
-        final fid = (row['field_id'] ?? row['fieldId'] ?? '').toString().trim();
-        if (fid.isNotEmpty) {
-          out[fid] = (row['value'] ?? '').toString();
-        }
-      }
-      return out;
+      final rawValues = await _fetchRawCustomFieldValues(shopId, productId);
+      final defs = await _fetchCustomFieldDefinitions(shopId);
+      final keyToId = <String, String>{
+        for (final d in defs)
+          if (d.fieldName.isNotEmpty && d.id.isNotEmpty) d.fieldName: d.id,
+      };
+      return <String, String>{
+        for (final e in rawValues.entries)
+          keyToId[e.key] ?? e.key: e.value?.toString() ?? '',
+      };
     } catch (_) {
       return const {};
     }
@@ -525,16 +637,35 @@ class ApiProductRepository implements IProductRepository {
   ) async {
     final shopId = _requireShopId();
     if (values.isEmpty) return;
-    final list = values.entries
-        .map((e) => {'field_id': e.key, 'value': e.value})
-        .toList();
+
+    final defs = await _fetchCustomFieldDefinitions(shopId);
+    final idToKey = <String, String>{
+      for (final d in defs)
+        if (d.id.isNotEmpty && d.fieldName.isNotEmpty) d.id: d.fieldName,
+    };
+
+    final merged = await _fetchRawCustomFieldValues(shopId, productId);
+    for (final e in values.entries) {
+      merged[idToKey[e.key] ?? e.key] = e.value;
+    }
+    if (merged.isEmpty) return;
+
+    final raw = await _apiClient.get(
+      ApiEndpoints.productById(productId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+    );
+    final category = (ApiResponseParser.extractMap(raw)?['category'] ?? '')
+        .toString()
+        .trim();
+
     await _apiClient.post(
-      '${ApiEndpoints.inventoryCustomFields}/values/bulk',
-      data: {
+      ApiEndpoints.customFieldValues,
+      data: <String, dynamic>{
         'shop_id': shopId,
-        'product_id': productId,
-        'value_infos': list,
-        'values': list,
+        'entity_type': 'product',
+        'entity_id': productId,
+        if (category.isNotEmpty) 'category': category,
+        'values': merged,
       },
     );
   }
@@ -548,7 +679,7 @@ class ApiProductRepository implements IProductRepository {
     }
     if (_unitIdToName.isEmpty) {
       try {
-        final units = await _fetchUnitsRaw(shopId);
+        final units = await _fetchUnitsRaw();
         _indexMetadata(units, _unitIdToName, _unitNameToId);
       } catch (_) {}
     }
@@ -556,17 +687,14 @@ class ApiProductRepository implements IProductRepository {
 
   Future<List<Map<String, dynamic>>> _fetchCategoriesRaw(String shopId) async {
     final raw = await _apiClient.get(
-      ApiEndpoints.shopCategories,
-      queryParameters: {'shop_id': shopId, 'limit': '100'},
+      ApiEndpoints.catalogProductCategories,
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
     return ApiResponseParser.extractList(raw);
   }
 
-  Future<List<Map<String, dynamic>>> _fetchUnitsRaw(String shopId) async {
-    final raw = await _apiClient.get(
-      ApiEndpoints.shopUnits,
-      queryParameters: {'shop_id': shopId, 'limit': '100'},
-    );
+  Future<List<Map<String, dynamic>>> _fetchUnitsRaw() async {
+    final raw = await _apiClient.get(ApiEndpoints.catalogUnits);
     return ApiResponseParser.extractList(raw);
   }
 
@@ -578,7 +706,9 @@ class ApiProductRepository implements IProductRepository {
     idToName.clear();
     nameToId.clear();
     for (final row in rawList) {
-      final id = (row['id'] ?? row['_id'] ?? '').toString().trim();
+      final id = (row['code'] ?? row['id'] ?? row['_id'] ?? '')
+          .toString()
+          .trim();
       final name = (row['name'] ?? row['short_name'] ?? '').toString().trim();
       if (id.isNotEmpty && name.isNotEmpty) {
         idToName[id] = name;
@@ -587,40 +717,34 @@ class ApiProductRepository implements IProductRepository {
     }
   }
 
-  String _resolveCategoryId(ProductModel product) {
-    if (_categoryIdToName.containsKey(product.categoryId)) {
-      return product.categoryId;
-    }
+  String _resolveCategoryCode(ProductModel product) {
+    final id = product.categoryId.trim();
+    if (_categoryIdToName.containsKey(id)) return id;
     final byName = _categoryNameToId[product.categoryName.trim().toLowerCase()];
     if (byName != null) return byName;
-    if (!product.categoryId.startsWith('cat-') && product.categoryId.trim().isNotEmpty) {
-      return product.categoryId;
-    }
+    if (id.isNotEmpty) return id;
     if (_categoryIdToName.isNotEmpty) {
       throw ValidationException(
         message:
             'Category "${product.categoryName}" is not configured for this shop. Please select or create a valid category.',
       );
     }
-    return product.categoryId;
+    return 'general';
   }
 
-  String _resolveUnitId(ProductModel product) {
-    if (_unitIdToName.containsKey(product.unitId)) {
-      return product.unitId;
-    }
+  String _resolveUnitCode(ProductModel product) {
+    final id = product.unitId.trim();
+    if (_unitIdToName.containsKey(id)) return id;
     final byName = _unitNameToId[product.unitName.trim().toLowerCase()];
     if (byName != null) return byName;
-    if (!product.unitId.startsWith('unit-') && product.unitId.trim().isNotEmpty) {
-      return product.unitId;
-    }
+    if (id.isNotEmpty) return id;
     if (_unitIdToName.isNotEmpty) {
       throw ValidationException(
         message:
             'Unit "${product.unitName}" is not configured for this shop. Please select or create a valid unit.',
       );
     }
-    return product.unitId;
+    return 'pcs';
   }
 
   List<ProductModel> _applyFilterAndSort(
@@ -630,6 +754,8 @@ class ApiProductRepository implements IProductRepository {
     if (filter == null) return items;
 
     final filtered = items.where((p) {
+      if (filter.excludeNonTracking && !p.trackStock) return false;
+      if (filter.untrackedOnly && p.trackStock) return false;
       if (filter.query.isNotEmpty) {
         final q = filter.query.toLowerCase();
         final matchesName = p.name.toLowerCase().contains(q);
@@ -670,7 +796,9 @@ class ApiProductRepository implements IProductRepository {
         case TrackingFilterType.all:
           break;
         case TrackingFilterType.simple:
-          if (p.hasVariants || p.batchTracking || p.serialTracking) return false;
+          if (p.hasVariants || p.batchTracking || p.serialTracking) {
+            return false;
+          }
           break;
         case TrackingFilterType.variants:
           if (!p.hasVariants) return false;
@@ -688,10 +816,14 @@ class ApiProductRepository implements IProductRepository {
 
     switch (filter.sortBy) {
       case ProductSortBy.nameAsc:
-        filtered.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        filtered.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
         break;
       case ProductSortBy.nameDesc:
-        filtered.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+        filtered.sort(
+          (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+        );
         break;
       case ProductSortBy.stockLowHigh:
         filtered.sort((a, b) => a.effectiveStock.compareTo(b.effectiveStock));

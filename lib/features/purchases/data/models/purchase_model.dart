@@ -145,7 +145,8 @@ enum MarginInputMode {
 enum PurchaseKpiTab {
   all,
   outstanding,
-  returns;
+  returns,
+  cancelled;
 
   String get label {
     switch (this) {
@@ -155,6 +156,8 @@ enum PurchaseKpiTab {
         return 'Outstanding';
       case PurchaseKpiTab.returns:
         return 'Returns';
+      case PurchaseKpiTab.cancelled:
+        return 'Purchase Canceled';
     }
   }
 }
@@ -185,6 +188,7 @@ class PurchaseItemModel {
   final double? stocksAfter;
 
   final double buyPrice;
+  final bool buyPriceIsDefault;
   final double sellingPrice;
   final double? mrp;
   final double gstRate;
@@ -223,6 +227,7 @@ class PurchaseItemModel {
     this.stocksBefore,
     this.stocksAfter,
     this.buyPrice = 0.0,
+    this.buyPriceIsDefault = false,
     this.sellingPrice = 0.0,
     this.mrp,
     this.gstRate = 18.0,
@@ -306,6 +311,7 @@ class PurchaseItemModel {
       stocksBefore: stocksBefore ?? this.stocksBefore,
       stocksAfter: stocksAfter ?? this.stocksAfter,
       buyPrice: buyPrice ?? this.buyPrice,
+      buyPriceIsDefault: buyPrice == null && buyPriceIsDefault,
       sellingPrice: sellingPrice ?? this.sellingPrice,
       mrp: clearMrp ? null : (mrp ?? this.mrp),
       gstRate: gstRate ?? this.gstRate,

@@ -17,6 +17,7 @@ abstract class IInventoryRepository {
   Future<StockMovementRecord?> getStockMovementById(String id);
   Future<Map<String, int>> getInventorySummaryMetrics();
   Future<void> submitStockAdjustment(StockAdjustmentSubmission adjustment);
+  Future<int> bulkImportInventory(List<Map<String, dynamic>> rows);
 
   /// Updates stock levels and logs a StockMovementRecord for purchase,
   /// GRN receipt, edit delta, return, or cancellation workflows.

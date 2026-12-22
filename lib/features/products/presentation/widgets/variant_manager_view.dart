@@ -12,6 +12,8 @@ class VariantManagerView extends StatefulWidget {
   final double defaultSellingPrice;
   final double defaultCostPrice;
   final double? defaultMrp;
+  final bool trackStock;
+  final bool showOpeningStock;
   final List<ProductVariantModel> initialVariants;
   final ValueChanged<List<ProductVariantModel>> onVariantsChanged;
 
@@ -21,6 +23,8 @@ class VariantManagerView extends StatefulWidget {
     required this.defaultSellingPrice,
     required this.defaultCostPrice,
     this.defaultMrp,
+    this.trackStock = false,
+    this.showOpeningStock = true,
     required this.initialVariants,
     required this.onVariantsChanged,
   });
@@ -37,11 +41,13 @@ class _VariantManagerViewState extends State<VariantManagerView> {
   String? _selectedAttrForVal;
 
   late List<ProductVariantModel> _variants;
+  late final Set<String> _initialVariantIds;
 
   @override
   void initState() {
     super.initState();
     _variants = List.from(widget.initialVariants);
+    _initialVariantIds = _variants.map((variant) => variant.id).toSet();
     _extractAttributesFromInitial();
   }
 
@@ -376,7 +382,15 @@ class _VariantManagerViewState extends State<VariantManagerView> {
   }
 
   Widget _buildVariantRow(int index, ProductVariantModel v) {
+    final isExisting = _initialVariantIds.contains(v.id);
+    String priceText(double value) => value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toString();
+    final sellingPrice = priceText(v.sellingPrice);
+    final costPrice = priceText(v.costPrice);
+    final stock = v.stock.toInt().toString();
     return AppCard(
+      key: ValueKey(v.id),
       padding: const EdgeInsets.all(AppSpacing.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -420,32 +434,44 @@ class _VariantManagerViewState extends State<VariantManagerView> {
             children: [
               Expanded(
                 child: TextFormField(
-                  initialValue: v.sellingPrice.toStringAsFixed(0),
-                  decoration: const InputDecoration(labelText: 'Sell Price (₹)'),
-                  keyboardType: TextInputType.number,
+                  initialValue: isExisting ? sellingPrice : null,
+                  decoration: InputDecoration(
+                    labelText: 'Sell Price (₹)',
+                    hintText: isExisting ? null : sellingPrice,
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   onChanged: (val) {
                     final d = double.tryParse(val) ?? v.sellingPrice;
                     _updateVariant(index, v.copyWith(sellingPrice: d));
                   },
                 ),
               ),
+              if (!widget.trackStock) ...[
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: TextFormField(
-                  initialValue: v.costPrice.toStringAsFixed(0),
-                  decoration: const InputDecoration(labelText: 'Cost Price (₹)'),
-                  keyboardType: TextInputType.number,
+                  initialValue: isExisting ? costPrice : null,
+                  decoration: InputDecoration(
+                    labelText: 'Cost Price (₹)',
+                    hintText: isExisting ? null : costPrice,
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   onChanged: (val) {
                     final d = double.tryParse(val) ?? v.costPrice;
                     _updateVariant(index, v.copyWith(costPrice: d));
                   },
                 ),
               ),
+              ],
+              if (widget.showOpeningStock) ...[
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: TextFormField(
-                  initialValue: v.stock.toInt().toString(),
-                  decoration: const InputDecoration(labelText: 'Stock'),
+                  initialValue: isExisting ? stock : null,
+                  decoration: InputDecoration(
+                    labelText: 'Stock',
+                    hintText: isExisting ? null : stock,
+                  ),
                   keyboardType: TextInputType.number,
                   onChanged: (val) {
                     final d = double.tryParse(val) ?? v.stock;
@@ -453,6 +479,45 @@ class _VariantManagerViewState extends State<VariantManagerView> {
                   },
                 ),
               ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  initialValue: isExisting && v.mrp != null ? priceText(v.mrp!) : null,
+                  decoration: const InputDecoration(labelText: 'Variant MRP (₹)'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (value) {
+                    if (value.isEmpty) {
+                      _updateVariant(index, v.copyWith(clearMrp: true));
+                      return;
+                    }
+                    final price = double.tryParse(value);
+                    if (price != null && price.isFinite && price >= 0) {
+                      _updateVariant(index, v.copyWith(mrp: price));
+                    }
+                  },
+                ),
+              ),
+              if (widget.trackStock) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: TextFormField(
+                    initialValue: isExisting ? priceText(v.reorderPoint) : null,
+                    decoration: const InputDecoration(labelText: 'Variant Reorder Point', hintText: '1'),
+                    keyboardType: TextInputType.number,
+                    onChanged: (value) {
+                      final point = int.tryParse(value);
+                      if (point != null && point >= 0) {
+                        _updateVariant(index, v.copyWith(reorderPoint: point.toDouble()));
+                      }
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
         ],

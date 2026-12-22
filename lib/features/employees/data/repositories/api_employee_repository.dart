@@ -1,3 +1,5 @@
+import 'dart:math';
+import 'package:dio/dio.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
@@ -8,11 +10,13 @@ import '../models/role_permission_model.dart';
 import 'employee_repository.dart';
 
 /// Live API implementation of [IEmployeeRepository] backed by
-/// `Hyperlocal-ShopEmp-Service` (`/employees/*` and `/shops/subscriptions/*`).
+/// `inventq-employee-service` (`/employees/*`), with local RBAC and seat
+/// fallbacks because the inventq backend has no subscription endpoints.
 class ApiEmployeeRepository implements IEmployeeRepository {
   final ApiClient _apiClient;
   final String? Function() _shopIdGetter;
   final String? Function()? _shopNameGetter;
+  final String? Function()? _shopCityGetter;
 
   RolePermissionMatrix _permissionMatrix = RolePermissionMatrix.defaults();
 
@@ -20,9 +24,11 @@ class ApiEmployeeRepository implements IEmployeeRepository {
     required ApiClient apiClient,
     required String? Function() shopIdGetter,
     String? Function()? shopNameGetter,
+    String? Function()? shopCityGetter,
   })  : _apiClient = apiClient,
         _shopIdGetter = shopIdGetter,
-        _shopNameGetter = shopNameGetter;
+        _shopNameGetter = shopNameGetter,
+        _shopCityGetter = shopCityGetter;
 
   String _requireShopId() {
     final shopId = _shopIdGetter()?.trim() ?? '';
@@ -33,6 +39,15 @@ class ApiEmployeeRepository implements IEmployeeRepository {
   }
 
   String _shopName() => _shopNameGetter?.call()?.trim() ?? '';
+
+  String _shopCity() => _shopCityGetter?.call()?.trim() ?? '';
+
+  String _newIdempotencyKey() {
+    final rand = Random.secure();
+    final suffix =
+        List.generate(8, (_) => rand.nextInt(36).toRadixString(36)).join();
+    return 'mob-${DateTime.now().microsecondsSinceEpoch}-$suffix';
+  }
 
   void _validateCommonFields({
     required String name,
@@ -62,6 +77,7 @@ class ApiEmployeeRepository implements IEmployeeRepository {
   ) {
     final query = (filter?.searchQuery ?? '').trim().toLowerCase();
     final filtered = items.where((emp) {
+      if (filter?.activeOnly == true && !emp.isActive) return false;
       if (filter?.role != null && emp.role != filter!.role) {
         return false;
       }
@@ -112,24 +128,9 @@ class ApiEmployeeRepository implements IEmployeeRepository {
     final shopId = _requireShopId();
     final shopName = _shopName();
 
-    final query = filter?.searchQuery.trim();
-    final role = filter?.role?.apiValue;
-    final fromDate =
-        filter?.fromDate != null ? EmployeeDtoMapper.formatYmd(filter!.fromDate!) : null;
-    final toDate =
-        filter?.toDate != null ? EmployeeDtoMapper.formatYmd(filter!.toDate!) : null;
-
     final response = await _apiClient.get(
-      '${ApiEndpoints.employees}/by/shop/$shopId',
-      queryParameters: <String, dynamic>{
-        'limit': 100,
-        'offset': 1,
-        'timezone': 'Asia/Kolkata',
-        if (query != null && query.isNotEmpty) 'q': query,
-        'role': ?role,
-        'from_date': ?fromDate,
-        'to_date': ?toDate,
-      },
+      ApiEndpoints.employeesByShop(shopId),
+      queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
     );
 
     final mapped = ApiResponseParser.extractList(response)
@@ -151,8 +152,8 @@ class ApiEmployeeRepository implements IEmployeeRepository {
     final shopName = _shopName();
     try {
       final response = await _apiClient.get(
-        '${ApiEndpoints.employees}/by/$shopId/$id',
-        queryParameters: const <String, dynamic>{'timezone': 'Asia/Kolkata'},
+        ApiEndpoints.employeeById(id),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
       );
       final map = ApiResponseParser.extractMap(response);
       if (map == null || map.isEmpty) return null;
@@ -169,37 +170,15 @@ class ApiEmployeeRepository implements IEmployeeRepository {
 
   @override
   Future<EmployeeSeatQuota> getSeatQuota() async {
-    final shopId = _requireShopId();
     final employees = await getEmployees();
-
-    try {
-      final response = await _apiClient.get(
-        '${ApiEndpoints.subscriptions}/current/$shopId',
-      );
-      final map = ApiResponseParser.extractMap(response);
-      if (map == null) {
-        return EmployeeSeatQuota(
-          currentCount: employees.length,
-          maxUsers: 50,
-          planName: 'Standard Plan',
-          isSubscriptionExpired: false,
-        );
-      }
-      return EmployeeDtoMapper.seatQuotaFromSubscription(
-        map,
-        currentEmployeeCount: employees.length,
-      );
-    } on ApiException catch (e) {
-      if (e.statusCode == 404) {
-        return EmployeeSeatQuota(
-          currentCount: employees.length,
-          maxUsers: 50,
-          planName: 'Standard Plan',
-          isSubscriptionExpired: false,
-        );
-      }
-      rethrow;
-    }
+    // The inventq backend has no subscription endpoints; keep the existing
+    // local fallback quota rather than inventing a plan limit.
+    return EmployeeSeatQuota(
+      currentCount: employees.length,
+      maxUsers: 50,
+      planName: 'Standard Plan',
+      isSubscriptionExpired: false,
+    );
   }
 
   @override
@@ -237,7 +216,12 @@ class ApiEmployeeRepository implements IEmployeeRepository {
 
     final response = await _apiClient.post(
       ApiEndpoints.employees,
-      data: EmployeeDtoMapper.toCreatePayload(employee, shopId: shopId),
+      data: EmployeeDtoMapper.toCreatePayload(
+        employee,
+        shopId: shopId,
+        shopCity: _shopCity(),
+      ),
+      options: Options(headers: {'X-Idempotency-Key': _newIdempotencyKey()}),
     );
     final map = ApiResponseParser.extractMap(response);
     if (map == null) {
@@ -270,12 +254,14 @@ class ApiEmployeeRepository implements IEmployeeRepository {
       salaryRange: employee.salaryRange,
     );
 
-    final response = await _apiClient.put(
-      ApiEndpoints.employees,
+    final response = await _apiClient.patch(
+      ApiEndpoints.employeeById(employee.id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
       data: EmployeeDtoMapper.toUpdatePayload(
         employee,
         shopId: shopId,
         existingRole: existing?.role,
+        shopCity: _shopCity(),
       ),
     );
     final map = ApiResponseParser.extractMap(response);
@@ -291,143 +277,59 @@ class ApiEmployeeRepository implements IEmployeeRepository {
 
   @override
   Future<void> deleteEmployee(String id) async {
-    final shopId = _requireShopId();
-    final target = await getEmployeeById(id);
-    if (target != null) {
-      if (target.role == EmployeeRole.owner) {
-        throw StateError('Shop Owner account (${target.name}) cannot be removed.');
-      }
-      if (target.role == EmployeeRole.superAdmin) {
-        final all = await getEmployees();
-        final adminCount = all.where((e) => e.isOwnerOrSuperAdmin).length;
-        if (adminCount <= 1) {
-          throw StateError('At least one Owner or Super Admin must remain active.');
-        }
-      }
-    }
-    await _apiClient.delete('${ApiEndpoints.employees}/$shopId/$id');
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Permanent employee deletion is not supported by the backend. Deactivate the employee instead.',
+    );
   }
 
   @override
   Future<BulkDeleteResult> bulkDeleteEmployees(List<String> ids) async {
-    if (ids.isEmpty) {
-      return (deletedCount: 0, failedCount: 0, errors: const <String>[]);
-    }
-    final shopId = _requireShopId();
-    final all = await getEmployees();
-    final byId = {for (final e in all) e.id: e};
-    var remainingAdmins = all.where((e) => e.isOwnerOrSuperAdmin).length;
-
-    final allowedIds = <String>[];
-    final preErrors = <String>[];
-    for (final id in ids) {
-      final emp = byId[id];
-      if (emp != null && emp.role == EmployeeRole.owner) {
-        preErrors.add('Shop Owner account (${emp.name}) cannot be removed.');
-        continue;
-      }
-      if (emp != null && emp.role == EmployeeRole.superAdmin) {
-        if (remainingAdmins <= 1) {
-          preErrors.add('At least one Owner or Super Admin must remain active.');
-          continue;
-        }
-        remainingAdmins--;
-      }
-      allowedIds.add(id);
-    }
-
-    if (allowedIds.isEmpty) {
-      return (
-        deletedCount: 0,
-        failedCount: preErrors.length,
-        errors: preErrors,
-      );
-    }
-
-    final response = await _apiClient.post(
-      '${ApiEndpoints.employees}/$shopId/bulk-delete',
-      data: <String, dynamic>{'ids': allowedIds},
-    );
-    final apiRes = EmployeeDtoMapper.bulkDeleteResultFromApi(
-      response,
-      requestedCount: allowedIds.length,
-    );
-    return (
-      deletedCount: apiRes.deletedCount,
-      failedCount: apiRes.failedCount + preErrors.length,
-      errors: [...preErrors, ...apiRes.errors],
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Bulk employee deletion is not supported by the backend. Deactivate employees individually instead.',
     );
   }
 
   @override
   Future<EmployeeModel> resendVerificationInvite(String id) async {
     final shopId = _requireShopId();
+    final employee = await getEmployeeById(id);
+    if (employee == null || _requireShopId() != shopId) {
+      throw StateError('Select the employee in the active shop and try again.');
+    }
     final response = await _apiClient.post(
-      '${ApiEndpoints.employees}/verify/resend',
-      data: <String, dynamic>{'id': id, 'shop_id': shopId},
+      ApiEndpoints.employeeResendActivation(id),
+      queryParameters: {'shop_id': shopId},
     );
-    final fetched = await getEmployeeById(id);
-    if (fetched != null) {
-      return fetched.copyWith(lastInviteSentAt: DateTime.now());
+    if (ApiResponseParser.extractMap(response)?['sent'] != true) {
+      throw StateError('The invitation could not be resent.');
     }
-    final map = ApiResponseParser.extractMap(response);
-    if (map != null && map.containsKey('email')) {
-      return EmployeeDtoMapper.fromApi(
-        map,
-        fallbackShopId: shopId,
-        fallbackShopName: _shopName(),
-      ).copyWith(lastInviteSentAt: DateTime.now());
-    }
-    throw StateError('Verification email sent, but employee record could not be reloaded.');
+    return employee;
   }
 
   @override
   Future<EmployeeModel> verifyEmployeeInvite(String idOrToken) async {
-    final trimmed = idOrToken.trim();
-    if (!trimmed.contains('.')) {
-      throw StateError(
-        'Invitation acceptance requires a verification token link. Use Resend Invite so the staff member can accept via email.',
-      );
-    }
-
-    final response = await _apiClient.post(
-      '${ApiEndpoints.employees}/verify/token',
-      data: <String, dynamic>{'token': trimmed},
-    );
-    final map = ApiResponseParser.extractMap(response) ?? const <String, dynamic>{};
-    final employeeId = (map['employee_id'] ?? map['id'] ?? '').toString();
-    if (employeeId.isNotEmpty && (_shopIdGetter()?.trim().isNotEmpty ?? false)) {
-      final fetched = await getEmployeeById(employeeId);
-      if (fetched != null) {
-        return fetched.copyWith(accepted: true);
-      }
-    }
-
-    final now = DateTime.now();
-    return EmployeeModel(
-      id: employeeId,
-      uiId: '',
-      shopId: (map['shop_id'] ?? _shopIdGetter() ?? '').toString(),
-      shopName: _shopName(),
-      name: '',
-      email: (map['email'] ?? '').toString(),
-      mobileNumber: '',
-      role: EmployeeRole.biller,
-      joinedDate: now,
-      accepted: true,
-      createdAt: now,
-      updatedAt: now,
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Employee invitation token verification is not supported by the backend.',
     );
   }
 
-  /// Queries `GET /employees/modules/allowed` for the signed-in user + active shop.
+  /// Derives allowed modules from the local RBAC matrix. The Gateway still
+  /// enforces the JWT role server-side; this is only the UI matrix.
   Future<Set<AppModuleKey>> fetchAllowedModules({EmployeeRole? syncRole}) async {
-    final response = await _apiClient.get(ApiEndpoints.allowedModules);
-    final modules = EmployeeDtoMapper.parseAllowedModules(response);
-    if (syncRole != null && modules.isNotEmpty) {
-      _permissionMatrix = _permissionMatrix.withUpdatedRole(syncRole, modules);
-    }
-    return modules;
+    final role = syncRole ?? EmployeeRole.biller;
+    return _permissionMatrix.allowedModulesFor(role);
   }
 
   @override

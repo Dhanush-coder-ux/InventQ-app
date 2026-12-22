@@ -748,4 +748,9 @@ class MockInventoryRepository implements IInventoryRepository {
       ),
     );
   }
+
+  @override
+  Future<int> bulkImportInventory(List<Map<String, dynamic>> rows) async {
+    return rows.length;
+  }
 }

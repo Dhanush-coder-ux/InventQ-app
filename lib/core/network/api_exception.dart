@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 
-/// Base normalized HTTP/API exception aligned with FastAPI & Hyperlocal-Gateway
-/// error envelopes.
+/// Base normalized HTTP/API exception aligned with inventQ FastAPI services
+/// and Unified Gateway error envelopes.
 class ApiException implements Exception {
   final int? statusCode;
   final String title;
@@ -145,7 +145,8 @@ class ApiErrorParser {
         message = formatted;
       } else if (detail is Map) {
         title = _nonEmpty(detail['title']) ?? _nonEmpty(detail['msg']);
-        message = _nonEmpty(detail['description']) ??
+        message = _nonEmpty(detail['ui_msg']) ??
+            _nonEmpty(detail['description']) ??
             _nonEmpty(detail['msg']) ??
             _nonEmpty(detail['message']);
       } else if (detail is String && detail.trim().isNotEmpty) {
@@ -153,7 +154,9 @@ class ApiErrorParser {
       }
 
       title ??= _nonEmpty(body['title']);
-      message ??= _nonEmpty(body['message']) ??
+      // Prioritize new backend `ui_msg` contract (mirrors React errors.ts).
+      message ??= _nonEmpty(body['ui_msg']) ??
+          _nonEmpty(body['message']) ??
           _nonEmpty(body['msg']) ??
           _nonEmpty(body['error']);
     } else if (body is String && body.trim().isNotEmpty) {

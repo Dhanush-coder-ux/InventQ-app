@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -160,16 +161,30 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
   }
 
   Future<void> _addItem() async {
-    final added = await pickProductForPurchaseSheet(context, ref, existingItems: _items);
+    final added = await pickProductForPurchaseSheet(
+      context,
+      ref,
+      existingItems: _items,
+      trackedOnly: true,
+    );
     if (added == null || !mounted) return;
-    final edited = await editPurchaseLineSheet(context, item: added);
+    final edited = await editPurchaseLineSheet(
+      context,
+      item: added,
+      clearDefaultBuyPrice: added.buyPriceIsDefault,
+    );
     if (edited != null && mounted) {
       setState(() => _items.add(edited));
     }
   }
 
   Future<void> _editItem(int index) async {
-    final edited = await editPurchaseLineSheet(context, item: _items[index]);
+    final item = _items[index];
+    final edited = await editPurchaseLineSheet(
+      context,
+      item: item,
+      clearDefaultBuyPrice: item.buyPrice == 0,
+    );
     if (edited != null && mounted) {
       setState(() => _items[index] = edited);
     }
@@ -210,6 +225,12 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
         paidAmt <= 0) {
       _showError(
         'Paid amount is mandatory and must be greater than 0 when a payment method is selected.',
+      );
+      return;
+    }
+    if (!asDraft && paidAmt > summary.grandTotal + 0.01) {
+      _showError(
+        'Paid amount cannot exceed the grand total (₹${summary.grandTotal.toStringAsFixed(2)}).',
       );
       return;
     }
@@ -339,9 +360,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
       setState(() => _submitting = false);
 
       if (_isEdit || asDraft) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asDraft ? 'Saved as draft' : 'Purchase updated')),
-        );
+        ToastService.success(asDraft ? 'Saved as draft' : 'Purchase updated');
         context.pop(saved);
       } else {
         await _showSuccessSheet(saved);
@@ -412,9 +431,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
   }
 
   void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: AppColors.error),
-    );
+    ToastService.error(msg);
   }
 
   @override
@@ -547,7 +564,55 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // 2. Inventory Items & GST Toggle
+          // 2. Additional Charges & Allocation
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Additional Charges & Allocation', style: AppTypography.h4),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppTextField(
+                        label: 'Transport (₹)',
+                        hint: '0',
+                        controller: _transportCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AppTextField(
+                        label: 'Other Charges (₹)',
+                        hint: '0',
+                        controller: _otherChargeCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text('Distribute Landed Cost By', style: AppTypography.label),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: ChargeAllocationMethod.values.map((m) {
+                    return ChoiceChip(
+                      label: Text(m.label),
+                      selected: _allocationMethod == m,
+                      onSelected: (_) => setState(() => _allocationMethod = m),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // 3. Inventory Items & GST Toggle
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -645,54 +710,6 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                       ),
                     );
                   }),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 3. Additional Charges & Distribution
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Additional Charges & Allocation', style: AppTypography.h4),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppTextField(
-                        label: 'Transport (₹)',
-                        hint: '0',
-                        controller: _transportCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: AppTextField(
-                        label: 'Other Charges (₹)',
-                        hint: '0',
-                        controller: _otherChargeCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text('Distribute Landed Cost By', style: AppTypography.label),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: ChargeAllocationMethod.values.map((m) {
-                    return ChoiceChip(
-                      label: Text(m.label),
-                      selected: _allocationMethod == m,
-                      onSelected: (_) => setState(() => _allocationMethod = m),
-                    );
-                  }).toList(),
-                ),
               ],
             ),
           ),

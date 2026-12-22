@@ -5,13 +5,13 @@ import 'dart:io' as io;
 import '../../../../core/config/api_config.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../mappers/notification_dto_mapper.dart';
 import '../providers/notification_providers.dart';
 
-typedef NotificationSocketConnector = Future<NotificationSocketSession> Function(
-  Uri uri,
-);
+typedef NotificationSocketConnector =
+    Future<NotificationSocketSession> Function(Uri uri);
 
 /// Minimal bidirectional WebSocket abstraction for live notifications + testability.
 abstract class NotificationSocketSession {
@@ -78,24 +78,58 @@ class ApiNotificationRepository implements INotificationRepository {
   final ApiClient _apiClient;
   final ApiConfig _apiConfig;
   final NotificationSocketConnector _socketConnector;
+  final String? Function()? _shopIdGetter;
 
   ApiNotificationRepository({
     required ApiClient apiClient,
     required ApiConfig apiConfig,
     NotificationSocketConnector? socketConnector,
-  })  : _apiClient = apiClient,
-        _apiConfig = apiConfig,
-        _socketConnector = socketConnector ?? _defaultIoConnector;
+    String? Function()? shopIdGetter,
+  }) : _apiClient = apiClient,
+       _apiConfig = apiConfig,
+       _socketConnector = socketConnector ?? _defaultIoConnector,
+       _shopIdGetter = shopIdGetter;
 
   static Future<NotificationSocketSession> _defaultIoConnector(Uri uri) async {
     final socket = await io.WebSocket.connect(uri.toString());
     return _IoNotificationSocketSession(socket);
   }
 
-  bool get _isProduction =>
-      _apiConfig.environment == AppEnvironment.production;
+  String _requireShop([String? shopId]) {
+    final id = (shopId ?? _shopIdGetter?.call())?.trim() ?? '';
+    if (id.isEmpty || id == 'string') {
+      throw StateError('Select a shop to use notifications.');
+    }
+    return id;
+  }
 
-  String get _environmentName => _isProduction ? 'production' : 'development';
+  static const _deletionUnavailable = ApiException(
+    statusCode: 501,
+    title: 'Notification deletion unavailable',
+    message: 'The Notification Service does not support deletion.',
+  );
+
+  Future<List<Map<String, dynamic>>> _inbox(
+    String shopId, {
+    required bool unreadOnly,
+    required int offset,
+  }) async {
+    final raw = await _apiClient.get(
+      ApiEndpoints.notificationsByShop(shopId),
+      queryParameters: {
+        'limit': 200,
+        'offset': offset,
+        'unread_only': unreadOnly,
+      },
+    );
+    final data = ApiResponseParser.extractMap(raw);
+    return ApiResponseParser.extractList(data?['notifications'] ?? raw);
+  }
+
+  bool _visibleTo(Map<String, dynamic> record, String userId) {
+    final recipient = record['recipient_id']?.toString().trim() ?? '';
+    return recipient.isEmpty || recipient == userId.trim();
+  }
 
   @override
   Future<List<AppNotificationItem>> getNotifications({
@@ -104,71 +138,61 @@ class ApiNotificationRepository implements INotificationRepository {
     bool unreadOnly = false,
     int limit = 100,
   }) async {
-    final cleanUserId = userId.trim().isNotEmpty ? userId.trim() : (shopId ?? '');
-    if (cleanUserId.isEmpty) return const <AppNotificationItem>[];
-
-    final response = await _apiClient.get(
-      '${ApiEndpoints.notifications}/',
-      queryParameters: <String, dynamic>{
-        'user_id': cleanUserId,
-        'limit': limit,
-        'environment': _environmentName,
-        if (shopId != null && shopId.trim().isNotEmpty && shopId != 'string')
-          'shop_id': shopId.trim(),
-        if (unreadOnly) 'unread_only': 'true',
-      },
-    );
-
-    final rawList = ApiResponseParser.extractList(response);
-    return rawList.map(NotificationDtoMapper.fromApi).toList();
+    final shop = _requireShop(shopId);
+    final maxItems = limit.clamp(1, 200);
+    final result = <AppNotificationItem>[];
+    for (var offset = 0; result.length < maxItems; offset += 200) {
+      final page = await _inbox(shop, unreadOnly: unreadOnly, offset: offset);
+      result.addAll(
+        page
+            .where((item) => _visibleTo(item, userId))
+            .map(NotificationDtoMapper.fromApi),
+      );
+      if (page.length < 200) break;
+    }
+    return result.take(maxItems).toList();
   }
 
   @override
   Future<void> markAsRead(String notificationId) async {
-    await _apiClient.patch('${ApiEndpoints.notifications}/$notificationId/read');
+    await _markRead(notificationId, _requireShop());
+  }
+
+  Future<void> _markRead(String id, String shopId) async {
+    await _apiClient.patch(
+      ApiEndpoints.notificationRead(id),
+      queryParameters: {'shop_id': shopId},
+    );
   }
 
   @override
   Future<void> markAllAsRead({required String userId, String? shopId}) async {
-    final targetUser = userId.trim().isNotEmpty ? userId.trim() : (shopId ?? '');
-    if (targetUser.isEmpty) return;
-    final cleanShop =
-        (shopId != null && shopId.trim().isNotEmpty && shopId != 'string')
-            ? shopId.trim()
-            : null;
-    await _apiClient.patch(
-      '${ApiEndpoints.notifications}/read-all',
-      data: <String, dynamic>{
-        'user_id': targetUser,
-        'shop_id': ?cleanShop,
-      },
-      queryParameters: <String, dynamic>{
-        'user_id': targetUser,
-        'shop_id': ?cleanShop,
-      },
-    );
+    final shop = _requireShop(shopId);
+    final ids = <String>{};
+    for (var offset = 0; ; offset += 200) {
+      final page = await _inbox(shop, unreadOnly: true, offset: offset);
+      ids.addAll(
+        page
+            .where((item) => _visibleTo(item, userId))
+            .map((item) => item['id'])
+            .whereType<String>()
+            .where((id) => id.isNotEmpty),
+      );
+      if (page.length < 200) break;
+    }
+    for (final id in ids) {
+      await _markRead(id, shop);
+    }
   }
 
   @override
   Future<void> deleteNotification(String notificationId) async {
-    await _apiClient.delete('${ApiEndpoints.notifications}/$notificationId');
+    throw _deletionUnavailable;
   }
 
   @override
   Future<void> clearAll({required String userId, String? shopId}) async {
-    final targetUser = userId.trim().isNotEmpty ? userId.trim() : (shopId ?? '');
-    if (targetUser.isEmpty) return;
-    final cleanShop =
-        (shopId != null && shopId.trim().isNotEmpty && shopId != 'string')
-            ? shopId.trim()
-            : null;
-    await _apiClient.delete(
-      '${ApiEndpoints.notifications}/clear-all',
-      queryParameters: <String, dynamic>{
-        'user_id': targetUser,
-        'shop_id': ?cleanShop,
-      },
-    );
+    throw _deletionUnavailable;
   }
 
   @override
@@ -181,14 +205,16 @@ class ApiNotificationRepository implements INotificationRepository {
     Map<String, dynamic>? additionalMetadata,
   }) async {
     await _apiClient.post(
-      '${ApiEndpoints.notifications}/send',
+      ApiEndpoints.notificationsSend,
       data: <String, dynamic>{
         'title': title,
-        'message': message,
-        'type': type,
-        'target_type': targetType,
-        'user_id': ?userId,
-        'additional_metadata': ?additionalMetadata,
+        'shop_id': _requireShop(),
+        'user_message': message,
+        'event_type': type,
+        'channel': 'IN_APP',
+        if (userId != null && userId.trim().isNotEmpty)
+          'recipient_id': userId.trim(),
+        'detailed_content': ?additionalMetadata,
       },
     );
   }
@@ -199,16 +225,8 @@ class ApiNotificationRepository implements INotificationRepository {
     String? shopId,
     String? token,
   }) {
-    final effectiveId =
-        userId.trim().isNotEmpty ? userId.trim() : (shopId?.trim() ?? '');
-    final queryParams = <String, String>{
-      if (shopId != null && shopId.trim().isNotEmpty && shopId != 'string')
-        'shop_id': shopId.trim(),
-      if (token != null && token.trim().isNotEmpty) 'token': token.trim(),
-    };
     return _apiConfig.webSocketUri(
-      '${ApiEndpoints.notifications}/ws/$effectiveId',
-      queryParameters: queryParams.isEmpty ? null : queryParams,
+      ApiEndpoints.notificationsWebSocket(_requireShop(shopId)),
     );
   }
 
@@ -218,11 +236,7 @@ class ApiNotificationRepository implements INotificationRepository {
     String? shopId,
     String? token,
   }) {
-    final uri = buildWebSocketUri(
-      userId: userId,
-      shopId: shopId,
-      token: token,
-    );
+    final uri = buildWebSocketUri(userId: userId, shopId: shopId, token: token);
     return _socketConnector(uri);
   }
 
@@ -238,7 +252,9 @@ class ApiNotificationRepository implements INotificationRepository {
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
       final title = (map['title'] ?? '').toString().trim();
-      final message = (map['message'] ?? '').toString().trim();
+      final message = (map['user_message'] ?? map['message'] ?? '')
+          .toString()
+          .trim();
       if (title.isEmpty && message.isEmpty) return null;
       return NotificationDtoMapper.fromApi(map);
     } catch (_) {

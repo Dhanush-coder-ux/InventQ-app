@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -15,9 +16,8 @@ String _jwtWithExp(int expSeconds, {String userId = 'usr_1', String role = 'OWNE
     'sub': userId,
     'user_id': userId,
     'email': 'owner@inventq.in',
-    'entity_name': 'Owner',
+    'name': 'Owner',
     'role': role,
-    'version': '1',
     'exp': expSeconds,
   })));
   return '$header.$payload.sig';
@@ -56,6 +56,7 @@ ResponseBody _jsonBody(dynamic payload, {int statusCode = 200}) {
 ({
   ApiClient client,
   MemoryTokenStorage storage,
+  List<RequestOptions> refreshRequests,
 }) _buildTestClient({
   required AuthSessionTokens initialSession,
   required MockHandler mainHandler,
@@ -64,13 +65,17 @@ ResponseBody _jsonBody(dynamic payload, {int statusCode = 200}) {
 }) {
   const config = ApiConfig(
     environment: AppEnvironment.local,
-    gatewayBaseUrl: 'http://127.0.0.1:8000/api',
+    gatewayBaseUrl: 'http://127.0.0.1:8080/api/v1',
     enableHttpLogging: false,
   );
   final storage = MemoryTokenStorage(initialSession);
+  final refreshRequests = <RequestOptions>[];
 
   final refreshDio = Dio(BaseOptions(baseUrl: config.gatewayBaseUrl))
-    ..httpClientAdapter = _FakeAdapter(refreshHandler);
+    ..httpClientAdapter = _FakeAdapter((options) {
+      refreshRequests.add(options);
+      return refreshHandler(options);
+    });
 
   final dio = Dio(BaseOptions(baseUrl: config.gatewayBaseUrl))
     ..httpClientAdapter = _FakeAdapter(mainHandler);
@@ -79,21 +84,24 @@ ResponseBody _jsonBody(dynamic payload, {int statusCode = 200}) {
     AuthContextInterceptor(
       storage: storage,
       refreshDio: refreshDio,
-      config: config,
       retryClientProvider: () => dio,
       onSessionExpired: onSessionExpired,
     ),
     ErrorInterceptor(),
   ]);
 
-  return (client: ApiClient(dio), storage: storage);
+  return (
+    client: ApiClient(dio),
+    storage: storage,
+    refreshRequests: refreshRequests,
+  );
 }
 
 void main() {
   final futureExp = (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000) + 3600;
   final pastExp = (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000) - 60;
 
-  test('injects Gateway context headers and omits Bearer on public auth login', () async {
+  test('injects only Authorization on protected routes and omits it on public auth routes', () async {
     final validJwt = _jwtWithExp(futureExp);
     final capturedHeaders = <String, Map<String, dynamic>>{};
 
@@ -102,31 +110,37 @@ void main() {
         accessToken: validJwt,
         refreshToken: 'ref_1',
         userId: 'usr_1',
-        shopId: 'shop_abc',
-        sessionId: 'sess_xyz',
+        shopId: 'shop_1',
       ),
       mainHandler: (options) async {
         capturedHeaders[options.path] = Map<String, dynamic>.from(options.headers);
-        return _jsonBody({'data': []});
+        return _jsonBody({'items': []});
       },
       refreshHandler: (_) async => _jsonBody({}),
     );
 
-    await env.client.get('/api/inventories/by/shop/shop_abc');
-    await env.client.post('/auth/login', data: {'email': 'a@b.com', 'password': 'x'});
+    await env.client.get('/inventory/shop/shop_1');
+    await env.client.post('/auth/signin', data: {'email': 'a@b.com', 'password': 'secret'});
+    await env.client.get('/auth/me');
+    await env.client.get('/auth/platforms/inventq/config');
 
-    final invHeaders = capturedHeaders['/inventories/by/shop/shop_abc']!;
-    expect(invHeaders['Authorization'], 'Bearer $validJwt');
-    expect(invHeaders['x-shop-id'], 'shop_abc');
-    expect(invHeaders['x-user-id'], 'usr_1');
-    expect(invHeaders['x-session-id'], 'sess_xyz');
-    expect(invHeaders['x-user-infos'], contains('"role":"OWNER"'));
+    final protectedHeaders = capturedHeaders['/inventory/shop/shop_1']!;
+    expect(protectedHeaders['Authorization'], 'Bearer $validJwt');
+    for (final key in protectedHeaders.keys) {
+      expect(key.toLowerCase().startsWith('x-'), isFalse, reason: 'unexpected legacy header $key');
+    }
 
-    final loginHeaders = capturedHeaders['/auth/login']!;
-    expect(loginHeaders['Authorization'], isNull);
+    final signinHeaders = capturedHeaders['/auth/signin']!;
+    expect(signinHeaders['Authorization'], isNull);
+
+    final meHeaders = capturedHeaders['/auth/me']!;
+    expect(meHeaders['Authorization'], 'Bearer $validJwt');
+
+    final configHeaders = capturedHeaders['/auth/platforms/inventq/config']!;
+    expect(configHeaders['Authorization'], isNull);
   });
 
-  test('proactively refreshes expired JWT once across concurrent calls (single-flight)', () async {
+  test('proactively refreshes expired JWT once across concurrent calls (single-flight) with body {refresh_token} only', () async {
     final expiredJwt = _jwtWithExp(pastExp);
     final freshJwt = _jwtWithExp(futureExp);
     int refreshCalls = 0;
@@ -141,6 +155,8 @@ void main() {
         refreshCalls++;
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(options.path, '/auth/refresh');
+        expect(options.data, {'refresh_token': 'ref_old'});
+        expect(options.headers['Authorization'], isNull);
         return _jsonBody({
           'access_token': freshJwt,
           'refresh_token': 'ref_new',
@@ -153,15 +169,46 @@ void main() {
     );
 
     await Future.wait([
-      env.client.get('/orders/shop_1'),
-      env.client.get('/customers/by/shop/shop_1'),
-      env.client.get('/suppliers/by/shop/shop_1'),
+      env.client.get('/orders/shop/shop_1'),
+      env.client.get('/customers/shop/shop_1'),
+      env.client.get('/suppliers/shop/shop_1'),
     ]);
 
     expect(refreshCalls, 1);
+    expect(env.refreshRequests.length, 1);
     final saved = await env.storage.readSession();
     expect(saved.accessToken, freshJwt);
     expect(saved.refreshToken, 'ref_new');
+  });
+
+  test('skips proactive refresh and never retries 401 on public auth routes', () async {
+    final expiredJwt = _jwtWithExp(pastExp);
+    int refreshCalls = 0;
+    int mainCalls = 0;
+
+    final env = _buildTestClient(
+      initialSession: AuthSessionTokens(
+        accessToken: expiredJwt,
+        refreshToken: 'ref_old',
+      ),
+      refreshHandler: (_) async {
+        refreshCalls++;
+        return _jsonBody({'detail': 'should not be called'}, statusCode: 500);
+      },
+      mainHandler: (options) async {
+        mainCalls++;
+        expect(options.headers['Authorization'], isNull);
+        return _jsonBody({'detail': 'Invalid credentials'}, statusCode: 401);
+      },
+    );
+
+    await expectLater(
+      () => env.client.post('/auth/signin', data: {'email': 'a@b.com', 'password': 'bad'}),
+      throwsA(isA<UnauthorizedException>()),
+    );
+
+    expect(refreshCalls, 0);
+    expect(mainCalls, 1);
   });
 
   test('retries once on reactive 401 and succeeds after refresh', () async {
@@ -175,23 +222,107 @@ void main() {
         refreshToken: 'ref_1',
         shopId: 'shop_1',
       ),
-      refreshHandler: (_) async => _jsonBody({
-        'access_token': freshJwt,
-        'refresh_token': 'ref_2',
-      }),
+      refreshHandler: (options) async {
+        expect(options.data, {'refresh_token': 'ref_1'});
+        return _jsonBody({
+          'access_token': freshJwt,
+          'refresh_token': 'ref_2',
+        });
+      },
       mainHandler: (options) async {
         orderHits++;
         if (orderHits == 1) {
           return _jsonBody({'detail': 'Token revoked'}, statusCode: 401);
         }
         expect(options.headers['Authorization'], 'Bearer $freshJwt');
-        return _jsonBody({'data': {'id': 'ord_1'}});
+        return _jsonBody({'id': 'ord_1'});
       },
     );
 
-    final res = await env.client.get('/orders/shop_1/ord_1');
+    final res = await env.client.get('/orders/ord_1');
     expect(orderHits, 2);
-    expect((res as Map)['data']['id'], 'ord_1');
+    expect((res as Map)['id'], 'ord_1');
+  });
+
+  test('leaves anonymous 401s to the request caller', () async {
+    var expiredCallbacks = 0;
+    final env = _buildTestClient(
+      initialSession: const AuthSessionTokens(),
+      mainHandler: (_) async => _jsonBody({}, statusCode: 401),
+      refreshHandler: (_) async => _jsonBody({}),
+      onSessionExpired: () async {
+        expiredCallbacks++;
+      },
+    );
+    await expectLater(
+      env.client.get('/orders'),
+      throwsA(isA<UnauthorizedException>()),
+    );
+    expect(env.refreshRequests, isEmpty);
+    expect(expiredCallbacks, 0);
+  });
+
+  test('ignores a 401 from a request completed after sign-out', () async {
+    final started = Completer<void>();
+    final response = Completer<ResponseBody>();
+    var expiredCallbacks = 0;
+    final env = _buildTestClient(
+      initialSession: AuthSessionTokens(
+        accessToken: _jwtWithExp(futureExp),
+        refreshToken: 'refresh',
+      ),
+      mainHandler: (_) {
+        started.complete();
+        return response.future;
+      },
+      refreshHandler: (_) async => _jsonBody({}),
+      onSessionExpired: () async {
+        expiredCallbacks++;
+      },
+    );
+    final request = expectLater(
+      env.client.get('/orders'),
+      throwsA(isA<UnauthorizedException>()),
+    );
+    await started.future;
+    await env.storage.clearAll();
+    response.complete(_jsonBody({}, statusCode: 401));
+    await request;
+    expect(env.refreshRequests, isEmpty);
+    expect(expiredCallbacks, 0);
+  });
+
+  test('leaves the session cleared when refresh finishes after sign-out', () async {
+    final started = Completer<void>();
+    final response = Completer<ResponseBody>();
+    var expiredCallbacks = 0;
+    final env = _buildTestClient(
+      initialSession: AuthSessionTokens(
+        accessToken: _jwtWithExp(futureExp),
+        refreshToken: 'refresh',
+      ),
+      mainHandler: (_) async => _jsonBody({}, statusCode: 401),
+      refreshHandler: (_) {
+        started.complete();
+        return response.future;
+      },
+      onSessionExpired: () async {
+        expiredCallbacks++;
+      },
+    );
+    final request = expectLater(
+      env.client.get('/orders'),
+      throwsA(isA<UnauthorizedException>()),
+    );
+    await started.future;
+    await env.storage.clearAll();
+    response.complete(_jsonBody({
+      'access_token': _jwtWithExp(futureExp + 1000),
+      'refresh_token': 'new-refresh',
+    }));
+    await request;
+    expect((await env.storage.readSession()).hasTokens, isFalse);
+    expect(expiredCallbacks, 0);
   });
 
   test('clears storage and invokes onSessionExpired when refresh fails on 401', () async {
@@ -212,7 +343,7 @@ void main() {
     );
 
     await expectLater(
-      () => env.client.get('/orders/shop_1'),
+      () => env.client.get('/orders/shop/shop_1'),
       throwsA(isA<UnauthorizedException>()),
     );
 

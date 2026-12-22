@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -124,9 +125,7 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
       if (def.required) {
         final v = (_cfControllers[def.id]?.text ?? _customFieldValues[def.id] ?? '').trim();
         if (v.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${def.labelName} is required.')),
-          );
+          ToastService.warning('${def.labelName} is required.');
           return;
         }
       }
@@ -190,17 +189,13 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
       final saved = _isEdit ? await repo.updateSupplier(model) : await repo.createSupplier(model);
       invalidatePurchaseAndSupplierProviders(ref, supplierId: saved.id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_isEdit ? 'Supplier updated' : 'Supplier added')),
-        );
+        ToastService.success(_isEdit ? 'Supplier updated' : 'Supplier added');
         context.pop(saved);
       }
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error saving supplier: $e')),
-        );
+        ToastService.error('Error saving supplier: $e');
       }
     }
   }
@@ -269,14 +264,17 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                   ),
                   const SizedBox(height: 12),
                   AppTextField(
-                    label: 'Mobile Number *',
-                    hint: '10-digit mobile number',
+                    label: 'Mobile Number',
+                    hint: '10-digit mobile number (required if no email)',
                     controller: _phoneCtrl,
                     keyboardType: TextInputType.phone,
                     validator: (v) {
                       final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
-                      if (digits.isEmpty) return 'Mobile number is required';
-                      if (digits.length < 10 || digits.length > 15) {
+                      final emailClean = _emailCtrl.text.trim();
+                      if (digits.isEmpty && emailClean.isEmpty) {
+                        return 'Provide either a mobile number or an email address';
+                      }
+                      if (digits.isNotEmpty && (digits.length < 10 || digits.length > 15)) {
                         return 'Enter a valid 10–15 digit phone number';
                       }
                       return null;
@@ -639,11 +637,7 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                           ),
                           onPressed: d.hasValues
                               ? () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Cannot delete a custom field that already has values.'),
-                                    ),
-                                  );
+                                  ToastService.warning('Cannot delete a custom field that already has values.');
                                 }
                               : () async {
                                   await ref

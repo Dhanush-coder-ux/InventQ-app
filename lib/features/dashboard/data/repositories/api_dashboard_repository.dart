@@ -1,25 +1,21 @@
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../mappers/dashboard_dto_mapper.dart';
 import '../models/dashboard_models.dart';
 import 'dashboard_repository.dart';
 
-/// Live API implementation of [IDashboardRepository] backed by
-/// `Hyperlocal-Analytics-Service` (`/analytics-dashboard/` & `/analytics-dashboard/sync`)
-/// plus optional enrichment calls matching `AnalyticDashboard.tsx`.
+/// Loads live dashboard data through the shared Gateway client.
 class ApiDashboardRepository implements IDashboardRepository {
   final ApiClient _apiClient;
-  final String? Function()? _userIdGetter;
   final bool Function()? _gstRegisteredGetter;
 
   const ApiDashboardRepository({
     required ApiClient apiClient,
-    String? Function()? userIdGetter,
     bool Function()? gstRegisteredGetter,
-  })  : _apiClient = apiClient,
-        _userIdGetter = userIdGetter,
-        _gstRegisteredGetter = gstRegisteredGetter;
+  }) : _apiClient = apiClient,
+       _gstRegisteredGetter = gstRegisteredGetter;
 
   Future<List<Map<String, dynamic>>> _fetchAllPages(
     String path, {
@@ -30,13 +26,13 @@ class ApiDashboardRepository implements IDashboardRepository {
     final all = <Map<String, dynamic>>[];
     final seenIds = <String>{};
 
-    for (var page = 1; page <= maxPages; page++) {
+    for (var page = 0; page < maxPages; page++) {
       final pageItems = await _safeFetchList(
         path,
         queryParameters: <String, dynamic>{
           ...baseQueryParameters,
           'limit': limit,
-          if (page > 1) 'offset': page,
+          'offset': page * limit,
         },
       );
       if (pageItems.isEmpty) break;
@@ -82,6 +78,17 @@ class ApiDashboardRepository implements IDashboardRepository {
     }
   }
 
+  Future<dynamic> _fetchKpis(Map<String, dynamic> queryParameters) async {
+    try {
+      return await _apiClient.get(
+        ApiEndpoints.analyticsKpiCards,
+        queryParameters: queryParameters,
+      );
+    } on ApiException {
+      return null;
+    }
+  }
+
   @override
   Future<DashboardData> getDashboardData({
     required String shopId,
@@ -97,39 +104,43 @@ class ApiDashboardRepository implements IDashboardRepository {
     }
 
     final cleanSupplierId = supplierId?.trim();
-    final effectiveGstRegistered = _gstRegisteredGetter?.call() ?? isGstRegistered;
+    final effectiveGstRegistered =
+        _gstRegisteredGetter?.call() ?? isGstRegistered;
+    final now = DateTime.now();
     final range = DashboardDtoMapper.periodDateRangeOrNull(
       period,
       customStart: customStart,
       customEnd: customEnd,
+      now: now,
     );
     final queryParams = <String, dynamic>{
       'shop_id': cleanShopId,
-      if (range != null) 'start_date': DashboardDtoMapper.formatYmd(range.start),
-      if (range != null) 'end_date': DashboardDtoMapper.formatYmd(range.end),
+      'start_date': range == null
+          ? '1970-01-01'
+          : DashboardDtoMapper.formatYmd(range.start),
+      'end_date': DashboardDtoMapper.formatYmd(range?.end ?? now),
+      'include_gst': false,
       if (cleanSupplierId != null && cleanSupplierId.isNotEmpty)
         'supplier_id': cleanSupplierId,
     };
 
     final unifiedFuture = _apiClient.get(
-      '${ApiEndpoints.analyticsDashboard}/',
+      ApiEndpoints.analyticsDashboard,
       queryParameters: queryParams,
     );
-    final ordersFuture = _fetchAllPages(
-      '${ApiEndpoints.orders}/$cleanShopId',
-    );
+    final kpisFuture = _fetchKpis(queryParams);
+    final ordersFuture = _fetchAllPages(ApiEndpoints.ordersByShop(cleanShopId));
     final purchasesFuture = _fetchAllPages(
-      '${ApiEndpoints.purchases}/by/shop/$cleanShopId',
-      baseQueryParameters: const <String, dynamic>{
-        'exclude_cancel': 'true',
-        'exclude_draft': 'true',
-      },
+      ApiEndpoints.purchasesByShop(cleanShopId),
     );
     final productsFuture = _fetchAllPages(
-      '${ApiEndpoints.inventories}/by/shop/$cleanShopId',
+      ApiEndpoints.productsByShop(cleanShopId),
     );
     final suppliersFuture = _fetchAllPages(
-      '${ApiEndpoints.suppliers}/by/shop/$cleanShopId',
+      ApiEndpoints.suppliersByShop(cleanShopId),
+    );
+    final inventoryFuture = _fetchAllPages(
+      ApiEndpoints.inventoryByShop(cleanShopId),
     );
 
     final results = await Future.wait<dynamic>([
@@ -138,10 +149,13 @@ class ApiDashboardRepository implements IDashboardRepository {
       purchasesFuture,
       productsFuture,
       suppliersFuture,
+      kpisFuture,
+      inventoryFuture,
     ]);
 
     return DashboardDtoMapper.fromUnifiedPayload(
       results[0],
+      serviceKpis: results[5],
       period: period,
       customStart: customStart,
       customEnd: customEnd,
@@ -151,23 +165,18 @@ class ApiDashboardRepository implements IDashboardRepository {
       purchases: results[2] as List<Map<String, dynamic>>,
       products: results[3] as List<Map<String, dynamic>>,
       suppliers: results[4] as List<Map<String, dynamic>>,
+      stock: results[6] as List<Map<String, dynamic>>,
+      now: now,
     );
   }
 
   @override
   Future<void> syncDashboard({required String shopId}) async {
-    final cleanShopId = shopId.trim();
-    if (cleanShopId.isEmpty || cleanShopId == 'string') {
-      throw StateError('No active shop selected for analytics sync.');
-    }
-    final userId = _userIdGetter?.call()?.trim();
-    await _apiClient.post(
-      '${ApiEndpoints.analyticsDashboard}/sync',
-      data: const <String, dynamic>{},
-      queryParameters: <String, dynamic>{
-        'shop_id': cleanShopId,
-        if (userId != null && userId.isNotEmpty) 'user_id': userId,
-      },
+    throw const ApiException(
+      statusCode: 503,
+      title: 'Analytics sync unavailable',
+      message:
+          'Manual analytics sync is disabled because it can duplicate stock movement totals.',
     );
   }
 }

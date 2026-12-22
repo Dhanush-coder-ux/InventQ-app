@@ -71,7 +71,7 @@ void main() {
   group('Phase 5 Notifications parity', () {
     test('production delivers non-digital-store notifications via REST and WebSocket', () async {
       final client = _makeClient((req) async {
-        if (req.path == '/notifications/') {
+        if (req.path.startsWith('/notifications/shop/')) {
           return _json({
             'data': [
               {
@@ -120,28 +120,57 @@ void main() {
   });
 
   group('Phase 5 Inventory & Stock Adjustment parity', () {
-    test('getStockItems requests active+exclude_non_tracking and metrics exclude non-tracked items', () async {
+    test('getStockItems keeps only tracked products and metrics exclude non-tracked items', () async {
       final capturedParams = <Map<String, dynamic>>[];
       final client = _makeClient((req) async {
-        if (req.path.startsWith('/inventories/by/shop/')) {
+        if (req.path == '/catalog/product-categories') return _json([]);
+        if (req.path == '/catalog/units') return _json([]);
+        if (req.path.startsWith('/products/shop/')) {
           capturedParams.add(Map<String, dynamic>.from(req.queryParameters));
           return _json({
-            'data': [
+            'shop_id': 'shop-1',
+            'count': 2,
+            'items': [
               {
                 'id': 'prod-tracked',
                 'name': 'Tracked Wheat',
+                'category': 'grocery',
+                'unit': 'kg',
+                'mrp': 80,
+                'sell_price': 60,
+                'gst_percent': 5,
                 'have_tracking': true,
                 'is_active': true,
-                'stock_infos': {'stocks': 25},
-                'pricing_infos': {'sell_price': 60},
-                'reorder_point_infos': {'reorder_point': 5},
+                'product_type': 'SIMPLE',
               },
               {
                 'id': 'prod-service',
                 'name': 'Delivery Service',
+                'category': 'grocery',
+                'unit': 'kg',
+                'mrp': 40,
+                'sell_price': 40,
+                'gst_percent': 18,
                 'have_tracking': false,
                 'is_active': true,
-                'pricing_infos': {'sell_price': 40},
+                'product_type': 'SIMPLE',
+              },
+            ],
+          });
+        }
+        if (req.path.startsWith('/inventory/shop/')) {
+          return _json({
+            'shop_id': 'shop-1',
+            'count': 1,
+            'items': [
+              {
+                'id': 'inv-1',
+                'product_id': 'prod-tracked',
+                'stock_qty': 25,
+                'available_qty': 25,
+                'offline_rop': 5,
+                'offline_sell_price': 60,
+                'buy_price': 45,
               },
             ],
           });
@@ -159,8 +188,8 @@ void main() {
       final items = await invRepo.getStockItems();
       expect(items.length, 1);
       expect(items.first.id, 'prod-tracked');
-      expect(capturedParams.first['active'], 'true');
-      expect(capturedParams.first['exclude_non_tracking'], 'true');
+      expect(capturedParams.first['limit'], 200);
+      expect(capturedParams.first['offset'], 0);
 
       final metrics = await invRepo.getInventorySummaryMetrics();
       expect(metrics['totalSkus'], 1);
@@ -168,12 +197,47 @@ void main() {
       expect(metrics['inStock'], 1);
     });
 
-    test('getStockMovements forwards server type, from_date, and to_date params', () async {
+    test('getStockMovements lists the shop ledger and filters client-side', () async {
       Map<String, dynamic>? capturedQuery;
       final client = _makeClient((req) async {
-        if (req.path == '/stockmovadj/by/shop/shop-1') {
+        if (req.path == '/catalog/product-categories') return _json([]);
+        if (req.path == '/catalog/units') return _json([]);
+        if (req.path == '/products/shop/shop-1') {
+          return _json({'shop_id': 'shop-1', 'count': 0, 'items': []});
+        }
+        if (req.path == '/inventory/shop/shop-1') {
+          return _json({'shop_id': 'shop-1', 'count': 0, 'items': []});
+        }
+        if (req.path == '/stock-movements/shop/shop-1') {
           capturedQuery = Map<String, dynamic>.from(req.queryParameters);
-          return _json({'data': []});
+          return _json({
+            'shop_id': 'shop-1',
+            'count': 2,
+            'items': [
+              {
+                'id': 'm1',
+                'ui_id': 'STK-1',
+                'product_id': 'p1',
+                'source_type': 'ADJUSTMENT',
+                'change_qty': -2,
+                'before_qty': 5,
+                'after_qty': 3,
+                'reason': 'Damage',
+                'created_at': '2026-10-10T10:00:00Z',
+              },
+              {
+                'id': 'm2',
+                'ui_id': 'STK-2',
+                'product_id': 'p1',
+                'source_type': 'PURCHASE',
+                'change_qty': 10,
+                'before_qty': 0,
+                'after_qty': 10,
+                'reason': 'GRN',
+                'created_at': '2026-10-20T10:00:00Z',
+              },
+            ],
+          });
         }
         return _json({'data': []});
       });
@@ -185,7 +249,7 @@ void main() {
         shopIdGetter: () => 'shop-1',
       );
 
-      await invRepo.getStockMovements(
+      final list = await invRepo.getStockMovements(
         filter: MovementFilterModel(
           movementType: MovementType.stockAdjustment,
           fromDate: DateTime(2026, 10, 1),
@@ -194,24 +258,23 @@ void main() {
       );
 
       expect(capturedQuery, isNotNull);
-      expect(capturedQuery!['type'], 'ADJUSTMENT');
-      expect(capturedQuery!['from_date'], '2026-10-01');
-      expect(capturedQuery!['to_date'], '2026-10-15');
+      expect(capturedQuery!['limit'], 200);
+      expect(capturedQuery!['offset'], 0);
+      expect(capturedQuery!.containsKey('type'), isFalse);
+      expect(capturedQuery!.containsKey('from_date'), isFalse);
+      expect(capturedQuery!.containsKey('to_date'), isFalse);
+      expect(list.length, 1);
+      expect(list.single.type, MovementType.stockAdjustment);
     });
 
-    test('submitStockAdjustment omits synthetic serial id on INCREMENT', () async {
-      final capturedBodies = <String, dynamic>{};
+    test('submitStockAdjustment posts signed delta and reason to /stock-movements/adjust', () async {
+      final capturedBodies = <Map<String, dynamic>>[];
+      final idemHeaders = <String?>[];
       final client = _makeClient((req) async {
-        if (req.path == '/stockmovadj/cart/init') {
-          return _json({'session_id': 'sess-99'});
-        }
-        if (req.path == '/stockmovadj/cart/reserve') {
-          capturedBodies['reserve'] = req.data;
-          return _json({'ok': true});
-        }
-        if (req.path == '/stockmovadj') {
-          capturedBodies['submit'] = req.data;
-          return _json({'ok': true});
+        if (req.path == '/stock-movements/adjust') {
+          capturedBodies.add(Map<String, dynamic>.from(req.data as Map));
+          idemHeaders.add(req.headers['X-Idempotency-Key']?.toString());
+          return _json({'id': 'mv-1', 'change_qty': 1});
         }
         return _json({'data': []});
       });
@@ -242,85 +305,110 @@ void main() {
         ),
       );
 
-      final reservePayload = Map<String, dynamic>.from(capturedBodies['reserve'] as Map);
-      final serialPayload = (reservePayload['serialno_infos'] as List).first as Map;
-      expect(serialPayload['name'], 'SN-NEW-001');
-      expect(serialPayload.containsKey('id'), isFalse);
+      final body = capturedBodies.single;
+      expect(body['product_id'], 'prod-ser-1');
+      expect(body['delta_qty'], 1);
+      expect(body['reason'], contains('Stock Correction'));
+      expect(body.containsKey('serialno_infos'), isFalse);
+      expect(body.containsKey('batch_id'), isFalse);
+      expect(idemHeaders.single, isNotNull);
+      expect(idemHeaders.single, isNotEmpty);
     });
   });
 
   group('Phase 5 Products parity', () {
-    test('getProductById enriches product with stock movements, purchase history, and custom fields', () async {
+    test('getProductById enriches product with stock movements and custom fields', () async {
       final client = _makeClient((req) async {
-        if (req.path == '/inventories/by/id/shop-1/prod-1') {
+        if (req.path == '/catalog/product-categories') {
+          return _json([
+            {
+              'id': 'cat-uuid-elec',
+              'code': 'electronics',
+              'name': 'Electronics',
+              'shop_category_code': 'electronics',
+              'shop_id': null,
+              'is_custom': false,
+            },
+          ]);
+        }
+        if (req.path == '/catalog/units') {
+          return _json([
+            {'code': 'pcs', 'name': 'Pieces', 'symbol': 'pcs', 'sub_units': []},
+          ]);
+        }
+        if (req.path == '/products/prod-1') {
           return _json({
-            'data': {
-              'id': 'prod-1',
-              'name': 'Smart Watch',
-              'have_tracking': true,
-              'visible_online': false,
-              'category_id': 'cat-elec',
-              'unit_id': 'unit-pcs',
-              'pricing_infos': {
-                'mrp': 5000,
-                'sell_price': 0,
-                'online_sell_price': 4499,
-                'discount_type': 'price',
-                'discount_amount': 500,
-              },
-              'stock_infos': {'stocks': 4},
+            'id': 'prod-1',
+            'name': 'Smart Watch',
+            'brand': 'Acme',
+            'category': 'electronics',
+            'unit': 'pcs',
+            'mrp': 5000,
+            'have_tracking': true,
+            'is_online': false,
+            'gst_percent': 18,
+            'discount_type': 'AMOUNT',
+            'discount_value': 500,
+            'product_type': 'SIMPLE',
+          });
+        }
+        if (req.path == '/inventory/product/prod-1') {
+          return _json({
+            'shop_id': 'shop-1',
+            'product_id': 'prod-1',
+            'inventory': {
+              'id': 'inv-1',
+              'product_id': 'prod-1',
+              'stock_qty': 4,
+              'available_qty': 4,
+              'offline_sell_price': 4499,
+              'online_sell_price': 4499,
+              'buy_price': 3200,
             },
           });
         }
-        if (req.path == '/stockmovadj/by/product/shop-1/prod-1') {
+        if (req.path == '/stock-movements/shop/shop-1') {
           return _json({
-            'data': [
+            'shop_id': 'shop-1',
+            'count': 1,
+            'items': [
               {
                 'id': 'mov-1',
-                'type': 'PURCHASE',
-                'quantity': 4,
-                'notes': 'Initial batch',
+                'ui_id': 'STK-1',
+                'product_id': 'prod-1',
+                'source_type': 'PURCHASE',
+                'change_qty': 4,
+                'before_qty': 0,
+                'after_qty': 4,
+                'reason': 'Initial batch',
                 'created_at': '2026-11-10T10:00:00Z',
               },
             ],
           });
         }
-        if (req.path == '/purchases/by/product/shop-1/prod-1') {
+        if (req.path == '/custom-fields/values/product/prod-1') {
           return _json({
-            'data': [
+            'shop_id': 'shop-1',
+            'entity_type': 'product',
+            'entity_id': 'prod-1',
+            'values': {'color': 'Midnight Black'},
+          });
+        }
+        if (req.path == '/custom-fields/definitions/shop/shop-1') {
+          return _json({
+            'shop_id': 'shop-1',
+            'count': 1,
+            'items': [
               {
-                'id': 'pur-1',
-                'supplier_name': 'Prime Distributors',
-                'purchase_date': '2026-11-09T09:00:00Z',
-                'items': [
-                  {
-                    'product_id': 'prod-1',
-                    'stocks_infos': {'stocks': 4},
-                    'pricing_infos': {'buy_price': 3200},
-                  },
-                ],
+                'id': 'cf-color',
+                'field_name': 'Color',
+                'field_key': 'color',
+                'data_type': 'TEXT',
+                'is_required': false,
+                'visible_online': false,
+                'options': [],
+                'is_active': true,
               },
-            ],
-          });
-        }
-        if (req.path == '/inventories/custom-fields/values/shop-1/prod-1') {
-          return _json({
-            'data': [
-              {'field_id': 'cf-color', 'value': 'Midnight Black'},
-            ],
-          });
-        }
-        if (req.path == '/utilities/shop-categories') {
-          return _json({
-            'data': [
-              {'id': 'cat-elec', 'name': 'Electronics'},
-            ],
-          });
-        }
-        if (req.path == '/utilities/shop-units') {
-          return _json({
-            'data': [
-              {'id': 'unit-pcs', 'name': 'Pieces'},
             ],
           });
         }
@@ -332,8 +420,7 @@ void main() {
 
       expect(product, isNotNull);
       expect(product!.stockMovements.length, 1);
-      expect(product.purchaseHistory.length, 1);
-      expect(product.purchaseHistory.first.vendorName, 'Prime Distributors');
+      expect(product.purchaseHistory, isEmpty);
       expect(product.customFieldValues['cf-color'], 'Midnight Black');
       expect(product.discountType, 'price');
       expect(product.discountAmount, 500);
@@ -361,17 +448,15 @@ void main() {
         categoryId: 'cat-1',
         unitId: 'unit-1',
       );
-      expect(
-        (updatePayload['custom_fields'] as Map).containsKey('images'),
-        isFalse,
-      );
+      expect(updatePayload['sell_price'], 250.0);
+      expect(updatePayload.containsKey('custom_fields'), isFalse);
 
       expect(ApiClient.imageMediaTypeForPath('/tmp/photo.jpg').mimeType, 'image/jpeg');
       expect(ApiClient.imageMediaTypeForPath('/tmp/photo.PNG').mimeType, 'image/png');
       expect(ApiClient.imageMediaTypeForPath('/tmp/photo.webp').mimeType, 'image/webp');
     });
 
-    test('ProductDtoMapper emits is_active=false when openingStock is 0 and createProduct rejects unknown category', () async {
+    test('ProductDtoMapper emits is_active=false when tracked and createProduct rejects unknown category', () async {
       final now = DateTime(2026, 11, 1);
       final draftZeroStock = ProductModel(
         id: 'new',
@@ -397,21 +482,25 @@ void main() {
         unitId: 'unit-1',
       );
       expect(payload['is_active'], isFalse);
+      expect(payload['product_type'], 'SIMPLE');
 
       final client = _makeClient((req) async {
-        if (req.path == '/utilities/shop-categories') {
-          return _json({
-            'data': [
-              {'id': 'cat-1', 'name': 'Grocery'},
-            ],
-          });
+        if (req.path == '/catalog/product-categories') {
+          return _json([
+            {
+              'id': 'cat-uuid-1',
+              'code': 'cat-1',
+              'name': 'Grocery',
+              'shop_category_code': 'grocery',
+              'shop_id': null,
+              'is_custom': false,
+            },
+          ]);
         }
-        if (req.path == '/utilities/shop-units') {
-          return _json({
-            'data': [
-              {'id': 'unit-1', 'name': 'Pieces'},
-            ],
-          });
+        if (req.path == '/catalog/units') {
+          return _json([
+            {'code': 'unit-1', 'name': 'Pieces', 'symbol': 'pcs', 'sub_units': []},
+          ]);
         }
         return _json({'data': []});
       });
@@ -424,41 +513,107 @@ void main() {
   });
 
   group('Phase 5 Suppliers parity', () {
-    test('ApiSupplierRepository uses exclude_non_outstanding / exclude_outstanding flags', () async {
-      final recordedParams = <Map<String, dynamic>>[];
+    test('ApiSupplierRepository lists shop suppliers and filters outstanding/cleared client-side', () async {
+      final recordedPaths = <String>[];
       final client = _makeClient((req) async {
-        if (req.path == '/suppliers/by/shop/shop-1') {
-          recordedParams.add(Map<String, dynamic>.from(req.queryParameters));
-          return _json({'data': []});
+        recordedPaths.add('${req.method} ${req.path}');
+        if (req.path == '/suppliers/shop/shop-1') {
+          return _json({
+            'shop_id': 'shop-1',
+            'count': 2,
+            'items': [
+              {
+                'id': 'sup-1',
+                'name': 'Metro Traders',
+                'city': 'Chennai',
+                'category': 'Distributor',
+                'phone': '9999999999',
+              },
+              {
+                'id': 'sup-2',
+                'name': 'Clear Co',
+                'city': 'Chennai',
+                'category': 'Vendor',
+                'phone': '8888888888',
+              },
+            ],
+          });
+        }
+        if (req.path == '/purchases/shop/shop-1') {
+          return _json({
+            'items': [
+              {
+                'id': 'p1',
+                'supplier_id': 'sup-1',
+                'status': 'COMPLETED',
+                'grand_total': 1000,
+                'paid_amount': 400,
+                'remaining_amount': 600,
+              },
+            ],
+          });
         }
         return _json({'data': []});
       });
 
       final repo = ApiSupplierRepository(apiClient: client, shopIdGetter: () => 'shop-1');
-      await repo.getSuppliers(
-        filter: SupplierFilterModel(status: SupplierStatusFilter.outstanding),
+      final outstanding = await repo.getSuppliers(
+        filter: const SupplierFilterModel(status: SupplierStatusFilter.outstanding),
       );
-      await repo.getSuppliers(
-        filter: SupplierFilterModel(status: SupplierStatusFilter.cleared),
+      expect(outstanding.map((e) => e.id).toList(), ['sup-1']);
+      final cleared = await repo.getSuppliers(
+        filter: const SupplierFilterModel(status: SupplierStatusFilter.cleared),
       );
+      expect(cleared.map((e) => e.id).toList(), ['sup-2']);
 
-      expect(recordedParams[0]['exclude_non_outstanding'], true);
-      expect(recordedParams[1]['exclude_outstanding'], true);
+      expect(recordedPaths, contains('GET /suppliers/shop/shop-1'));
+      expect(recordedPaths, isNot(contains('GET /suppliers/by/shop/shop-1')));
     });
 
-    testWidgets('SupplierRecordPaymentSheet calls PUT /suppliers/outstanding + PUT /purchases/payment', (tester) async {
+    testWidgets('SupplierRecordPaymentSheet clears the invoice outstanding via the Purchase Service', (tester) async {
       final calledPaths = <String>[];
+      Map<String, dynamic>? clearPayload;
       final client = _makeClient((req) async {
         calledPaths.add('${req.method} ${req.path}');
-        if (req.path == '/suppliers/by/shop-1/sup-1') {
+        if (req.path == '/suppliers/shop-1') {
           return _json({
-            'data': {'id': 'sup-1', 'name': 'Metro Traders'},
+            'items': [
+              {'id': 'sup-1', 'name': 'Metro Traders', 'city': 'Chennai'},
+            ],
           });
         }
-        if (req.path == '/purchases/by/id/shop-1/pur-99') {
+        if (req.path == '/products/shop-1') {
+          return _json({'items': []});
+        }
+        if (req.path == '/purchases/pur-99') {
           return _json({
-            'data': {'id': 'pur-99', 'invoice_no': 'INV-881'},
+            'id': 'pur-99',
+            'ui_id': 'PUR-0099',
+            'shop_id': 'shop-1',
+            'supplier_id': 'sup-1',
+            'invoice_no': 'INV-881',
+            'invoice_date': '2026-11-15',
+            'grand_total': 1000,
+            'paid_amount': 400,
+            'remaining_amount': 600,
+            'payment_status': 'PARTIAL',
+            'status': 'COMPLETED',
+            'items': [
+              {
+                'id': 'pi-1',
+                'product_id': 'prod-1',
+                'qty': 1,
+                'buy_price': 900,
+                'offline_sell_price': 1000,
+                'gst_percent': 0,
+              },
+            ],
           });
+        }
+        if (req.method == 'POST' &&
+            req.path == '/purchases/pur-99/clear-outstanding') {
+          clearPayload = Map<String, dynamic>.from(req.data as Map);
+          return _json({'id': 'ph-1'});
         }
         return _json({'data': {}});
       });
@@ -510,75 +665,72 @@ void main() {
       await tester.tap(find.text('Confirm Payment'));
       await tester.pumpAndSettle();
 
-      expect(calledPaths, contains('PUT /suppliers/outstanding'));
-      expect(calledPaths, contains('PUT /purchases/payment'));
+      expect(calledPaths, contains('POST /purchases/pur-99/clear-outstanding'));
+      expect(calledPaths, isNot(contains('PUT /suppliers/outstanding')));
+      expect(clearPayload?['amount'], 250.0);
     });
   });
 
   group('Phase 5 Digital Store parity', () {
-    test('ApiDigitalStoreRepository isolates cache per shop, serializes URGENT & PUT pin, and enforces image before publish', () async {
+    test('ApiDigitalStoreRepository isolates cache per shop, uses new announcement routes, and enforces image before publish', () async {
       var activeShop = 'shop_A';
       final methodCalls = <String>[];
       final postedBodies = <String, dynamic>{};
 
       final client = _makeClient((req) async {
         methodCalls.add('${req.method} ${req.path}');
-        if (req.path == '/shops/by/shop_A') {
+        if (req.path == '/shops/shop_A/with-digital') {
           return _json({
-            'data': {
-              'id': 'shop_A',
-              'name': 'Alpha Store',
-              'visible_online': true,
+            'id': 'shop_A',
+            'name': 'Alpha Store',
+            'has_digital_store': true,
+            'digital_store': {
+              'store_slug': 'alpha-store',
+              'store_name': 'Alpha Store',
+              'is_active': true,
             },
           });
         }
-        if (req.path == '/shops/by/shop_B') {
-          return _json({
-            'data': {
-              'id': 'shop_B',
-              'name': 'Beta Mart',
-              'visible_online': false,
-            },
-          });
+        if (req.path == '/shops/shop_B/with-digital') {
+          return _json({'id': 'shop_B', 'name': 'Beta Mart'});
         }
         if (req.path == '/shops/shop_A/announcements' && req.method == 'POST') {
           postedBodies['ann_create'] = req.data;
           return _json({
-            'data': {
-              'id': 'ann-9',
-              'title': 'Flash Offer',
-              'message': 'Today only',
-              'type': 'URGENT',
-              'status': 'published',
-              'is_pinned': true,
-            },
-          });
-        }
-        if (req.path == '/shops/shop_A/announcements' && req.method == 'PUT') {
-          postedBodies['ann_put'] = req.data;
-          return _json({
-            'data': {
-              'id': 'ann-9',
-              'title': 'Flash Offer',
-              'message': 'Today only',
-              'type': 'URGENT',
-              'status': 'published',
-              'is_pinned': true,
-            },
+            'id': 'ann-9',
+            'title': 'Flash Offer',
+            'message': 'Today only',
+            'is_pinned': true,
+            'is_active': true,
+            'created_at': '2026-02-18T10:00:00Z',
           });
         }
         if (req.path == '/shops/shop_A/announcements' && req.method == 'GET') {
           return _json({
-            'data': [
+            'shop_id': 'shop_A',
+            'count': 1,
+            'announcements': [
               {
                 'id': 'ann-9',
                 'title': 'Flash Offer',
                 'message': 'Today only',
-                'type': 'URGENT',
-                'status': 'published',
                 'is_pinned': false,
+                'is_active': true,
+                'created_at': '2026-02-18T10:00:00Z',
               },
             ],
+          });
+        }
+        if (req.path == '/shops/shop_A/announcements/ann-9' &&
+            req.method == 'PATCH') {
+          postedBodies['ann_patch'] = req.data;
+          return _json({
+            'id': 'ann-9',
+            'title': 'Flash Offer',
+            'message': 'Today only',
+            'is_pinned': true,
+            'is_active': true,
+            'created_at': '2026-02-18T10:00:00Z',
           });
         }
         if (req.path == '/inventories/by/id/shop_A/prod-no-img') {
@@ -592,9 +744,9 @@ void main() {
             },
           });
         }
-        if (req.path == '/inventories' && req.method == 'PUT') {
-          postedBodies['inv_put'] = req.data;
-          return _json({'data': {}});
+        if (req.path == '/products/prod-1' && req.method == 'PATCH') {
+          postedBodies['prod_patch'] = req.data;
+          return _json({});
         }
         return _json({'data': []});
       });
@@ -616,16 +768,25 @@ void main() {
       expect(shopB.needsSetup, isTrue);
 
       activeShop = 'shop_A';
-      await storeRepo.createAnnouncement(
+      final created = await storeRepo.createAnnouncement(
         title: 'Flash Offer',
         message: 'Today only',
         type: StoreAnnouncementType.urgent,
         isPinned: true,
       );
-      expect((postedBodies['ann_create'] as Map)['type'], 'URGENT');
+      expect(created.id, 'ann-9');
+      final createBody = postedBodies['ann_create'] as Map;
+      expect(createBody['title'], 'Flash Offer');
+      expect(createBody['message'], 'Today only');
+      expect(createBody['is_pinned'], isTrue);
+      expect(createBody.containsKey('type'), isFalse);
 
       await storeRepo.togglePinAnnouncement('ann-9');
-      expect(methodCalls, contains('PUT /shops/shop_A/announcements'));
+      expect(
+        methodCalls,
+        contains('PATCH /shops/shop_A/announcements/ann-9'),
+      );
+      expect((postedBodies['ann_patch'] as Map)['is_pinned'], isTrue);
 
       await expectLater(
         storeRepo.toggleProductOnlineVisibility('prod-no-img'),
@@ -634,14 +795,17 @@ void main() {
 
       await storeRepo.updateProductOverride(
         'prod-1',
-        const ProductOnlineOverride(
-          onlineSellingPrice: 120,
-          description: 'Fresh online pack',
-        ),
+        const ProductOnlineOverride(description: 'Fresh online pack'),
       );
-      final invPut = Map<String, dynamic>.from(postedBodies['inv_put'] as Map);
-      expect(invPut['online_sell_price'], 120);
-      expect(invPut['description'], 'Fresh online pack');
+      final prodPatch = Map<String, dynamic>.from(postedBodies['prod_patch'] as Map);
+      expect(prodPatch['description'], 'Fresh online pack');
+      expect(prodPatch.containsKey('online_sell_price'), isFalse);
+      expect(storeRepo.getProductOverride('prod-1').description, 'Fresh online pack');
+
+      activeShop = 'shop_B';
+      expect(storeRepo.getProductOverride('prod-1').description, isNull);
+      activeShop = 'shop_A';
+      expect(storeRepo.getProductOverride('prod-1').description, 'Fresh online pack');
     });
 
     testWidgets('SetupDigitalStoreScreen walks 5 steps cleanly', (tester) async {

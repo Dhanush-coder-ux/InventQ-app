@@ -51,61 +51,65 @@ ApiPurchaseRepository _buildRepo(_Handler handler) {
 
 void main() {
   group('ApiPurchaseRepository & PurchaseDtoMapper', () {
-    test('getPurchases parses nested backend envelopes, charges, items, and returns', () async {
+    test('getPurchases parses flat purchase records, items, supplier and product enrichment', () async {
       final repo = _buildRepo((options) async {
-        expect(options.path, '/purchases/by/shop/shop_1');
-        return _json({
-          'data': {
-            'datas': [
+        if (options.path == '/purchases/shop/shop_1') {
+          return _json({
+            'shop_id': 'shop_1',
+            'count': 1,
+            'items': [
               {
                 'id': 'pur_1',
                 'ui_id': 'PUR-001',
-                'type': 'DIRECT',
-                'status': 'COMPLETED',
-                'payment_status': 'PARTIAL',
+                'shop_id': 'shop_1',
+                'supplier_id': 'sup_1',
                 'invoice_no': 'INV-SUP-10',
-                'purchase_date': '2026-11-25',
-                'supplier': {'supplier_id': 'sup_1', 'name': 'Metro Wholesale'},
-                'gst_infos': {'type': 'EXCLUSIVE'},
-                'calculation_infos': {'distribute_by': 'BY_VALUE'},
-                'charges_infos': {'transport_charge': 200, 'other_charge': 50},
-                'item_infos': {'total_pur_cost': 1000, 'total_gst_amount': 180},
-                'total_cost': 1180,
-                'payment_infos': [
-                  {'method': 'UPI', 'amount': 500, 'reference_no': 'UTR123'},
-                ],
+                'invoice_date': '2026-11-25',
+                'gst_type': 'EXCLUSIVE',
+                'split_type': 'VALUE',
+                'transport_charge': 200,
+                'other_charge': 50,
+                'subtotal_amount': 1000,
+                'total_gst_amount': 180,
+                'grand_total': 1180,
+                'paid_amount': 500,
+                'remaining_amount': 680,
+                'payment_status': 'PARTIAL',
+                'status': 'COMPLETED',
+                'notes': 'Paid partly',
+                'created_at': '2026-11-25T10:00:00Z',
+                'updated_at': '2026-11-25T11:00:00Z',
                 'items': [
                   {
                     'id': 'pi_1',
                     'product_id': 'p_1',
-                    'name': 'Olive Oil 1L',
-                    'gst': '18%',
-                    'stocks_infos': {'stocks': 10},
-                    'pricing_infos': [
-                      {'buy_price': 100, 'sell_price': 150, 'mrp': 180},
-                    ],
-                    'batch_infos': {'id': 'b_1', 'name': 'B-01'},
-                  },
-                ],
-                'returns': [
-                  {
-                    'id': 'ret_1',
-                    'ui_id': 'PRET-1',
-                    'purchase_id': 'pur_1',
-                    'supplier_id': 'sup_1',
-                    'payment_infos': {
-                      'method': 'CASH',
-                      'reason': 'Damaged',
-                      'return_value': 118,
-                      'adjusted_against_outstanding': 118,
-                      'cash_refund': 0,
-                    },
+                    'qty': 10,
+                    'buy_price': 100,
+                    'offline_sell_price': 150,
+                    'gst_percent': 18,
+                    'storage_location': 'A1',
+                    'offline_rop': 2,
                   },
                 ],
               },
             ],
-          },
-        });
+          });
+        }
+        if (options.path == '/suppliers/shop/shop_1') {
+          return _json({
+            'items': [
+              {'id': 'sup_1', 'name': 'Metro Wholesale'},
+            ],
+          });
+        }
+        if (options.path == '/products/shop/shop_1') {
+          return _json({
+            'items': [
+              {'id': 'p_1', 'name': 'Olive Oil 1L', 'sku': 'OIL-1L'},
+            ],
+          });
+        }
+        return _json({}, status: 404);
       });
 
       final all = await repo.getPurchases();
@@ -116,33 +120,64 @@ void main() {
       expect(p.chargeAllocationMethod, ChargeAllocationMethod.byValue);
       expect(p.transportCharge, 200.0);
       expect(p.paidAmount, 500.0);
-      expect(p.hasReturns, isTrue);
-      expect(p.effectiveOutstanding, 562.0);
-      expect(p.items.single.batchNumber, 'B-01');
-      expect(p.items.single.mrp, 180.0);
+      expect(p.effectiveOutstanding, 680.0);
+      expect(p.items.single.name, 'Olive Oil 1L');
+      expect(p.items.single.sku, 'OIL-1L');
+      expect(p.items.single.sellingPrice, 150.0);
 
-      final returnsOnly = await repo.getPurchases(
-        filter: const PurchaseFilterModel(kpiTab: PurchaseKpiTab.returns),
+      final outstandingOnly = await repo.getPurchases(
+        filter: const PurchaseFilterModel(kpiTab: PurchaseKpiTab.outstanding),
       );
-      expect(returnsOnly.length, 1);
+      expect(outstandingOnly.length, 1);
     });
 
-    test('createDirectPurchase sends schema-compliant payload & handles 202 Accepted without data', () async {
+    test('createDirectPurchase sends the flat invoice payload and refreshes the saved record', () async {
       Map<String, dynamic>? sentPayload;
+      final record = <String, dynamic>{
+        'id': 'pur_new',
+        'ui_id': 'PUR-999',
+        'shop_id': 'shop_1',
+        'supplier_id': 'sup_1',
+        'invoice_no': 'INV-999',
+        'invoice_date': '2026-11-26',
+        'gst_type': 'EXCLUSIVE',
+        'split_type': 'UNIT',
+        'transport_charge': 100,
+        'other_charge': 0,
+        'subtotal_amount': 500,
+        'total_gst_amount': 90,
+        'grand_total': 590,
+        'paid_amount': 590,
+        'remaining_amount': 0,
+        'payment_status': 'PAID',
+        'status': 'COMPLETED',
+        'items': [
+          {
+            'id': 'pi_new',
+            'product_id': 'prod_1',
+            'qty': 5,
+            'buy_price': 100,
+            'offline_sell_price': 140,
+            'gst_percent': 18,
+          },
+        ],
+      };
 
       final repo = _buildRepo((options) async {
         if (options.method == 'POST' && options.path == '/purchases') {
           sentPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({
-            'detail': {
-              'msg': 'Purchase Creation Request Accepted',
-              'status_code': 202,
-              'success': true,
-            },
-          }, status: 202);
+          expect(
+            options.headers.keys.map((k) => k.toLowerCase()),
+            contains('x-idempotency-key'),
+          );
+          return _json(record);
         }
-        if (options.path == '/purchases/by/shop/shop_1') {
-          return _json({'data': []});
+        if (options.path == '/purchases/pur_new') {
+          return _json(record);
+        }
+        if (options.path == '/suppliers/shop/shop_1' ||
+            options.path == '/products/shop/shop_1') {
+          return _json({'items': []});
         }
         return _json({}, status: 404);
       });
@@ -180,16 +215,23 @@ void main() {
       );
 
       final res = await repo.createDirectPurchase(draft);
+      expect(res.id, 'pur_new');
       expect(res.invoiceNo, 'INV-999');
-      expect(sentPayload!['type'], 'DIRECT');
-      expect(sentPayload!['purchase_date'], '2026-11-26');
-      expect((sentPayload!['calculation_infos'] as Map)['distribute_by'], 'BY_UNIT');
-      expect((sentPayload!['gst_infos'] as Map)['type'], 'EXCLUSIVE');
+      expect(sentPayload!['shop_id'], 'shop_1');
+      expect(sentPayload!['supplier_id'], 'sup_1');
+      expect(sentPayload!['invoice_no'], 'INV-999');
+      expect(sentPayload!['invoice_date'], '2026-11-26');
+      expect(sentPayload!['gst_type'], 'EXCLUSIVE');
+      expect(sentPayload!['split_type'], 'UNIT');
+      expect(sentPayload!['paid_amount'], 590.0);
+      expect(sentPayload!['payment_method'], 'UPI');
+      expect(sentPayload!.containsKey('type'), isFalse);
+      expect(sentPayload!.containsKey('calculation_infos'), isFalse);
       final item0 = (sentPayload!['items'] as List).first as Map;
-      expect(item0['gst'], '18%');
-      expect(item0['serialno_numbers'], [
-        {'name': 'SN-1'},
-      ]);
+      expect(item0['qty'], 5);
+      expect(item0['buy_price'], 100.0);
+      expect(item0['offline_sell_price'], 140.0);
+      expect(item0['serial_numbers'], ['SN-1']);
     });
 
     test('createDirectPurchase rejects selling price above MRP before API call', () async {
@@ -221,44 +263,53 @@ void main() {
       expect(() => repo.createDirectPurchase(bad), throwsArgumentError);
     });
 
-    test('recordPayment calls PUT /purchases/payment and createPurchaseReturn posts to /purchases/returns', () async {
+    test('recordPayment clears the invoice outstanding and createPurchaseReturn posts to /purchases/{id}/return', () async {
       Map<String, dynamic>? paymentPayload;
       Map<String, dynamic>? returnPayload;
 
+      final record = <String, dynamic>{
+        'id': 'pur_1',
+        'ui_id': 'PUR-1',
+        'shop_id': 'shop_1',
+        'status': 'COMPLETED',
+        'invoice_no': 'INV-1',
+        'invoice_date': '2026-11-25',
+        'supplier_id': 'sup_1',
+        'gst_type': 'EXCLUSIVE',
+        'split_type': 'EQUAL',
+        'grand_total': 1000,
+        'paid_amount': 600,
+        'remaining_amount': 400,
+        'payment_status': 'PARTIAL',
+        'items': [
+          {
+            'id': 'pi_1',
+            'product_id': 'p_1',
+            'qty': 10,
+            'buy_price': 100,
+            'offline_sell_price': 140,
+            'gst_percent': 0,
+          },
+        ],
+      };
+
       final repo = _buildRepo((options) async {
-        if (options.method == 'GET' && options.path == '/purchases/by/id/shop_1/pur_1') {
-          return _json({
-            'data': {
-              'id': 'pur_1',
-              'ui_id': 'PUR-1',
-              'status': 'COMPLETED',
-              'invoice_no': 'INV-1',
-              'supplier_id': 'sup_1',
-              'total_cost': 1000,
-              'paid_amount': 600,
-              'items': [
-                {
-                  'id': 'pi_1',
-                  'product_id': 'p_1',
-                  'name': 'Tea',
-                  'stocks_infos': {'stocks': 10},
-                  'pricing_infos': {'buy_price': 100, 'sell_price': 140},
-                  'gst': '0%',
-                },
-              ],
-            },
-          });
+        if (options.method == 'GET' && options.path == '/purchases/pur_1') {
+          return _json(record);
         }
-        if (options.path == '/purchase-fields/values/shop_1/pur_1') {
-          return _json({'data': []});
+        if (options.path == '/suppliers/shop/shop_1' ||
+            options.path == '/products/shop/shop_1') {
+          return _json({'items': []});
         }
-        if (options.method == 'PUT' && options.path == '/purchases/payment') {
+        if (options.method == 'POST' &&
+            options.path == '/purchases/pur_1/clear-outstanding') {
           paymentPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'success': true});
+          return _json({'id': 'ph_1'});
         }
-        if (options.method == 'POST' && options.path == '/purchases/returns') {
+        if (options.method == 'POST' &&
+            options.path == '/purchases/pur_1/return') {
           returnPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'data': true}, status: 201);
+          return _json({'id': 'pret_1'}, status: 201);
         }
         return _json({}, status: 404);
       });
@@ -272,6 +323,7 @@ void main() {
       );
       expect(paymentPayload!['amount'], 200.0);
       expect(paymentPayload!['payment_method'], 'BANK');
+      expect(paymentPayload!['note'], contains('NEFT01'));
 
       final ret = await repo.createPurchaseReturn(
         purchaseId: 'pur_1',
@@ -295,8 +347,12 @@ void main() {
       // Outstanding was 400 -> 400 adjusted, 100 cash refund!
       expect(ret.adjustedAgainstOutstanding, 400.0);
       expect(ret.cashRefund, 100.0);
-      expect(returnPayload!['purchase_id'], 'pur_1');
-      expect((returnPayload!['payment_infos'] as Map)['cash_refund'], 100.0);
+      final item0 = (returnPayload!['items'] as List).first as Map;
+      expect(item0['product_id'], 'p_1');
+      expect(item0['return_qty'], 5);
+      expect(returnPayload!['refund_amount'], 100.0);
+      expect(returnPayload!['payment_method'], 'CASH');
+      expect(returnPayload!['note'], contains('Damaged stock'));
     });
 
     test('purchaseRepositoryProvider switches cleanly between mock and live modes', () {

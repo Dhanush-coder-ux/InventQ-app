@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -118,7 +119,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     final isLiveMode = dataMode == DataSourceMode.live;
     final statusLabel = !isLiveMode
         ? 'Demo'
-        : (isWsConnected ? 'Live' : 'Connecting...');
+        : (isWsConnected ? 'Live' : 'Polling');
     final statusColor = !isLiveMode
         ? AppColors.info
         : (isWsConnected ? AppColors.success : AppColors.warning);
@@ -135,10 +136,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
           ),
           if (unreadCount > 0)
             TextButton(
-              onPressed: notifier.markAllAsRead,
+              onPressed: () async {
+                try {
+                  await notifier.markAllAsRead();
+                } catch (error) {
+                  if (!context.mounted) return;
+                  ToastService.error('Could not mark notifications as read: $error');
+                }
+              },
               child: const Text('Mark all read'),
             ),
-          if (allNotifications.isNotEmpty)
+          if (!isLiveMode && allNotifications.isNotEmpty)
             IconButton(
               tooltip: 'Clear all',
               icon: const Icon(Icons.delete_sweep_outlined),
@@ -242,8 +250,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                             borderColor: item.isRead
                                 ? AppColors.border
                                 : color.withValues(alpha: 0.35),
-                            onTap: () {
-                              notifier.markAsRead(item.id);
+                            onTap: () async {
+                              try {
+                                if (!item.isRead) {
+                                  await notifier.markAsRead(item.id);
+                                }
+                              } catch (error) {
+                                if (!context.mounted) return;
+                                ToastService.error('Could not mark notification as read: $error');
+                                return;
+                              }
+                              if (!context.mounted) return;
                               if (item.returnRequestId != null) {
                                 context.push(
                                   '/orders/returns/${item.returnRequestId}',
@@ -297,23 +314,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                                                 shape: BoxShape.circle,
                                               ),
                                             ),
-                                          IconButton(
-                                            tooltip: 'Delete notification',
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(
-                                              minWidth: 28,
-                                              minHeight: 28,
+                                          if (!isLiveMode)
+                                            IconButton(
+                                              tooltip: 'Delete notification',
+                                              padding: EdgeInsets.zero,
+                                              constraints: const BoxConstraints(
+                                                minWidth: 28,
+                                                minHeight: 28,
+                                              ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: Icon(
+                                                Icons.close_rounded,
+                                                size: 16,
+                                                color: AppColors.textMuted,
+                                              ),
+                                              onPressed: () => notifier
+                                                  .deleteNotification(item.id),
                                             ),
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: Icon(
-                                              Icons.close_rounded,
-                                              size: 16,
-                                              color: AppColors.textMuted,
-                                            ),
-                                            onPressed: () => notifier
-                                                .deleteNotification(item.id),
-                                          ),
                                         ],
                                       ),
                                       const SizedBox(height: 2),

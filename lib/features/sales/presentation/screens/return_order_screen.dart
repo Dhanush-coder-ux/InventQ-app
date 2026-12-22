@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -26,11 +27,24 @@ class ReturnOrderScreen extends ConsumerWidget {
     final saleAsync = ref.watch(saleDetailProvider(saleId));
 
     return saleAsync.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, _) => Scaffold(body: Center(child: Text('Error: $err'))),
       data: (sale) {
         if (sale == null) {
-          return const Scaffold(body: Center(child: Text('Sale record not found')));
+          return const Scaffold(
+            body: Center(child: Text('Sale record not found')),
+          );
+        }
+        if (!sale.isReturnable) {
+          return Scaffold(
+            appBar: AppBar(title: Text(sale.uiId)),
+            body: const Center(
+              child: Text(
+                'This sale is not eligible for processing a return or exchange.',
+              ),
+            ),
+          );
         }
         return _ReturnWizardBody(sale: sale);
       },
@@ -90,12 +104,7 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
     ReturnWizardController notifier,
   ) {
     if (prod.isOutOfStock) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${prod.name} is out of stock (0 available).'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('${prod.name} is out of stock (0 available).');
       return;
     }
     final usedSerials = state.replacementItems
@@ -123,6 +132,12 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
   Widget build(BuildContext context) {
     final sale = widget.sale;
     final wizardState = ref.watch(returnWizardProvider(sale));
+    ref.listen(
+      returnWizardProvider(sale).select((state) => state.errorMessage),
+      (_, error) {
+        if (error != null) ToastService.error(error);
+      },
+    );
     final wizardNotifier = ref.read(returnWizardProvider(sale).notifier);
     final currentStep = wizardState.currentStep;
 
@@ -152,25 +167,6 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
             ),
           ),
 
-          if (wizardState.errorMessage != null)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-              ),
-              child: Text(
-                wizardState.errorMessage!,
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-
           // Main Step Content
           Expanded(
             child: SingleChildScrollView(
@@ -194,26 +190,28 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                       child: AppButton(
                         text: 'Back',
                         variant: AppButtonVariant.outline,
-                        onPressed: () => wizardNotifier.setStep(currentStep - 1),
+                        onPressed: () =>
+                            wizardNotifier.setStep(currentStep - 1),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Expanded(
                     child: AppButton(
-                      text: currentStep == 4 ? 'Confirm & Process Return' : 'Next Step',
+                      text: currentStep == 4
+                          ? (wizardState.mode == ReturnMode.exchange
+                                ? 'Confirm & Process Exchange'
+                                : 'Confirm & Process Return')
+                          : 'Next Step',
                       variant: AppButtonVariant.primary,
                       isLoading: wizardState.isSubmitting,
                       onPressed: () async {
                         if (currentStep < 4) {
-                          final err = wizardNotifier.validateBeforeStep(currentStep + 1);
+                          final err = wizardNotifier.validateBeforeStep(
+                            currentStep + 1,
+                          );
                           if (err != null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(err),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
+                            ToastService.error(err);
                             return;
                           }
                           wizardNotifier.setStep(currentStep + 1);
@@ -221,9 +219,12 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                           final updated = await wizardNotifier.submitReturn();
                           if (updated != null && context.mounted) {
                             ref.invalidate(salesListProvider);
+                            ref.invalidate(salesKpisProvider);
                             ref.invalidate(saleDetailProvider(sale.id));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Return processed successfully!')),
+                            ToastService.success(
+                              wizardState.mode == ReturnMode.exchange
+                                  ? 'Exchange processed successfully!'
+                                  : 'Return processed successfully!',
                             );
                             Navigator.pop(context);
                           }
@@ -253,7 +254,13 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('SELECT ITEMS TO RETURN', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+            Text(
+              'SELECT ITEMS TO RETURN',
+              style: AppTypography.caption.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
             const SizedBox(height: 10),
             ...sale.items.map((item) {
               final isSelected = state.selectedItems.containsKey(item.id);
@@ -263,39 +270,80 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primary.withValues(alpha: 0.05) : Colors.white,
+                  color: isSelected
+                      ? AppColors.primary.withValues(alpha: 0.05)
+                      : Colors.white,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: isSelected ? AppColors.primary : AppColors.border),
+                  border: Border.all(
+                    color: isSelected ? AppColors.primary : AppColors.border,
+                  ),
                 ),
                 child: CheckboxListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   value: isSelected,
-                  onChanged: available <= 0 ? null : (_) => notifier.toggleItem(item),
-                  title: Text(item.name, style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold)),
+                  onChanged: available <= 0
+                      ? null
+                      : (_) => notifier.toggleItem(item),
+                  title: Text(
+                    item.name,
+                    style: AppTypography.bodySmall.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Eligible for Return: $available / ${item.quantity} ${item.unit}', style: AppTypography.caption),
+                      Text(
+                        'Eligible for Return: $available / ${item.quantity} ${item.unit}',
+                        style: AppTypography.caption,
+                      ),
                       if (isSelected && sel != null) ...[
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            Text('Return Qty: ', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+                            Text(
+                              'Return Qty: ',
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                             IconButton.filledTonal(
                               icon: const Icon(Icons.remove, size: 14),
                               padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                              onPressed: () => notifier.updateItemQty(item.id, sel.returnQty - 1),
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              onPressed: () => notifier.updateItemQty(
+                                item.id,
+                                sel.returnQty - 1,
+                              ),
                             ),
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text(sel.returnQty.toStringAsFixed(0), style: AppTypography.monoBold),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                sel.returnQty
+                                    .toStringAsFixed(4)
+                                    .replaceFirst(RegExp(r'\.?0+$'), ''),
+                                style: AppTypography.monoBold,
+                              ),
                             ),
                             IconButton.filledTonal(
                               icon: const Icon(Icons.add, size: 14),
                               padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                              onPressed: () => notifier.updateItemQty(item.id, sel.returnQty + 1),
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              onPressed: () => notifier.updateItemQty(
+                                item.id,
+                                sel.returnQty + 1,
+                              ),
                             ),
                           ],
                         ),
@@ -305,7 +353,9 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                             'Select Returned Serials (${sel.selectedSerials.length}/${sel.returnQty.round()}):',
                             style: AppTypography.caption.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: sel.selectedSerials.length == sel.returnQty.round()
+                              color:
+                                  sel.selectedSerials.length ==
+                                      sel.returnQty.round()
                                   ? AppColors.success
                                   : AppColors.warning,
                             ),
@@ -325,7 +375,8 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                                   ),
                                 ),
                                 selected: picked,
-                                onSelected: (_) => notifier.toggleSerial(item.id, sn),
+                                onSelected: (_) =>
+                                    notifier.toggleSerial(item.id, sn),
                               );
                             }).toList(),
                           ),
@@ -344,7 +395,13 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('REASONS FOR RETURN', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+            Text(
+              'REASONS FOR RETURN',
+              style: AppTypography.caption.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
             const SizedBox(height: 10),
             ...state.selectedItems.values.map((sel) {
               final orig = sale.items.firstWhere((i) => i.id == sel.itemId);
@@ -353,8 +410,16 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(orig.name, style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold)),
-                    Text('Returning ${sel.returnQty} ${orig.unit}', style: AppTypography.caption),
+                    Text(
+                      orig.name,
+                      style: AppTypography.bodySmall.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'Returning ${sel.returnQty} ${orig.unit}',
+                      style: AppTypography.caption,
+                    ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<ReturnReason>(
                       initialValue: sel.reason,
@@ -365,10 +430,15 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                         border: OutlineInputBorder(),
                       ),
                       items: ReturnReason.values.map((r) {
-                        return DropdownMenuItem(value: r, child: Text(r.displayName));
+                        return DropdownMenuItem(
+                          value: r,
+                          child: Text(r.displayName),
+                        );
                       }).toList(),
                       onChanged: (val) {
-                        if (val != null) notifier.updateItemReason(sel.itemId, val);
+                        if (val != null) {
+                          notifier.updateItemReason(sel.itemId, val);
+                        }
                       },
                     ),
                   ],
@@ -388,74 +458,111 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('RETURN SETTLEMENT MODE', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+              Text(
+                'RETURN SETTLEMENT MODE',
+                style: AppTypography.caption.copyWith(
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1,
+                ),
+              ),
               const SizedBox(height: 12),
-              InkWell(
-                onTap: () => notifier.setReturnMode(ReturnMode.refund),
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: state.mode == ReturnMode.refund ? AppColors.primary.withValues(alpha: 0.05) : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: state.mode == ReturnMode.refund ? AppColors.primary : AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Radio<ReturnMode>(
-                        value: ReturnMode.refund,
+              if (sale.canRefund)
+                InkWell(
+                  onTap: () => notifier.setReturnMode(ReturnMode.refund),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: state.mode == ReturnMode.refund
+                          ? AppColors.primary.withValues(alpha: 0.05)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: state.mode == ReturnMode.refund
+                            ? AppColors.primary
+                            : AppColors.border,
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Direct Refund', style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
-                            Text('Refund total returned value (₹${state.totalReturnValue.toStringAsFixed(2)}) to buyer via Cash/UPI', style: AppTypography.caption),
-                          ],
+                    ),
+                    child: Row(
+                      children: [
+                        const Radio<ReturnMode>(value: ReturnMode.refund),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Direct Refund',
+                                style: AppTypography.bodyMedium.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                'Refund total returned value (₹${state.totalReturnValue.toStringAsFixed(2)}) to buyer via Cash/UPI',
+                                style: AppTypography.caption,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              InkWell(
-                onTap: () => notifier.setReturnMode(ReturnMode.exchange),
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: state.mode == ReturnMode.exchange ? AppColors.primary.withValues(alpha: 0.05) : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: state.mode == ReturnMode.exchange ? AppColors.primary : AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Radio<ReturnMode>(
-                        value: ReturnMode.exchange,
+              if (sale.canRefund && sale.canExchange)
+                const SizedBox(height: 10),
+              if (sale.canExchange)
+                InkWell(
+                  onTap: () => notifier.setReturnMode(ReturnMode.exchange),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: state.mode == ReturnMode.exchange
+                          ? AppColors.primary.withValues(alpha: 0.05)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: state.mode == ReturnMode.exchange
+                            ? AppColors.primary
+                            : AppColors.border,
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Product Exchange', style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
-                            Text('Replace with other store inventory and settle the difference', style: AppTypography.caption),
-                          ],
+                    ),
+                    child: Row(
+                      children: [
+                        const Radio<ReturnMode>(value: ReturnMode.exchange),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Product Exchange',
+                                style: AppTypography.bodyMedium.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                'Replace with other store inventory and settle the difference',
+                                style: AppTypography.caption,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
               if (state.mode == ReturnMode.exchange) ...[
                 const SizedBox(height: 16),
                 Text(
                   'SELECT REPLACEMENT PRODUCTS (${state.replacementItems.length})',
-                  style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1),
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _replacementSearchCtrl,
                   decoration: InputDecoration(
-                    hintText: 'Search store product for exchange replacement...',
+                    hintText:
+                        'Search store product for exchange replacement...',
                     prefixIcon: const Icon(Icons.search, size: 18),
                     isDense: true,
                     filled: true,
@@ -470,7 +577,9 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                 if (_searchingReplacements)
                   const Padding(
                     padding: EdgeInsets.all(12),
-                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                    child: Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
                 if (_replacementResults.isNotEmpty)
                   Container(
@@ -493,25 +602,34 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                           enabled: !outOfStock,
                           title: Text(
                             p.name,
-                            style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                            style: AppTypography.bodySmall.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           subtitle: Text(
                             outOfStock
                                 ? 'Out of Stock'
                                 : 'Stock: ${p.trackStock ? p.effectiveStock.toStringAsFixed(0) : "∞"} ${p.unitName}',
                             style: AppTypography.caption.copyWith(
-                              color: outOfStock ? AppColors.error : AppColors.textSecondary,
+                              color: outOfStock
+                                  ? AppColors.error
+                                  : AppColors.textSecondary,
                             ),
                           ),
                           trailing: Text(
-                            outOfStock ? 'OUT' : '₹${p.sellingPrice.toStringAsFixed(2)}',
+                            outOfStock
+                                ? 'OUT'
+                                : '₹${p.sellingPrice.toStringAsFixed(2)}',
                             style: AppTypography.monoBold.copyWith(
-                              color: outOfStock ? AppColors.error : AppColors.textPrimary,
+                              color: outOfStock
+                                  ? AppColors.error
+                                  : AppColors.textPrimary,
                             ),
                           ),
                           onTap: outOfStock
                               ? null
-                              : () => _openReplacementWizard(p, state, notifier),
+                              : () =>
+                                    _openReplacementWizard(p, state, notifier),
                         );
                       },
                     ),
@@ -521,7 +639,9 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
                       'Add at least one replacement item with variant/batch/serial selection before proceeding.',
-                      style: AppTypography.caption.copyWith(color: AppColors.warning),
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.warning,
+                      ),
                     ),
                   )
                 else ...[
@@ -543,14 +663,19 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                               children: [
                                 Text(
                                   rep.name,
-                                  style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                                  style: AppTypography.bodySmall.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                                 Text(
                                   [
                                     'Qty: ${rep.qty.toStringAsFixed(0)} ${rep.unit}',
-                                    if (rep.variantName != null) rep.variantName!,
-                                    if (rep.batchNumber != null) 'Batch: ${rep.batchNumber}',
-                                    if (rep.serialNumbers.isNotEmpty) 'SN: ${rep.serialNumbers.join(", ")}',
+                                    if (rep.variantName != null)
+                                      rep.variantName!,
+                                    if (rep.batchNumber != null)
+                                      'Batch: ${rep.batchNumber}',
+                                    if (rep.serialNumbers.isNotEmpty)
+                                      'SN: ${rep.serialNumbers.join(", ")}',
                                   ].join(' · '),
                                   style: AppTypography.caption,
                                 ),
@@ -562,8 +687,13 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                             style: AppTypography.monoBold,
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
-                            onPressed: () => notifier.removeReplacementItem(rep.id),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: AppColors.error,
+                            ),
+                            onPressed: () =>
+                                notifier.removeReplacementItem(rep.id),
                           ),
                         ],
                       ),
@@ -581,7 +711,13 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('RETURN SETTLEMENT SUMMARY', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+            Text(
+              'RETURN SETTLEMENT SUMMARY',
+              style: AppTypography.caption.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
             const SizedBox(height: 12),
             AppCard(
               padding: const EdgeInsets.all(16),
@@ -590,8 +726,16 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(child: Text('Return Credit Value:', style: AppTypography.bodySmall)),
-                      Text('₹${state.totalReturnValue.toStringAsFixed(2)}', style: AppTypography.monoBold),
+                      Expanded(
+                        child: Text(
+                          'Return Credit Value:',
+                          style: AppTypography.bodySmall,
+                        ),
+                      ),
+                      Text(
+                        '₹${state.totalReturnValue.toStringAsFixed(2)}',
+                        style: AppTypography.monoBold,
+                      ),
                     ],
                   ),
                   if (state.mode == ReturnMode.exchange) ...[
@@ -599,8 +743,16 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(child: Text('Exchange Items Value:', style: AppTypography.bodySmall)),
-                        Text('₹${state.totalExchangeValue.toStringAsFixed(2)}', style: AppTypography.monoBold),
+                        Expanded(
+                          child: Text(
+                            'Exchange Items Value:',
+                            style: AppTypography.bodySmall,
+                          ),
+                        ),
+                        Text(
+                          '₹${state.totalExchangeValue.toStringAsFixed(2)}',
+                          style: AppTypography.monoBold,
+                        ),
                       ],
                     ),
                     const Divider(height: 16),
@@ -609,8 +761,12 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                       children: [
                         Expanded(
                           child: Text(
-                            state.netDifference >= 0 ? 'Customer Pays Extra:' : 'Shop Refunds Customer:',
-                            style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                            state.netDifference >= 0
+                                ? 'Customer Pays Extra:'
+                                : 'Shop Refunds Customer:',
+                            style: AppTypography.bodyMedium.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -618,7 +774,9 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                           '₹${state.netDifference.abs().toStringAsFixed(2)}',
                           style: AppTypography.monoBold.copyWith(
                             fontSize: 16,
-                            color: state.netDifference >= 0 ? AppColors.warning : AppColors.success,
+                            color: state.netDifference >= 0
+                                ? AppColors.warning
+                                : AppColors.success,
                           ),
                         ),
                       ],
@@ -630,16 +788,49 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
             const SizedBox(height: 16),
 
             // Settlement Payment Mode
-            Text('REFUND / SETTLEMENT METHOD', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+            Text(
+              'REFUND / SETTLEMENT METHOD',
+              style: AppTypography.caption.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                _settleChip(notifier, PaymentMode.cash, 'Cash', state.settlementPayments.first.mode == PaymentMode.cash),
-                _settleChip(notifier, PaymentMode.upi, 'UPI', state.settlementPayments.first.mode == PaymentMode.upi),
+                _settleChip(
+                  notifier,
+                  PaymentMode.cash,
+                  'Cash',
+                  state.settlementPayments.first.mode == PaymentMode.cash,
+                ),
+                _settleChip(
+                  notifier,
+                  PaymentMode.upi,
+                  'UPI',
+                  state.settlementPayments.first.mode == PaymentMode.upi,
+                ),
+                _settleChip(
+                  notifier,
+                  PaymentMode.bank,
+                  'Bank',
+                  state.settlementPayments.first.mode == PaymentMode.bank,
+                ),
+                _settleChip(
+                  notifier,
+                  PaymentMode.card,
+                  'Card',
+                  state.settlementPayments.first.mode == PaymentMode.card,
+                ),
                 if (sale.customer != null && !sale.customer!.isWalkIn)
-                  _settleChip(notifier, PaymentMode.credit, 'Store Credit', state.settlementPayments.first.mode == PaymentMode.credit),
+                  _settleChip(
+                    notifier,
+                    PaymentMode.credit,
+                    'Store Credit',
+                    state.settlementPayments.first.mode == PaymentMode.credit,
+                  ),
               ],
             ),
             const SizedBox(height: 14),
@@ -662,15 +853,28 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
     }
   }
 
-  Widget _settleChip(ReturnWizardController notifier, PaymentMode mode, String label, bool isSelected) {
+  Widget _settleChip(
+    ReturnWizardController notifier,
+    PaymentMode mode,
+    String label,
+    bool isSelected,
+  ) {
     return ChoiceChip(
-      label: Text(label, style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+      label: Text(
+        label,
+        style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+      ),
       selected: isSelected,
       onSelected: (_) => notifier.setSettlementPayment(mode),
     );
   }
 
-  Widget _stepIndicator(int stepNum, String label, bool isDone, bool isCurrent) {
+  Widget _stepIndicator(
+    int stepNum,
+    String label,
+    bool isDone,
+    bool isCurrent,
+  ) {
     return Column(
       children: [
         CircleAvatar(
@@ -678,11 +882,18 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
           backgroundColor: isCurrent
               ? AppColors.primary
               : isDone
-                  ? AppColors.success
-                  : AppColors.border,
+              ? AppColors.success
+              : AppColors.border,
           child: isDone && !isCurrent
               ? const Icon(Icons.check, size: 14, color: Colors.white)
-              : Text('$stepNum', style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
+              : Text(
+                  '$stepNum',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
         ),
         const SizedBox(height: 2),
         Text(

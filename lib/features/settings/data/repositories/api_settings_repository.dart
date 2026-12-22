@@ -1,8 +1,7 @@
-import 'dart:developer' as developer;
-import 'dart:io';
 import 'package:dio/dio.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../../../employees/data/models/employee_model.dart';
 import '../../../employees/data/repositories/employee_repository.dart';
@@ -14,9 +13,9 @@ import 'printer_settings_store.dart';
 import 'settings_repository.dart';
 
 /// Live API implementation of [ISettingsRepository] backed by:
-/// - `Hyperlocal-ShopEmp-Service` (`/shops/*`, `/shops/subscriptions/*`)
-/// - `Hyperlocal-Utility-Service` (`/utilities/shop-id-config/*`, `/utilities/shop-categories`,
-///   `/utilities/shop-units`, `/utilities/activity-logs/*`)
+/// - `inventq-shop-service` (`/shops/*` profile, GST, followers, images)
+/// - `inventq-utility-service` (`/catalog/*`, `/sequences/*`,
+///   `/custom-fields/*`, `/activity-logs/*`)
 /// while persisting printer & receipt layout settings per shop locally.
 class ApiSettingsRepository implements ISettingsRepository {
   final ApiClient _apiClient;
@@ -28,10 +27,6 @@ class ApiSettingsRepository implements ISettingsRepository {
 
   final Map<String, ReceiptTemplateConfig> _receiptTemplatesByShop = {};
   final Map<String, List<PrinterDeviceConfig>> _printersByShop = {};
-  final Map<String, Map<String, String>> _categoryIdsByShop = {};
-  final Map<String, Map<String, String>> _unitIdsByShop = {};
-  final Set<String> _verifiedOrderKeys = <String>{};
-  final Set<String> _inFlightOrderKeys = <String>{};
   int _nextPrinterId = 1;
 
   ApiSettingsRepository({
@@ -62,12 +57,6 @@ class ApiSettingsRepository implements ISettingsRepository {
     return shopId;
   }
 
-  Map<String, dynamic> _asMap(dynamic raw) {
-    if (raw is Map<String, dynamic>) return Map<String, dynamic>.from(raw);
-    if (raw is Map) return Map<String, dynamic>.from(raw);
-    return <String, dynamic>{};
-  }
-
   @override
   Future<GstConfigSettings> getGstConfig() async {
     final shopId = _requireShopId();
@@ -93,38 +82,27 @@ class ApiSettingsRepository implements ISettingsRepository {
     final shopId = _requireShopId();
     final res = await _apiClient.get(ApiEndpoints.shopById(shopId));
     final shop = ApiResponseParser.extractMap(res) ?? <String, dynamic>{};
-    final bizInfos = _asMap(shop['business_infos']);
-    final gstInfos = _asMap(bizInfos['gst_infos']);
-    gstInfos['registered'] = config.isGstRegistered;
-    if (config.isGstRegistered) {
-      gstInfos['number'] = normalizedGstin;
-    } else {
-      gstInfos.remove('number');
-    }
-    gstInfos['default_gst_rate'] = config.defaultGstRate;
-    gstInfos['include_on_invoices'] =
-        config.isGstRegistered ? config.includeGstOnInvoices : false;
-    bizInfos['gst_infos'] = gstInfos;
+    final current = SettingsDtoMapper.gstConfigFromShop(shop);
+    final stateName = config.stateName.trim().isNotEmpty
+        ? config.stateName.trim()
+        : (GstConfigSettings.stateNameForGstin(normalizedGstin) ??
+            current.stateName);
 
-    final addr = _asMap(shop['address']);
-    if (config.stateName.trim().isNotEmpty) {
-      addr['state'] = config.stateName.trim();
-    }
-
-    await _apiClient.put(
-      ApiEndpoints.shops,
+    await _apiClient.patch(
+      ApiEndpoints.shopById(shopId),
       data: <String, dynamic>{
-        'id': shopId,
         'name': config.legalBusinessName.trim(),
-        'business_infos': bizInfos,
-        if (addr.isNotEmpty) 'address': addr,
+        'is_gst_registered': config.isGstRegistered,
+        'gst_number': config.isGstRegistered && normalizedGstin.isNotEmpty
+            ? normalizedGstin
+            : null,
       },
     );
 
     return config.copyWith(
       gstin: config.isGstRegistered ? normalizedGstin : '',
       legalBusinessName: config.legalBusinessName.trim(),
-      stateName: config.stateName.trim(),
+      stateName: stateName,
     );
   }
 
@@ -274,18 +252,10 @@ class ApiSettingsRepository implements ISettingsRepository {
           )
         : profile.copyWith(categories: syncCategories ?? profile.categories);
 
-    await _apiClient.put(
-      ApiEndpoints.shops,
+    await _apiClient.patch(
+      ApiEndpoints.shopById(shopId),
       data: SettingsDtoMapper.shopProfileToUpdatePayload(effectiveProfile),
     );
-    if (syncCategories != null) {
-      try {
-        await _apiClient.post(
-          ApiEndpoints.shopCategoriesSync(shopId),
-          data: <String, dynamic>{'categories': syncCategories},
-        );
-      } catch (_) {}
-    }
     return getShopProfile();
   }
 
@@ -297,22 +267,25 @@ class ApiSettingsRepository implements ISettingsRepository {
     final cleanPath = filePath.trim();
     if (cleanPath.isEmpty) throw ArgumentError('Select an image file first.');
     final shopId = _requireShopId();
-    final userId = _userIdGetter?.call()?.trim() ?? '';
+    final isProfile = imageType == 'profile' || imageType == 'logo';
     final formData = FormData.fromMap(<String, dynamic>{
-      'files': await ApiClient.multipartFileFromPath(cleanPath),
-      'shop_id': shopId,
-      'image_type': imageType,
-      if (userId.isNotEmpty) 'user_id': userId,
+      isProfile ? 'profile_image' : 'banner_image':
+          await ApiClient.multipartFileFromPath(cleanPath),
     });
     final res = await _apiClient.postMultipart(
-      ApiEndpoints.shopsUploadImages,
+      ApiEndpoints.shopImages(shopId),
       formData: formData,
     );
     final map = ApiResponseParser.extractMap(res);
-    final url = (map?['url'] ??
-            map?['image_url'] ??
-            map?['banner_url'] ??
-            map?['logo_url'])
+    final url = (isProfile
+            ? (map?['profile_image_url'] ??
+                map?['url'] ??
+                map?['image_url'] ??
+                map?['logo_url'])
+            : (map?['banner_image_url'] ??
+                map?['url'] ??
+                map?['image_url'] ??
+                map?['banner_url']))
         ?.toString()
         .trim();
     if (url == null || url.isEmpty) {
@@ -325,22 +298,26 @@ class ApiSettingsRepository implements ISettingsRepository {
   Future<List<ShopFollower>> getShopFollowers() async {
     final shopId = _requireShopId();
     final res = await _apiClient.get(ApiEndpoints.shopFollowers(shopId));
-    return ApiResponseParser.extractList(res)
+    final map = ApiResponseParser.extractMap(res);
+    final rawFollowers = map?['followers'];
+    final rows = rawFollowers is List
+        ? rawFollowers.whereType<Map>().map((e) => Map<String, dynamic>.from(e))
+        : ApiResponseParser.extractList(res);
+    return rows
         .map(SettingsDtoMapper.followerFromApi)
+        .where((f) => f.id.isNotEmpty)
         .toList();
   }
 
   @override
   Future<String> requestShopDeletion() async {
-    final shopId = _requireShopId();
-    final res = await _apiClient.post(
-      ApiEndpoints.shopRequestDeletion(shopId),
-      data: const <String, dynamic>{},
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Shop deletion is not supported by the inventq-shop-service API.',
     );
-    final map = ApiResponseParser.extractMap(res);
-    return (map?['masked_email'] ?? 'your registered owner email')
-        .toString()
-        .trim();
   }
 
   @override
@@ -352,15 +329,12 @@ class ApiSettingsRepository implements ISettingsRepository {
     if (digits.length < 6) {
       throw ArgumentError('Please enter the complete 6-digit verification code.');
     }
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      ApiEndpoints.shopConfirmDeletion(shopId),
-      data: <String, dynamic>{
-        'otp': digits,
-        'reason': reason?.trim().isNotEmpty == true
-            ? reason!.trim()
-            : 'Owner requested shop deletion',
-      },
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Shop deletion is not supported by the inventq-shop-service API.',
     );
   }
 
@@ -391,48 +365,56 @@ class ApiSettingsRepository implements ISettingsRepository {
   }) async {
     final cleanHost = host.trim();
     if (cleanHost.isEmpty) {
-      return (success: false, message: 'Host or IP address is required.');
+      throw ArgumentError('Host or IP address is required.');
     }
-    try {
-      final res = await _apiClient.post(
-        ApiEndpoints.printerNetworkPing,
-        data: <String, dynamic>{
-          'host': cleanHost,
-          'port': port,
-          'timeout': 3.5,
-        },
-      );
-      final map = ApiResponseParser.extractMap(res);
-      if (map != null && map.containsKey('success')) {
-        return (
-          success: map['success'] == true,
-          message: (map['message'] ?? 'Network ping completed.').toString(),
-        );
-      }
-    } catch (_) {
-      // Fallback to direct TCP socket check from mobile device on local LAN.
-    }
-    try {
-      final sock = await Socket.connect(
-        cleanHost,
-        port,
-        timeout: const Duration(seconds: 3),
-      );
-      await sock.close();
-      return (
-        success: true,
-        message: 'Network printer at $cleanHost:$port is reachable.',
-      );
-    } catch (e) {
-      return (
-        success: false,
-        message: 'Could not reach $cleanHost:$port ($e).',
-      );
-    }
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Network printer ping is not supported by the inventq backend API.',
+    );
   }
 
   static const int maxCustomFieldsPageLimit = 100;
   static const int defaultCustomFieldsPageSize = 50;
+
+  String _customFieldEntityType(CustomFieldScope scope) {
+    switch (scope) {
+      case CustomFieldScope.product:
+        return 'product';
+      case CustomFieldScope.supplier:
+        return 'supplier';
+      case CustomFieldScope.customer:
+        return 'customer';
+      case CustomFieldScope.purchase:
+        throw const ApiException(
+          statusCode: 501,
+          title: 'Not Supported',
+          message:
+              'Purchase custom fields are not supported by the inventq-utility-service API.',
+        );
+    }
+  }
+
+  static String _uiToBackendDataType(String uiType) {
+    switch (uiType.trim().toUpperCase()) {
+      case 'NUMBER':
+      case 'INT':
+      case 'FLOAT':
+        return 'NUMBER';
+      case 'DATE':
+        return 'DATE';
+      case 'BOOLEAN':
+      case 'BOOL':
+        return 'BOOLEAN';
+      case 'SELECT':
+      case 'DROPDOWN':
+        return 'DROPDOWN';
+      case 'TEXT':
+      default:
+        return 'TEXT';
+    }
+  }
 
   @override
   Future<List<CustomFieldDefinition>> getCustomFields(
@@ -442,100 +424,31 @@ class ApiSettingsRepository implements ISettingsRepository {
     String? fieldType,
   }) async {
     final shopId = _requireShopId();
-    final endpoint = _customFieldEndpoint(scope);
-    final trimmedSearch = search.trim();
-    final int safeLimit = defaultCustomFieldsPageSize.clamp(
-      1,
-      maxCustomFieldsPageLimit,
+    final entityType = _customFieldEntityType(scope);
+    final hasCategoryFilter = categoryId != null &&
+        categoryId != 'ALL' &&
+        categoryId != 'global';
+
+    final res = await _apiClient.get(
+      ApiEndpoints.customFieldDefinitionsByShop(shopId),
+      queryParameters: <String, dynamic>{
+        'entity_type': entityType,
+        if (hasCategoryFilter) 'category': categoryId,
+      },
     );
 
     final collected = <CustomFieldDefinition>[];
     final seenKeys = <String>{};
-
-    try {
-      if (scope == CustomFieldScope.product) {
-        const maxPagesGuard = 100;
-        for (var page = 1; page <= maxPagesGuard; page++) {
-          final query = <String, dynamic>{
-            'page': page,
-            'limit': safeLimit,
-            if (categoryId != null && categoryId != 'ALL')
-              'category_id': categoryId,
-            if (trimmedSearch.isNotEmpty) 'search': trimmedSearch,
-            if (fieldType != null && fieldType != 'ALL')
-              'field_type': fieldType,
-          };
-          final res = await _apiClient.get(
-            '$endpoint/$shopId',
-            queryParameters: query,
-          );
-          final rawMap = ApiResponseParser.extractMap(res);
-          final isPaginatedEnvelope =
-              rawMap != null && rawMap['items'] is List;
-          final rawList = isPaginatedEnvelope
-              ? (rawMap['items'] as List)
-                  .whereType<Map>()
-                  .map((e) => Map<String, dynamic>.from(e))
-                  .toList()
-              : ApiResponseParser.extractList(res);
-
-          for (final item in rawList) {
-            final def = SettingsDtoMapper.customFieldFromApi(item);
-            final key = def.id.isNotEmpty
-                ? def.id
-                : '${scope.name}:${def.fieldName}';
-            if (seenKeys.add(key)) {
-              collected.add(def);
-            }
-          }
-
-          if (!isPaginatedEnvelope || rawList.isEmpty) {
-            break;
-          }
-
-          final totalPages = _asPositiveInt(rawMap['total_pages']);
-          final total = _asPositiveInt(rawMap['total']);
-          if (totalPages > 0 && page >= totalPages) {
-            break;
-          }
-          if (total > 0 && collected.length >= total) {
-            break;
-          }
-          if (totalPages == 0 && total == 0 && rawList.length < safeLimit) {
-            break;
-          }
-        }
-      } else {
-        final res = await _apiClient.get('$endpoint/$shopId');
-        for (final item in ApiResponseParser.extractList(res)) {
-          final def = SettingsDtoMapper.customFieldFromApi(item);
-          final key = def.id.isNotEmpty
-              ? def.id
-              : '${scope.name}:${def.fieldName}';
-          if (seenKeys.add(key)) {
-            collected.add(def);
-          }
-        }
-      }
-    } catch (e, st) {
-      developer.log(
-        'Failed fetching custom fields for scope=${scope.name}, shop=$shopId',
-        name: 'ApiSettingsRepository',
-        error: e,
-        stackTrace: st,
-      );
-      rethrow;
+    for (final item in ApiResponseParser.extractList(res)) {
+      final def = SettingsDtoMapper.customFieldFromApi(item);
+      final key = def.id.isNotEmpty ? def.id : '${scope.name}:${def.fieldName}';
+      if (seenKeys.add(key)) collected.add(def);
     }
 
-    final q = trimmedSearch.toLowerCase();
+    final q = search.trim().toLowerCase();
     return collected.where((f) {
       if (categoryId == 'global' && f.categoryId != null) return false;
-      if (categoryId != null &&
-          categoryId != 'ALL' &&
-          categoryId != 'global' &&
-          f.categoryId != categoryId) {
-        return false;
-      }
+      if (hasCategoryFilter && f.categoryId != categoryId) return false;
       if (fieldType != null && fieldType != 'ALL' && f.type != fieldType) {
         return false;
       }
@@ -548,37 +461,12 @@ class ApiSettingsRepository implements ISettingsRepository {
     }).toList();
   }
 
-  int _asPositiveInt(dynamic raw) {
-    if (raw is int) return raw > 0 ? raw : 0;
-    if (raw is num) {
-      final v = raw.toInt();
-      return v > 0 ? v : 0;
-    }
-    if (raw is String) {
-      final v = int.tryParse(raw.trim()) ?? 0;
-      return v > 0 ? v : 0;
-    }
-    return 0;
-  }
-
-  String _customFieldEndpoint(CustomFieldScope scope) {
-    switch (scope) {
-      case CustomFieldScope.product:
-        return ApiEndpoints.inventoryCustomFields;
-      case CustomFieldScope.purchase:
-        return ApiEndpoints.purchaseCustomFields;
-      case CustomFieldScope.supplier:
-        return ApiEndpoints.supplierCustomFields;
-      case CustomFieldScope.customer:
-        return ApiEndpoints.customerCustomFields;
-    }
-  }
-
   @override
   Future<CustomFieldDefinition> createCustomField(
     CustomFieldScope scope,
     CustomFieldDefinition field,
   ) async {
+    final entityType = _customFieldEntityType(scope);
     if (field.labelName.trim().isEmpty) {
       throw ArgumentError('Field label is required.');
     }
@@ -586,44 +474,33 @@ class ApiSettingsRepository implements ISettingsRepository {
       throw ArgumentError('Provide options for select dropdown fields.');
     }
     final shopId = _requireShopId();
-    final endpoint = _customFieldEndpoint(scope);
-    final slug = field.fieldName.trim().isEmpty
-        ? CustomFieldDefinition.toSnakeCase(field.labelName)
-        : field.fieldName.trim();
-    final existing = await getCustomFields(scope);
-    if (existing.any(
-      (f) =>
-          f.labelName.trim().toLowerCase() == field.labelName.trim().toLowerCase() ||
-          f.fieldName.trim().toLowerCase() == slug.toLowerCase(),
-    )) {
-      throw ArgumentError(
-        'Custom field "${field.labelName.trim()}" ($slug) already exists in ${scope.label}.',
-      );
-    }
-    final fieldPayload = <String, dynamic>{
-      'field_name': slug,
-      'label_name': field.labelName.trim(),
-      'type': field.type,
-      if (field.categoryId != null && field.categoryId!.isNotEmpty)
-        'category_id': field.categoryId,
-      'required': field.required,
-      'visible_online': field.visibleOnline,
-      if (field.options.isNotEmpty) 'options': field.options,
-      if (field.defaultValue.trim().isNotEmpty)
-        'default_value': field.defaultValue.trim(),
-    };
+    final category = field.categoryId?.trim();
+    final hasCategory = scope == CustomFieldScope.product &&
+        category != null &&
+        category.isNotEmpty &&
+        category != 'ALL' &&
+        category != 'global';
+
     final res = await _apiClient.post(
-      endpoint,
+      ApiEndpoints.customFieldDefinitions,
       data: <String, dynamic>{
         'shop_id': shopId,
-        'field_infos': [fieldPayload],
+        'entity_type': entityType,
+        'field_name': field.labelName.trim(),
+        'data_type': _uiToBackendDataType(field.type),
+        'is_required': field.required,
+        'visible_online': scope == CustomFieldScope.product && field.visibleOnline,
+        'options': field.type == 'select' ? field.options : <String>[],
+        if (hasCategory) 'category': category,
       },
     );
     final map = ApiResponseParser.extractMap(res);
-    if (map != null && (map['id'] != null || map['field_id'] != null)) {
+    if (map != null && (map['id'] != null || map['field_key'] != null)) {
       return SettingsDtoMapper.customFieldFromApi(map);
     }
-    return field.copyWith(id: slug, fieldName: slug);
+    return field.copyWith(
+      fieldName: CustomFieldDefinition.toSnakeCase(field.labelName),
+    );
   }
 
   @override
@@ -631,30 +508,24 @@ class ApiSettingsRepository implements ISettingsRepository {
     CustomFieldScope scope,
     CustomFieldDefinition field,
   ) async {
-    final shopId = _requireShopId();
-    final endpoint = _customFieldEndpoint(scope);
-    await _apiClient.put(
-      endpoint,
-      data: <String, dynamic>{
-        'field_id': field.id,
-        'shop_id': shopId,
-        'label_name': field.labelName.trim(),
-        if (!field.isInUse) 'type': field.type,
-        if (field.categoryId != null) 'category_id': field.categoryId,
-        'required': field.required,
-        'visible_online': field.visibleOnline,
-        if (field.options.isNotEmpty) 'options': field.options,
-        'default_value': field.defaultValue.trim(),
-      },
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Editing custom field definitions is not supported by the inventq-utility-service API.',
     );
-    return field;
   }
 
   @override
   Future<void> deleteCustomField(CustomFieldScope scope, String fieldId) async {
-    final shopId = _requireShopId();
-    final endpoint = _customFieldEndpoint(scope);
-    await _apiClient.delete('$endpoint/$shopId/$fieldId');
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting custom field definitions is not supported by the inventq-utility-service API.',
+    );
   }
 
   @override
@@ -710,106 +581,106 @@ class ApiSettingsRepository implements ISettingsRepository {
   @override
   Future<List<IdPrefixConfig>> getIdPrefixes() async {
     final shopId = _requireShopId();
-    try {
-      final res = await _apiClient.get('${ApiEndpoints.shopIdConfig}/$shopId');
-      return SettingsDtoMapper.idPrefixesFromApi(
-        ApiResponseParser.extractMap(res),
-      );
-    } catch (_) {
-      return SettingsDtoMapper.idPrefixesFromApi(null);
-    }
+    final results = await Future.wait<dynamic>([
+      _apiClient.get(ApiEndpoints.sequencePrefixes),
+      _apiClient.get(ApiEndpoints.sequencesByShop(shopId)),
+    ]);
+    final shopMap = ApiResponseParser.extractMap(results[1]) ?? {};
+    final shopSequences = shopMap['sequences'] is List
+        ? (shopMap['sequences'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+    return SettingsDtoMapper.idPrefixesFromApi(
+      ApiResponseParser.extractList(results[0]),
+      shopSequences: shopSequences,
+    );
   }
 
   @override
   Future<List<IdPrefixConfig>> saveIdPrefixes(
     List<IdPrefixConfig> prefixes,
   ) async {
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      ApiEndpoints.shopIdConfig,
-      data: SettingsDtoMapper.idPrefixesToPayload(
-        shopId: shopId,
-        prefixes: prefixes,
-      ),
-    );
+    _requireShopId();
+    for (final p in prefixes) {
+      final prefix = p.prefix.trim().toUpperCase();
+      if (prefix.isEmpty) {
+        throw ArgumentError('Prefix for ${p.label} cannot be empty.');
+      }
+      if (prefix.length > 20) {
+        throw ArgumentError('Prefix for ${p.label} must be 20 characters or less.');
+      }
+      await _apiClient.put(
+        ApiEndpoints.sequencePrefix(p.moduleId),
+        data: SettingsDtoMapper.idPrefixPayload(p),
+      );
+    }
     return getIdPrefixes();
+  }
+
+  String _slugifyCode(
+    String input,
+    String fallback, {
+    int maxLength = 64,
+  }) {
+    final slug = input
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    var resolved = slug;
+    if (resolved.length < 2) {
+      resolved = slug.length == 1 ? '${slug}_1' : fallback;
+    }
+    return resolved.length > maxLength
+        ? resolved.substring(0, maxLength)
+        : resolved;
+  }
+
+  String _unitCode(String source, String fallbackName) {
+    final raw = source
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_]+'), '_');
+    final code = raw.isEmpty ? _slugifyCode(fallbackName, 'unit') : raw;
+    return code.length > 32 ? code.substring(0, 32) : code;
   }
 
   @override
   Future<List<String>> getCustomCategories() async {
-    final shopId = _requireShopId();
-    final res = await _apiClient.get(
-      ApiEndpoints.shopCategories,
-      queryParameters: <String, dynamic>{'shop_id': shopId, 'limit': 100},
-    );
-    final shopCats = _categoryIdsByShop[shopId] = <String, String>{};
-    final names = <String>[];
-    for (final row in ApiResponseParser.extractList(res)) {
-      final name = (row['name'] ?? '').toString().trim();
-      final id = (row['id'] ?? '').toString().trim();
-      if (name.isNotEmpty) {
-        names.add(name);
-        if (id.isNotEmpty) {
-          shopCats[name.toLowerCase()] = id;
-        }
-      }
-    }
-    return names;
+    final items = await getCategoryItems();
+    return items.where((c) => !c.isDefault).map((c) => c.name).toList();
   }
 
   @override
   Future<List<String>> addCategory(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      ApiEndpoints.shopCategories,
-      data: <String, dynamic>{
-        'shop_id': shopId,
-        'name': trimmed,
-        'is_active': true,
-      },
-    );
+    await createCategoryItem(name: name);
     return getCustomCategories();
   }
 
   @override
   Future<List<String>> removeCategory(String name) async {
-    final shopId = _requireShopId();
-    final key = name.trim().toLowerCase();
-    var id = _categoryIdsByShop[shopId]?[key];
-    if (id == null) {
-      await getCustomCategories();
-      id = _categoryIdsByShop[shopId]?[key];
-    }
-    if (id != null && id.isNotEmpty) {
-      await _apiClient.delete(
-        ApiEndpoints.shopCategories,
-        queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
-      );
-    }
-    return getCustomCategories();
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting product categories is not supported by the inventq-utility-service API.',
+    );
   }
 
   @override
   Future<List<CatalogCategoryItem>> getCategoryItems() async {
     final shopId = _requireShopId();
     final res = await _apiClient.get(
-      ApiEndpoints.shopCategories,
-      queryParameters: <String, dynamic>{'shop_id': shopId, 'limit': 100},
+      ApiEndpoints.catalogProductCategories,
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
-    final shopCats = _categoryIdsByShop[shopId] = <String, String>{};
-    final items = <CatalogCategoryItem>[];
-    for (final row in ApiResponseParser.extractList(res)) {
-      final item = SettingsDtoMapper.categoryItemFromApi(row);
-      if (item.name.isNotEmpty) {
-        items.add(item);
-        if (item.id.isNotEmpty) {
-          shopCats[item.name.toLowerCase()] = item.id;
-        }
-      }
-    }
-    return items;
+    return ApiResponseParser.extractList(res)
+        .map(SettingsDtoMapper.categoryItemFromApi)
+        .where((item) => item.name.isNotEmpty)
+        .toList();
   }
 
   @override
@@ -825,13 +696,11 @@ class ApiSettingsRepository implements ISettingsRepository {
     }
     final shopId = _requireShopId();
     await _apiClient.post(
-      ApiEndpoints.shopCategories,
+      ApiEndpoints.catalogCustomCategories(shopId),
       data: <String, dynamic>{
-        'shop_id': shopId,
+        'code': _slugifyCode(trimmed, 'custom_cat'),
         'name': trimmed,
-        if (description != null && description.trim().isNotEmpty)
-          'description': description.trim(),
-        'is_active': true,
+        'shop_category_code': 'custom',
       },
     );
     return getCategoryItems();
@@ -842,68 +711,28 @@ class ApiSettingsRepository implements ISettingsRepository {
     required String id,
     required String name,
   }) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Category name is required.');
-    final existing = await getCategoryItems();
-    if (existing.any(
-      (c) => c.id != id && c.name.toLowerCase() == trimmed.toLowerCase(),
-    )) {
-      throw ArgumentError('Category "$trimmed" already exists.');
-    }
-    final shopId = _requireShopId();
-    await _apiClient.put(
-      ApiEndpoints.shopCategories,
-      data: <String, dynamic>{
-        'id': id,
-        'shop_id': shopId,
-        'name': trimmed,
-      },
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Updating product categories is not supported by the inventq-utility-service API.',
     );
-    return getCategoryItems();
   }
 
   @override
   Future<List<CatalogCategoryItem>> deleteCategoryItem(String id) async {
-    final shopId = _requireShopId();
-    try {
-      await _apiClient.delete(
-        ApiEndpoints.shopCategories,
-        queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
-      );
-      return getCategoryItems();
-    } catch (e) {
-      final msg = e.toString();
-      if (msg.toLowerCase().contains('use') ||
-          msg.toLowerCase().contains('product') ||
-          msg.toLowerCase().contains('assigned') ||
-          msg.contains('409') ||
-          msg.contains('400')) {
-        throw StateError(
-          'Cannot delete this category while products are still assigned to it.',
-        );
-      }
-      rethrow;
-    }
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting product categories is not supported by the inventq-utility-service API.',
+    );
   }
 
   @override
   Future<List<String>> getPredefinedShopCategories() async {
-    try {
-      final res = await _apiClient.get(ApiEndpoints.predefinedShopCategories);
-      final list = ApiResponseParser.extractList(res);
-      if (list.isNotEmpty) {
-        return list
-            .map((e) => (e['name'] ?? e['label'] ?? '').toString().trim())
-            .where((s) => s.isNotEmpty)
-            .toList();
-      }
-      if (res is Map && res['data'] is List) {
-        return (res['data'] as List)
-            .map((e) => e.toString().trim())
-            .where((s) => s.isNotEmpty)
-            .toList();
-      }
-    } catch (_) {}
     return const [
       'Electronics & Mobiles',
       'Groceries & Supermart',
@@ -918,23 +747,11 @@ class ApiSettingsRepository implements ISettingsRepository {
 
   @override
   Future<List<CatalogUnitItem>> getUnitItems() async {
-    final shopId = _requireShopId();
-    final res = await _apiClient.get(
-      ApiEndpoints.shopUnits,
-      queryParameters: <String, dynamic>{'shop_id': shopId, 'limit': 100},
-    );
-    final shopUnits = _unitIdsByShop[shopId] = <String, String>{};
-    final items = <CatalogUnitItem>[];
-    for (final row in ApiResponseParser.extractList(res)) {
-      final item = SettingsDtoMapper.unitItemFromApi(row);
-      if (item.name.isNotEmpty) {
-        items.add(item);
-        if (item.id.isNotEmpty) {
-          shopUnits[item.name.toLowerCase()] = item.id;
-        }
-      }
-    }
-    return items;
+    final res = await _apiClient.get(ApiEndpoints.catalogUnits);
+    return ApiResponseParser.extractList(res)
+        .map(SettingsDtoMapper.unitItemFromApi)
+        .where((item) => item.name.isNotEmpty)
+        .toList();
   }
 
   @override
@@ -950,21 +767,25 @@ class ApiSettingsRepository implements ISettingsRepository {
     if (existing.any((u) => u.name.toLowerCase() == trimmed.toLowerCase())) {
       throw ArgumentError('Unit "$trimmed" already exists.');
     }
-    final trimmedShort = shortName.trim().isEmpty ? trimmed : shortName.trim();
-    final shopId = _requireShopId();
+    final rawSymbol = shortName.trim().isEmpty ? trimmed : shortName.trim();
+    final symbol = rawSymbol.length > 20
+        ? rawSymbol.substring(0, 20)
+        : rawSymbol;
     final validSubs = subUnits
         .where((s) => s.name.trim().isNotEmpty && s.factor > 0)
-        .map((s) => s.toJson())
+        .map(
+          (s) => <String, dynamic>{
+            'sub_unit_code': s.name.trim().toLowerCase(),
+            'conversion_factor': s.factor,
+          },
+        )
         .toList();
     await _apiClient.post(
-      ApiEndpoints.shopUnits,
+      ApiEndpoints.catalogUnits,
       data: <String, dynamic>{
-        'shop_id': shopId,
+        'code': _unitCode(rawSymbol, trimmed),
         'name': trimmed,
-        'short_name': trimmedShort,
-        if (description != null && description.trim().isNotEmpty)
-          'description': description.trim(),
-        'is_active': true,
+        'symbol': symbol,
         if (validSubs.isNotEmpty) 'sub_units': validSubs,
       },
     );
@@ -978,160 +799,84 @@ class ApiSettingsRepository implements ISettingsRepository {
     required String shortName,
     List<CatalogUnitSubUnit>? subUnits,
   }) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
-    final existing = await getUnitItems();
-    if (existing.any(
-      (u) => u.id != id && u.name.toLowerCase() == trimmed.toLowerCase(),
-    )) {
-      throw ArgumentError('Unit "$trimmed" already exists.');
-    }
-    final trimmedShort = shortName.trim().isEmpty ? trimmed : shortName.trim();
-    final shopId = _requireShopId();
-    final validSubs = subUnits
-        ?.where((s) => s.name.trim().isNotEmpty && s.factor > 0)
-        .map((s) => s.toJson())
-        .toList();
-    await _apiClient.put(
-      ApiEndpoints.shopUnits,
-      data: <String, dynamic>{
-        'id': id,
-        'shop_id': shopId,
-        'name': trimmed,
-        'short_name': trimmedShort,
-        'sub_units': ?validSubs,
-      },
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Updating units is not supported by the inventq-utility-service API.',
     );
-    return getUnitItems();
   }
 
   @override
   Future<List<CatalogUnitItem>> deleteUnitItem(String id) async {
-    final shopId = _requireShopId();
-    try {
-      await _apiClient.delete(
-        ApiEndpoints.shopUnits,
-        queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
-      );
-      return getUnitItems();
-    } catch (e) {
-      final msg = e.toString();
-      if (msg.toLowerCase().contains('use') ||
-          msg.toLowerCase().contains('product') ||
-          msg.toLowerCase().contains('assigned') ||
-          msg.contains('409') ||
-          msg.contains('400')) {
-        throw StateError(
-          'Cannot delete this unit while products are still using it.',
-        );
-      }
-      rethrow;
-    }
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting units is not supported by the inventq-utility-service API.',
+    );
   }
 
   @override
   Future<List<String>> getCustomUnits() async {
-    final shopId = _requireShopId();
-    final res = await _apiClient.get(
-      ApiEndpoints.shopUnits,
-      queryParameters: <String, dynamic>{'shop_id': shopId, 'limit': 100},
-    );
-    final shopUnits = _unitIdsByShop[shopId] = <String, String>{};
-    final names = <String>[];
-    for (final row in ApiResponseParser.extractList(res)) {
-      final name = (row['name'] ?? '').toString().trim();
-      final id = (row['id'] ?? '').toString().trim();
-      if (name.isNotEmpty) {
-        names.add(name);
-        if (id.isNotEmpty) {
-          shopUnits[name.toLowerCase()] = id;
-        }
-      }
-    }
-    return names;
+    final items = await getUnitItems();
+    return items.map((u) => u.name).toList();
   }
 
   @override
   Future<List<String>> addUnit(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw ArgumentError('Unit name is required.');
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      ApiEndpoints.shopUnits,
-      data: <String, dynamic>{
-        'shop_id': shopId,
-        'name': trimmed,
-        'short_name': trimmed,
-        'is_active': true,
-      },
-    );
+    await createUnitItem(name: name, shortName: name);
     return getCustomUnits();
   }
 
   @override
   Future<List<String>> removeUnit(String name) async {
-    final shopId = _requireShopId();
-    final key = name.trim().toLowerCase();
-    var id = _unitIdsByShop[shopId]?[key];
-    if (id == null) {
-      await getCustomUnits();
-      id = _unitIdsByShop[shopId]?[key];
-    }
-    if (id != null && id.isNotEmpty) {
-      await _apiClient.delete(
-        ApiEndpoints.shopUnits,
-        queryParameters: <String, dynamic>{'id': id, 'shop_id': shopId},
-      );
-    }
-    return getCustomUnits();
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting units is not supported by the inventq-utility-service API.',
+    );
   }
+
+  static const String _subscriptionUnsupportedMessage =
+      'Subscription management is not supported by the inventq backend API.';
 
   @override
   Future<SubscriptionState> getSubscriptionState() async {
-    final shopId = _requireShopId();
+    _requireShopId();
     final userId = _userIdGetter?.call()?.trim();
 
-    Future<dynamic> safeGet(String path) async {
+    List<EmployeeModel> employees = const [];
+    try {
+      employees = await _employeeRepo.getEmployees();
+    } catch (_) {}
+
+    List<ProductModel> products = const [];
+    try {
+      products = await _productRepo.getProducts();
+    } catch (_) {}
+
+    List<Map<String, dynamic>> shops = const [];
+    if (userId != null && userId.isNotEmpty) {
       try {
-        return await _apiClient.get(path);
-      } catch (_) {
-        return null;
-      }
+        final res = await _apiClient.get(ApiEndpoints.shopsByUser(userId));
+        shops = ApiResponseParser.extractList(res);
+      } catch (_) {}
     }
 
-    final results = await Future.wait<dynamic>([
-      safeGet('${ApiEndpoints.subscriptions}/current/$shopId'),
-      safeGet('${ApiEndpoints.subscriptions}/plans'),
-      safeGet('${ApiEndpoints.subscriptions}/transactions/$shopId'),
-      _employeeRepo.getEmployees().catchError((_) => const <EmployeeModel>[]),
-      _productRepo.getProducts().catchError((_) => const <ProductModel>[]),
-      if (userId != null && userId.isNotEmpty)
-        safeGet(ApiEndpoints.shopsByUser(userId))
-      else
-        Future<dynamic>.value(null),
-    ]);
-
-    final current = ApiResponseParser.extractMap(results[0]) ?? <String, dynamic>{};
-    final plansMap = ApiResponseParser.extractMap(results[1]);
-    final plansList = plansMap != null && plansMap['plans'] is List
-        ? (plansMap['plans'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : ApiResponseParser.extractList(results[1]);
-    final txList = ApiResponseParser.extractList(results[2]);
-    final employees = results[3] as List;
-    final products = results[4] as List;
-    final shopsList = ApiResponseParser.extractList(results[5]);
-
+    // The inventq backend does not expose subscription endpoints; derive the
+    // local state from the React fallback catalog plus live usage counts.
     return SettingsDtoMapper.subscriptionStateFromApi(
-      current: current,
-      plans: plansList,
-      transactions: txList,
-      plansCatalogMeta: plansMap,
+      current: const <String, dynamic>{},
+      plans: const <Map<String, dynamic>>[],
+      transactions: const <Map<String, dynamic>>[],
       liveUsers: employees.isNotEmpty ? employees.length : null,
       liveSkus: products.isNotEmpty ? products.length : null,
-      liveLocations: shopsList.isNotEmpty ? shopsList.length : 1,
+      liveLocations: shops.isNotEmpty ? shops.length : 1,
     );
   }
 
@@ -1140,26 +885,24 @@ class ApiSettingsRepository implements ISettingsRepository {
     String planId,
     SubscriptionCycle cycle,
   ) async {
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      '${ApiEndpoints.subscriptions}/razorpay/create-order',
-      data: <String, dynamic>{
-        'shop_id': shopId,
-        'plan_id': planId,
-        'billing_cycle': SettingsDtoMapper.cycleToApi(cycle),
-      },
+    if (planId.trim().isEmpty) throw ArgumentError('Plan ID is required.');
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message: _subscriptionUnsupportedMessage,
     );
-    return getSubscriptionState();
   }
 
   @override
   Future<SubscriptionState> startFreeTrial({String planId = 'basic'}) async {
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      '${ApiEndpoints.subscriptions}/trial/start',
-      data: <String, dynamic>{'shop_id': shopId, 'plan_id': planId},
+    if (planId.trim().isEmpty) throw ArgumentError('Plan ID is required.');
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message: _subscriptionUnsupportedMessage,
     );
-    return getSubscriptionState();
   }
 
   @override
@@ -1168,27 +911,12 @@ class ApiSettingsRepository implements ISettingsRepository {
     required SubscriptionCycle cycle,
     Map<String, int> addons = const {},
   }) async {
-    final shopId = _requireShopId();
-    final addonsList = addons.entries
-        .where((e) => e.value > 0)
-        .map((e) => <String, dynamic>{'addon_id': e.key, 'quantity': e.value})
-        .toList();
-    final res = await _apiClient.post(
-      '${ApiEndpoints.subscriptions}/razorpay/create-order',
-      data: <String, dynamic>{
-        'shop_id': shopId,
-        'plan_id': planId,
-        'billing_cycle': SettingsDtoMapper.cycleToApi(cycle),
-        if (addonsList.isNotEmpty) 'addons': addonsList,
-      },
-    );
-    final map = ApiResponseParser.extractMap(res) ?? <String, dynamic>{};
-    return RazorpayOrderInit(
-      orderId: (map['order_id'] ?? map['id'] ?? '').toString(),
-      keyId: (map['key_id'] ?? '').toString(),
-      amountInPaise: (map['amount_in_paise'] as num?)?.toInt() ?? 0,
-      currency: (map['currency'] ?? 'INR').toString(),
-      mockPayment: map['mock_payment'] == true,
+    if (planId.trim().isEmpty) throw ArgumentError('Plan ID is required.');
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message: _subscriptionUnsupportedMessage,
     );
   }
 
@@ -1201,57 +929,29 @@ class ApiSettingsRepository implements ISettingsRepository {
     required String paymentId,
     required String signature,
   }) async {
-    final shopId = _requireShopId();
-    final cleanOrderId = orderId.trim();
-    final cleanPaymentId = paymentId.trim();
-    final cleanSignature = signature.trim();
-    if (cleanOrderId.isEmpty || cleanPaymentId.isEmpty || cleanSignature.isEmpty) {
+    if (orderId.trim().isEmpty ||
+        paymentId.trim().isEmpty ||
+        signature.trim().isEmpty) {
       throw ArgumentError(
         'Order ID, Razorpay payment ID, and signature are required for backend verification.',
       );
     }
-
-    final dedupKey = '$shopId|$cleanOrderId';
-    if (_verifiedOrderKeys.contains(dedupKey) ||
-        _inFlightOrderKeys.contains(dedupKey)) {
-      throw StateError(
-        'Payment verification for order $cleanOrderId has already been submitted.',
-      );
-    }
-
-    _inFlightOrderKeys.add(dedupKey);
-    try {
-      final addonsList = addons.entries
-          .where((e) => e.value > 0)
-          .map((e) => <String, dynamic>{'addon_id': e.key, 'quantity': e.value})
-          .toList();
-      await _apiClient.post(
-        '${ApiEndpoints.subscriptions}/razorpay/verify-payment',
-        data: <String, dynamic>{
-          'shop_id': shopId,
-          'plan_id': planId,
-          'billing_cycle': SettingsDtoMapper.cycleToApi(cycle),
-          if (addonsList.isNotEmpty) 'addons': addonsList,
-          'razorpay_order_id': cleanOrderId,
-          'razorpay_payment_id': cleanPaymentId,
-          'razorpay_signature': cleanSignature,
-        },
-      );
-      _verifiedOrderKeys.add(dedupKey);
-      return getSubscriptionState();
-    } finally {
-      _inFlightOrderKeys.remove(dedupKey);
-    }
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message: _subscriptionUnsupportedMessage,
+    );
   }
 
   @override
   Future<SubscriptionState> toggleCancelRenewal() async {
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      '${ApiEndpoints.subscriptions}/cancel/$shopId',
-      data: const <String, dynamic>{},
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message: _subscriptionUnsupportedMessage,
     );
-    return getSubscriptionState();
   }
 
   @override
@@ -1264,49 +964,13 @@ class ApiSettingsRepository implements ISettingsRepository {
     final shopId = _requireShopId();
     final q = query.trim();
 
-    Future<List<T>> safeList<T>(Future<List<T>> Function() fn) async {
-      try {
-        return await fn();
-      } catch (_) {
-        return <T>[];
-      }
-    }
-
-    final lookups = await Future.wait([
-      safeList(getCategoryItems),
-      safeList(getUnitItems),
-      safeList(() => getCustomFields(CustomFieldScope.product)),
-      safeList(() => getCustomFields(CustomFieldScope.purchase)),
-      safeList(() => getCustomFields(CustomFieldScope.supplier)),
-      safeList(() => getCustomFields(CustomFieldScope.customer)),
-    ]);
-    final idLookup = <String, String>{};
-    for (final c in lookups[0] as List<CatalogCategoryItem>) {
-      if (c.id.isNotEmpty && c.name.isNotEmpty) idLookup[c.id] = c.name;
-    }
-    for (final u in lookups[1] as List<CatalogUnitItem>) {
-      if (u.id.isNotEmpty && u.name.isNotEmpty) idLookup[u.id] = u.name;
-    }
-    for (final scopeList in [lookups[2], lookups[3], lookups[4], lookups[5]]) {
-      for (final f in scopeList as List<CustomFieldDefinition>) {
-        if (f.id.isNotEmpty && f.labelName.isNotEmpty) {
-          idLookup[f.id] = f.labelName;
-        }
-      }
-    }
-
     final res = await _apiClient.get(
-      '${ApiEndpoints.activityLogs}/$shopId',
-      queryParameters: <String, dynamic>{
-        'limit': 200,
-        'offset': 0,
-        'exclude_system': 'true',
-        if (q.isNotEmpty) 'q': q,
-      },
+      ApiEndpoints.activityLogsByShop(shopId),
+      queryParameters: <String, dynamic>{'limit': 200, 'offset': 0},
     );
 
     final mapped = ApiResponseParser.extractList(res)
-        .map((row) => SettingsDtoMapper.auditLogFromApi(row, idLookup: idLookup))
+        .map(SettingsDtoMapper.auditLogFromApi)
         .where((entry) {
           if (module != null && entry.module != module) return false;
           if (actionFilter == AuditActionFilter.sales && !entry.isSalesEvent) {

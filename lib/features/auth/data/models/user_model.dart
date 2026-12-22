@@ -10,12 +10,13 @@ class UserModel {
     required this.email,
     required this.name,
     this.mobileNumber,
-    this.role = 'owner',
+    this.role = 'SUPER_ADMIN',
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final email = json['email']?.toString() ?? '';
     final resolvedName = _firstNonEmpty([
+          json['full_name'],
           json['name'],
           json['entity_name'],
           json['user_name'],
@@ -24,15 +25,15 @@ class UserModel {
         'Merchant';
 
     return UserModel(
-      id: _firstNonEmpty([json['user_id'], json['id'], json['sub']]) ?? '',
+      id: _firstNonEmpty([json['id'], json['user_id'], json['sub']]) ?? '',
       email: email,
       name: resolvedName,
       mobileNumber: _firstNonEmpty([
+        json['phone'],
         json['mobile_number'],
         json['mobilenumber'],
-        json['phone'],
       ]),
-      role: _firstNonEmpty([json['role']]) ?? 'owner',
+      role: _firstNonEmpty([json['role']]) ?? 'SUPER_ADMIN',
     );
   }
 

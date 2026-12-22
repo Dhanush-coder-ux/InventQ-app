@@ -2,36 +2,44 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/token_storage.dart';
-import '../models/browser_auth_models.dart';
+import '../models/auth_result_models.dart';
 import '../models/shop_model.dart';
 import '../models/user_model.dart';
 import 'api_auth_repository.dart';
 
+/// Authentication & shop-context contract matching the new inventq backend.
 abstract class IAuthRepository {
   Future<UserModel?> getCurrentUser();
   Future<String?> getSavedShopId();
   Future<List<ShopModel>> getUserShops();
   Future<void> selectShop(ShopModel shop);
 
-  // Browser DAuth OAuth + ShopiQ Polling (Live Backend Flow - Option B)
-  Future<BrowserAuthTicket> startBrowserAuth({bool isSignUp = false});
-  Future<BrowserAuthPollResult> pollBrowserAuthStatus(String tempId);
-  Future<UserModel> completeBrowserCallback({required String tokenId});
-  Future<UserModel> completeDirectTokens({
-    required String accessToken,
-    String? refreshToken,
-    String? sessionId,
+  Future<PlatformAuthConfig> getPlatformConfig({String platform});
+  Future<AuthActionResult> signUp({
+    required String email,
+    String? password,
+    String? otp,
+    String? fullName,
+    String? phone,
   });
-
-  // Mock / Offline Demo OTP Flow
-  Future<void> requestOtp(String identifier, {bool isSignUp = false});
-  Future<void> signInWithPhone(String phone, String otp);
-  Future<void> signUpWithOtp({
-    required String name,
-    required String phone,
-    String? email,
+  Future<AuthActionResult> signIn({
+    required String email,
+    String? password,
+    String? otp,
+    String? shopId,
+  });
+  Future<AuthActionResult> sendOtp({
+    required String email,
+    required OtpPurpose purpose,
+  });
+  Future<AuthActionResult> forgotPassword({required String email});
+  Future<AuthActionResult> resetPassword({
+    required String email,
     required String otp,
+    required String newPassword,
   });
+  Future<AuthActionResult> changePassword({required String newPassword});
+  Future<AuthActionResult> fetchMe();
 
   Future<ShopModel> createShop(ShopModel shop);
   Future<void> clearSelectedShop();
@@ -44,7 +52,7 @@ class MockAuthRepository implements IAuthRepository {
     email: 'retailer@inventq.io',
     name: 'Rajesh Sharma',
     mobileNumber: '+91 98765 43210',
-    role: 'Store Owner',
+    role: 'SUPER_ADMIN',
   );
 
   String? _selectedShopId = 'shop_001';
@@ -72,25 +80,22 @@ class MockAuthRepository implements IAuthRepository {
 
   int _nextShopSeq = 3;
 
-  void _validatePhoneAndOtp(String phone, String otp) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 10) {
-      throw ArgumentError('Enter a valid 10-digit mobile number.');
+  static String? _validateEmail(String email, {bool required = true}) {
+    final trimmed = email.trim().toLowerCase();
+    if (trimmed.isEmpty) {
+      return required ? 'Email is required.' : null;
     }
-    if (!RegExp(r'^\d{6}$').hasMatch(otp.trim())) {
-      throw ArgumentError('Enter a valid 6-digit verification OTP.');
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
+      return 'Enter a valid email address.';
     }
+    return null;
   }
 
   @override
-  Future<UserModel?> getCurrentUser() async {
-    return _currentUser;
-  }
+  Future<UserModel?> getCurrentUser() async => _currentUser;
 
   @override
-  Future<String?> getSavedShopId() async {
-    return _selectedShopId;
-  }
+  Future<String?> getSavedShopId() async => _selectedShopId;
 
   @override
   Future<List<ShopModel>> getUserShops() async {
@@ -103,94 +108,127 @@ class MockAuthRepository implements IAuthRepository {
   }
 
   @override
-  Future<BrowserAuthTicket> startBrowserAuth({bool isSignUp = false}) async {
-    return BrowserAuthTicket(
-      authUrl: 'https://auth.inventq.in/mock?signup=$isSignUp',
-      tempId: 'mock_temp_${DateTime.now().microsecondsSinceEpoch}',
-      expiresInSeconds: 300,
-      isSignUp: isSignUp,
-    );
-  }
-
-  @override
-  Future<BrowserAuthPollResult> pollBrowserAuthStatus(String tempId) async {
-    _currentUser ??= const UserModel(
-      id: 'usr_admin_001',
-      email: 'retailer@inventq.io',
-      name: 'Rajesh Sharma',
-      mobileNumber: '+91 98765 43210',
-      role: 'Store Owner',
-    );
-    return BrowserAuthPollResult(
-      status: BrowserAuthPollStatus.authenticated,
-      user: _currentUser,
-    );
-  }
-
-  @override
-  Future<UserModel> completeBrowserCallback({required String tokenId}) async {
-    _currentUser ??= const UserModel(
-      id: 'usr_admin_001',
-      email: 'retailer@inventq.io',
-      name: 'Rajesh Sharma',
-      mobileNumber: '+91 98765 43210',
-      role: 'Store Owner',
-    );
-    return _currentUser!;
-  }
-
-  @override
-  Future<UserModel> completeDirectTokens({
-    required String accessToken,
-    String? refreshToken,
-    String? sessionId,
+  Future<PlatformAuthConfig> getPlatformConfig({
+    String platform = 'inventq',
   }) async {
-    return completeBrowserCallback(tokenId: accessToken);
+    return PlatformAuthConfig(platform: platform);
   }
 
   @override
-  Future<void> requestOtp(String identifier, {bool isSignUp = false}) async {
-    final trimmed = identifier.trim();
-    final digits = trimmed.replaceAll(RegExp(r'\D'), '');
-    if (!trimmed.contains('@') && digits.length < 10) {
-      throw ArgumentError('Enter a valid 10-digit mobile number to receive an OTP.');
-    }
-  }
-
-  @override
-  Future<void> signInWithPhone(String phone, String otp) async {
-    _validatePhoneAndOtp(phone, otp);
-    _currentUser = UserModel(
-      id: 'usr_admin_001',
-      email: 'retailer@inventq.io',
-      name: 'Rajesh Sharma',
-      mobileNumber: phone.trim(),
-      role: 'Store Owner',
-    );
-  }
-
-  @override
-  Future<void> signUpWithOtp({
-    required String name,
-    required String phone,
-    String? email,
-    required String otp,
+  Future<AuthActionResult> signUp({
+    required String email,
+    String? password,
+    String? otp,
+    String? fullName,
+    String? phone,
   }) async {
-    if (name.trim().isEmpty) {
-      throw ArgumentError('Full name is required to create your merchant account.');
+    final emailError = _validateEmail(email);
+    if (emailError != null) throw ArgumentError(emailError);
+    if ((fullName ?? '').trim().isEmpty) {
+      throw ArgumentError(
+        'Full name is required to create your merchant account.',
+      );
     }
-    _validatePhoneAndOtp(phone, otp);
-    final normalizedEmail = (email ?? '').trim().isEmpty
-        ? '${phone.replaceAll(RegExp(r'\D'), '')}@inventq.store'
-        : email!.trim().toLowerCase();
-
-    _currentUser = UserModel(
+    if (password != null && password.isNotEmpty && password.length < 4) {
+      throw ArgumentError('Password must be at least 4 characters.');
+    }
+    final normalizedEmail = email.trim().toLowerCase();
+    final user = UserModel(
       id: 'usr_${DateTime.now().microsecondsSinceEpoch}',
       email: normalizedEmail,
-      name: name.trim(),
-      mobileNumber: phone.trim(),
-      role: 'Store Owner',
+      name: fullName!.trim(),
+      mobileNumber: (phone ?? '').trim().isEmpty ? null : phone!.trim(),
+      role: 'SUPER_ADMIN',
     );
+    _currentUser = user;
+    return AuthActionResult(
+      user: user,
+      devGeneratedPassword: (password == null || password.isEmpty)
+          ? '123456'
+          : null,
+    );
+  }
+
+  @override
+  Future<AuthActionResult> signIn({
+    required String email,
+    String? password,
+    String? otp,
+    String? shopId,
+  }) async {
+    final emailError = _validateEmail(email);
+    if (emailError != null) throw ArgumentError(emailError);
+    if (otp != null && otp.trim().isNotEmpty) {
+      if (!RegExp(r'^\d{6}$').hasMatch(otp.trim())) {
+        throw ArgumentError('Enter a valid 6-digit verification OTP.');
+      }
+    } else {
+      if (password == null || password.length < 4) {
+        throw ArgumentError('Enter a valid password (minimum 4 characters).');
+      }
+    }
+    final normalizedEmail = email.trim().toLowerCase();
+    final existing = _currentUser;
+    final user = UserModel(
+      id: existing?.id ?? 'usr_admin_001',
+      email: normalizedEmail,
+      name: existing?.name ?? normalizedEmail.split('@').first,
+      mobileNumber: existing?.mobileNumber,
+      role: existing?.role ?? 'SUPER_ADMIN',
+    );
+    _currentUser = user;
+    return AuthActionResult(user: user);
+  }
+
+  @override
+  Future<AuthActionResult> sendOtp({
+    required String email,
+    required OtpPurpose purpose,
+  }) async {
+    final emailError = _validateEmail(email);
+    if (emailError != null) throw ArgumentError(emailError);
+    return const AuthActionResult(devOtp: '123456');
+  }
+
+  @override
+  Future<AuthActionResult> forgotPassword({required String email}) async {
+    final emailError = _validateEmail(email);
+    if (emailError != null) throw ArgumentError(emailError);
+    return const AuthActionResult(devOtp: '123456');
+  }
+
+  @override
+  Future<AuthActionResult> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    final emailError = _validateEmail(email);
+    if (emailError != null) throw ArgumentError(emailError);
+    if (!RegExp(r'^\d{6}$').hasMatch(otp.trim())) {
+      throw ArgumentError('Enter a valid 6-digit verification OTP.');
+    }
+    if (newPassword.length < 4) {
+      throw ArgumentError('Password must be at least 4 characters.');
+    }
+    return const AuthActionResult(message: 'Password updated successfully.');
+  }
+
+  @override
+  Future<AuthActionResult> changePassword({required String newPassword}) async {
+    if (newPassword.length < 4) {
+      throw ArgumentError('Password must be at least 4 characters.');
+    }
+    return const AuthActionResult(message: 'Password updated successfully.');
+  }
+
+  @override
+  Future<AuthActionResult> fetchMe() async {
+    final user = _currentUser;
+    if (user == null) {
+      throw StateError('Not signed in.');
+    }
+    return AuthActionResult(user: user);
   }
 
   @override
@@ -213,11 +251,14 @@ class MockAuthRepository implements IAuthRepository {
       description: shop.description,
       category: shop.category?.trim().isNotEmpty == true
           ? shop.category!.trim()
-          : (shop.categories.isNotEmpty ? shop.categories.first : 'General Retail'),
+          : (shop.categories.isNotEmpty
+                ? shop.categories.first
+                : 'General Retail'),
       categories: shop.categories.isNotEmpty
           ? shop.categories
           : [
-              if ((shop.category ?? '').trim().isNotEmpty) shop.category!.trim(),
+              if ((shop.category ?? '').trim().isNotEmpty)
+                shop.category!.trim(),
             ],
       addressLine: shop.addressLine?.trim(),
       city: shop.city?.trim(),
@@ -260,6 +301,5 @@ final authRepositoryProvider = Provider<IAuthRepository>((ref) {
   return ApiAuthRepository(
     apiClient: ref.watch(apiClientProvider),
     storage: ref.watch(tokenStorageProvider),
-    config: ref.watch(apiConfigProvider),
   );
 });

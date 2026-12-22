@@ -22,7 +22,7 @@ void main() {
 
     expect(find.text('Suppliers & Vendors'), findsOneWidget);
     expect(find.text('All Suppliers'), findsOneWidget);
-    expect(find.text('Payables Due'), findsOneWidget);
+    expect(find.text('Outstanding Due'), findsOneWidget);
     expect(find.text('Metro Cash & Carry Wholesale'), findsOneWidget);
     expect(find.text('Sri Krishna Agro Traders'), findsOneWidget);
 
@@ -107,7 +107,7 @@ void main() {
     expect(find.text('Purchases'), findsOneWidget);
     expect(find.text('All Purchases'), findsWidgets);
     expect(find.text('Outstanding'), findsWidgets);
-    expect(find.text('Returns'), findsWidgets);
+    expect(find.text('Purchase Returns'), findsWidgets);
     expect(find.text('Metro Cash & Carry Wholesale'), findsWidgets);
 
     expect(find.text('PO & GRN'), findsNothing);

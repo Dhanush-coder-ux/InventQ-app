@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/notifications/toast_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -23,6 +25,7 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
   // New Customer Form Controllers
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _cityController = TextEditingController();
   final _emailController = TextEditingController();
   final _creditController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -32,6 +35,7 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
     _searchController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
+    _cityController.dispose();
     _emailController.dispose();
     _creditController.dispose();
     super.dispose();
@@ -40,6 +44,8 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
   @override
   Widget build(BuildContext context) {
     final searchResults = ref.watch(customerSearchResultsProvider);
+    final createState = ref.watch(customerCreateControllerProvider);
+    final emailRequired = ref.watch(appDataModeProvider) == DataSourceMode.live;
     final media = MediaQuery.of(context);
     final bottomInset = media.viewInsets.bottom;
     final maxH = (media.size.height - bottomInset) * 0.85;
@@ -87,7 +93,7 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: createState.isLoading ? null : () => Navigator.pop(context),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                   ),
@@ -267,10 +273,27 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AppTextField(
+                        controller: _cityController,
+                        label: 'City *',
+                        validator: (value) => value == null || value.trim().isEmpty
+                            ? 'City is required'
+                            : null,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppTextField(
                         controller: _emailController,
-                        label: 'Email (Optional)',
+                        label: emailRequired ? 'Email *' : 'Email (Optional)',
                         hint: 'customer@example.com',
                         keyboardType: TextInputType.emailAddress,
+                        validator: (value) {
+                          final email = value?.trim() ?? '';
+                          if (email.isEmpty) {
+                            return emailRequired ? 'Email is required' : null;
+                          }
+                          return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                              ? null
+                              : 'Enter a valid email address';
+                        },
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AppTextField(
@@ -287,7 +310,9 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
                             child: AppButton(
                               text: 'Back to List',
                               variant: AppButtonVariant.outline,
-                              onPressed: () => setState(() => _isCreating = false),
+                              onPressed: createState.isLoading ? null : () => setState(() {
+                                _isCreating = false;
+                              }),
                             ),
                           ),
                           const SizedBox(width: AppSpacing.sm),
@@ -295,21 +320,28 @@ class _AttachCustomerSheetState extends ConsumerState<AttachCustomerSheet> {
                             child: AppButton(
                               text: 'Save & Attach',
                               variant: AppButtonVariant.primary,
+                              isLoading: createState.isLoading,
                               onPressed: () async {
                                 if (!_formKey.currentState!.validate()) return;
                                 final credit = double.tryParse(_creditController.text.trim()) ?? 0.0;
                                 final customer = await ref.read(customerCreateControllerProvider.notifier).createCustomer(
                                   name: _nameController.text.trim(),
                                   phone: _phoneController.text.trim(),
+                                  city: _cityController.text.trim(),
                                   email: _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
                                   creditLimit: credit,
                                 );
-                                if (customer != null && context.mounted) {
+                                if (!context.mounted) return;
+                                if (customer == null) {
+                                  final error = ref.read(customerCreateControllerProvider).errorMessage;
+                                  if (error != null) ToastService.error(error);
+                                } else {
                                   ref.invalidate(customersListProvider);
                                   ref.invalidate(customerDirectoryStatsProvider);
                                   ref.invalidate(customerSearchResultsProvider);
                                   ref.read(posControllerProvider.notifier).attachCustomer(customer);
                                   Navigator.pop(context);
+                                  ToastService.success('Customer created and attached.');
                                 }
                               },
                             ),

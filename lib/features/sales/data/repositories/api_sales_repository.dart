@@ -1,9 +1,12 @@
-import 'dart:math' as math;
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
+import '../../../billing/data/models/customer_model.dart';
 import '../../../billing/data/models/payment_split_model.dart';
+import '../../../customers/data/adapters/customer_adapter.dart';
+import '../../../customers/data/mappers/customer_dto_mapper.dart';
+import '../../../products/data/mappers/product_dto_mapper.dart';
 import '../mappers/order_dto_mapper.dart';
 import '../models/return_request_model.dart';
 import '../models/sale_record_model.dart';
@@ -11,7 +14,7 @@ import '../models/sales_filter_model.dart';
 import 'sales_repository.dart';
 
 /// Live API implementation of [ISalesRepository] backed by
-/// `Hyperlocal-Order-Service` (`/orders/*`, `/returns`, `/exchanges`).
+/// InventQ Order Service (`/orders/*`).
 class ApiSalesRepository implements ISalesRepository {
   final ApiClient _apiClient;
   final String? Function() _shopIdGetter;
@@ -19,8 +22,8 @@ class ApiSalesRepository implements ISalesRepository {
   const ApiSalesRepository({
     required ApiClient apiClient,
     required String? Function() shopIdGetter,
-  })  : _apiClient = apiClient,
-        _shopIdGetter = shopIdGetter;
+  }) : _apiClient = apiClient,
+       _shopIdGetter = shopIdGetter;
 
   String _requireShopId() {
     final shopId = _shopIdGetter()?.trim() ?? '';
@@ -30,45 +33,142 @@ class ApiSalesRepository implements ISalesRepository {
     return shopId;
   }
 
+  Future<CustomerModel?> _loadCustomer(String shopId, String id) async {
+    if (_shopIdGetter() != shopId) return null;
+    try {
+      final raw = await _apiClient.get(
+        ApiEndpoints.customerById(id),
+        queryParameters: {'shop_id': shopId},
+      );
+      final map = ApiResponseParser.extractMap(raw);
+      if (map == null || map.isEmpty || _shopIdGetter() != shopId) return null;
+      final customer = CustomerAdapter.toBillingModel(
+        CustomerDtoMapper.fromBackendJson(map),
+      );
+      return customer.id == id && !customer.isWalkIn ? customer : null;
+    } on ApiException {
+      // A linked customer still exists on the sale if contact details cannot load.
+      return null;
+    }
+  }
+
+  Future<List<SaleReturnRecordModel>?> _loadReturnHistory(
+    String shopId,
+    String id,
+  ) async {
+    if (_shopIdGetter() != shopId) return null;
+    try {
+      final raw = await _apiClient.get(
+        ApiEndpoints.orderReturnsExchanges(id),
+        queryParameters: {'shop_id': shopId},
+      );
+      final records = ApiResponseParser.extractList(raw);
+      if (_shopIdGetter() != shopId || records.isEmpty) return null;
+      return records.map(OrderDtoMapper.returnFromBackendJson).toList();
+    } on ApiException {
+      // Older records can still show badges based on status and item quantities.
+      return null;
+    }
+  }
+
   @override
   Future<List<SaleRecordModel>> getSales({
     SalesFilterModel? filters,
     int limit = 200,
+    bool includeHistory = true,
   }) async {
     final shopId = _requireShopId();
+    final safeLimit = limit.clamp(1, 200);
     final q = filters?.searchQuery.trim() ?? '';
-    final params = <String, dynamic>{
-      'limit': limit,
-      'offset': 1,
-      'online_delivered_only': true,
-      if (q.isNotEmpty) 'q': q,
-      if (filters?.origin != null && filters!.origin!.isNotEmpty)
-        'origin': filters.origin!.toUpperCase(),
-      if (filters?.paymentMethod != null && filters!.paymentMethod!.isNotEmpty)
-        'payment_method': filters.paymentMethod!.toUpperCase(),
-      if (filters?.status != null && filters!.status!.isNotEmpty)
-        'status': filters.status!.toUpperCase() == 'CANCELLED'
-            ? 'CANCELED'
-            : filters.status!.toUpperCase(),
-      if (filters?.fromDate != null)
-        'from_date': filters!.fromDate!.toIso8601String().split('T').first,
-      if (filters?.toDate != null)
-        'to_date': filters!.toDate!.toIso8601String().split('T').first,
-    };
-
-    final raw = await _apiClient.get(
-      '${ApiEndpoints.orders}/$shopId',
-      queryParameters: params,
-    );
-
-    Iterable<SaleRecordModel> result = ApiResponseParser.extractList(raw)
-        .map((e) => OrderDtoMapper.fromBackendJson(e))
-        .where((s) {
-          if (s.origin.toUpperCase() != 'ONLINE') return true;
-          if (filters?.status != null && filters!.status!.isNotEmpty) return true;
-          final st = s.status.toUpperCase();
-          return st == 'DELIVERED' || st == 'COMPLETED' || st == 'RETURNED';
-        });
+    final origin = filters?.origin?.toUpperCase();
+    final returnFilter = filters?.isReturnFilter ?? false;
+    final pageSize = returnFilter ? 200 : safeLimit;
+    final channel = origin == 'OFFLINE_SALES_RETURN' ? 'OFFLINE' : origin;
+    final orders = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    for (var offset = 0; orders.length < safeLimit; offset += pageSize) {
+      if (_shopIdGetter() != shopId) return const [];
+      final page = ApiResponseParser.extractList(
+        await _apiClient.get(
+          ApiEndpoints.ordersByShop(shopId),
+          queryParameters: {
+            'limit': pageSize,
+            'offset': offset,
+            if (channel == 'OFFLINE' || channel == 'ONLINE') 'channel': channel,
+          },
+        ),
+      );
+      final fresh = page
+          .where((row) => seen.add((row['id'] ?? row['order_id']).toString()))
+          .toList();
+      orders.addAll(
+        returnFilter
+            ? fresh.where(
+                (row) => OrderDtoMapper.fromBackendJson(row).hasReturnActivity,
+              )
+            : fresh,
+      );
+      if (!returnFilter || page.length < pageSize || fresh.isEmpty) break;
+    }
+    final ids = orders
+        .map(OrderDtoMapper.customerIdNeedingLookup)
+        .whereType<String>()
+        .toSet()
+        .toList();
+    final customers = <String, CustomerModel>{};
+    const batchSize = 8;
+    for (var offset = 0; offset < ids.length; offset += batchSize) {
+      await Future.wait(
+        ids.skip(offset).take(batchSize).map((id) async {
+          final customer = await _loadCustomer(shopId, id);
+          if (customer != null) customers[id] = customer;
+        }),
+      );
+    }
+    final mapped = <SaleRecordModel>[];
+    for (var offset = 0; offset < orders.length; offset += batchSize) {
+      mapped.addAll(
+        await Future.wait(
+          orders.skip(offset).take(batchSize).map((order) async {
+            final customer =
+                customers[OrderDtoMapper.customerIdNeedingLookup(order)];
+            final sale = OrderDtoMapper.fromBackendJson(
+              order,
+              fallbackCustomer: customer,
+            );
+            if (!includeHistory ||
+                !(sale.hasReturn || sale.hasExchange) ||
+                sale.id.isEmpty) {
+              return sale;
+            }
+            final history = await _loadReturnHistory(shopId, sale.id);
+            return history == null
+                ? sale
+                : OrderDtoMapper.fromBackendJson(
+                    order,
+                    fallbackCustomer: customer,
+                    returnHistory: history,
+                  );
+          }),
+        ),
+      );
+    }
+    Iterable<SaleRecordModel> result = mapped.where((s) {
+      if (s.origin.toUpperCase() != 'ONLINE') return true;
+      if (returnFilter ||
+          (filters?.status != null && filters!.status!.isNotEmpty)) {
+        return true;
+      }
+      return const {
+        'DELIVERED',
+        'COMPLETED',
+        'RETURNED',
+        'PARTIALLY_RETURNED',
+        'EXCHANGED',
+        'RETURN_REQUESTED',
+        'EXCHANGE_REQUESTED',
+      }.contains(s.statusKey);
+    });
 
     if (filters != null) {
       if (q.isNotEmpty) {
@@ -85,10 +185,7 @@ class ApiSalesRepository implements ISalesRepository {
               ),
         );
       }
-      if (filters.origin != null && filters.origin!.isNotEmpty) {
-        final orig = filters.origin!.toUpperCase();
-        result = result.where((s) => s.origin.toUpperCase() == orig);
-      }
+      result = result.where(filters.matchesTransaction);
       if (filters.paymentMethod != null && filters.paymentMethod!.isNotEmpty) {
         final pm = filters.paymentMethod!.toUpperCase();
         result = result.where(
@@ -120,8 +217,12 @@ class ApiSalesRepository implements ISalesRepository {
       }
     }
 
-    final list = result.toList()..sort((a, b) => b.date.compareTo(a.date));
-    return list;
+    final indexed = result.toList().asMap().entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.date.compareTo(a.value.date);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+    return indexed.take(safeLimit).map((e) => e.value).toList();
   }
 
   @override
@@ -129,40 +230,105 @@ class ApiSalesRepository implements ISalesRepository {
     final shopId = _requireShopId();
     dynamic raw;
     try {
-      raw = await _apiClient.get('${ApiEndpoints.orders}/$shopId/$id');
+      raw = await _apiClient.get(
+        ApiEndpoints.orderById(id),
+        queryParameters: {'shop_id': shopId},
+      );
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
       rethrow;
     }
     final map = ApiResponseParser.extractMap(raw);
     if (map == null || map.isEmpty) return null;
-    return OrderDtoMapper.fromBackendJson(map);
+    final customerId = OrderDtoMapper.customerIdNeedingLookup(map);
+    final customer = customerId == null
+        ? null
+        : await _loadCustomer(shopId, customerId);
+    final missingProductIds = <String>{};
+    var sale = OrderDtoMapper.fromBackendJson(
+      map,
+      fallbackCustomer: customer,
+      fallbackItemUnit: (productId, _, _) {
+        if (productId.isNotEmpty) missingProductIds.add(productId);
+        return null;
+      },
+      fallbackItemName: (productId) {
+        if (productId.isEmpty) return null;
+        missingProductIds.add(productId);
+        return 'Item ($productId)';
+      },
+    );
+    if (missingProductIds.isNotEmpty && _shopIdGetter() == shopId) {
+      final catalog = <String, ({String name, String unit})>{};
+      await Future.wait(
+        missingProductIds.map((id) async {
+          try {
+            final raw = await _apiClient.get(
+              ApiEndpoints.productById(id),
+              queryParameters: {'shop_id': shopId},
+            );
+            final product = ApiResponseParser.extractMap(raw);
+            if (product != null && product.isNotEmpty) {
+              final mapped = ProductDtoMapper.fromBackendJson(product);
+              catalog[id] = (
+                name: product['name']?.toString().trim() ?? '',
+                unit: mapped.unitName,
+              );
+            }
+          } on ApiException {
+            // Reprints can still open when a product is unavailable.
+          }
+        }),
+      );
+      if (_shopIdGetter() == shopId && catalog.isNotEmpty) {
+        sale = OrderDtoMapper.fromBackendJson(
+          map,
+          fallbackCustomer: customer,
+          fallbackItemUnit: (productId, _, _) => catalog[productId]?.unit,
+          fallbackItemName: (productId) {
+            if (productId.isEmpty) return null;
+            final name = catalog[productId]?.name ?? '';
+            return name.isEmpty
+                ? 'Item ($productId)'
+                : '$name (current catalog)';
+          },
+        );
+      }
+    }
+    if (!(sale.hasReturn || sale.hasExchange)) return sale;
+    final history = await _loadReturnHistory(shopId, id);
+    return history == null ? sale : sale.copyWith(returns: history);
   }
 
   @override
   Future<Map<String, dynamic>> getSalesKpis() async {
-    final sales = await getSales();
+    final sales = await getSales(includeHistory: false);
     final completedSales = sales
         .where(
-          (s) =>
-              s.status.toLowerCase() == 'completed' ||
-              s.status.toLowerCase() == 'delivered',
+          (s) => const {
+            'COMPLETED',
+            'CONFIRMED',
+            'DELIVERED',
+          }.contains(s.statusKey),
         )
         .toList();
     final totalRevenue = completedSales.fold<double>(
       0.0,
       (sum, s) => sum + s.calculationInfos.payable,
     );
-    final offlineCount =
-        completedSales.where((s) => s.origin.toUpperCase() == 'OFFLINE').length;
-    final onlineCount =
-        completedSales.where((s) => s.origin.toUpperCase() == 'ONLINE').length;
+    final offlineCount = completedSales
+        .where((s) => s.origin.toUpperCase() == 'OFFLINE')
+        .length;
+    final onlineCount = completedSales
+        .where((s) => s.origin.toUpperCase() == 'ONLINE')
+        .length;
     final totalDiscounts = completedSales.fold<double>(
       0.0,
       (sum, s) => sum + s.calculationInfos.totalDiscountGiven,
     );
-    final aov =
-        completedSales.isNotEmpty ? totalRevenue / completedSales.length : 0.0;
+    final aov = completedSales.isNotEmpty
+        ? totalRevenue / completedSales.length
+        : 0.0;
 
     return {
       'total_revenue': totalRevenue,
@@ -181,81 +347,39 @@ class ApiSalesRepository implements ISalesRepository {
     if (nonZero.isEmpty) {
       throw ArgumentError('Select at least one item to return.');
     }
-
     final sale = await getSaleById(request.orderId);
     if (sale == null) {
       throw StateError('Order not found for return: ${request.orderId}');
     }
+    if (request.mode == ReturnMode.refund
+        ? !sale.canRefund
+        : !sale.canExchange) {
+      throw StateError(
+        'This sale is no longer eligible for this return or exchange.',
+      );
+    }
 
     if (request.mode == ReturnMode.refund) {
-      final remainingPayments = <String, double>{};
-      for (final p in request.settlementPayments) {
-        if (p.amount > 0) {
-          remainingPayments[p.mode.apiKey] =
-              (remainingPayments[p.mode.apiKey] ?? 0.0) + p.amount;
-        }
-      }
-      final fallbackMode = sale.paymentInfos.isNotEmpty
-          ? sale.paymentInfos.keys.first.toUpperCase()
-          : 'CASH';
-
-      for (final retItem in nonZero) {
-        final orig = sale.items.cast<SaleItemModel?>().firstWhere(
-              (i) =>
-                  i != null &&
-                  (i.id == retItem.itemId || i.productId == retItem.productId),
-              orElse: () => null,
-            );
-        final itemAmt = orig != null && orig.quantity > 0
-            ? (orig.finalInclusive / orig.quantity) * retItem.returnQty
-            : 0.0;
-
-        final itemPayments = <String, double>{};
-        var needed = itemAmt;
-        for (final entry in remainingPayments.entries.toList()) {
-          if (needed <= 0.001) break;
-          if (entry.value > 0) {
-            final alloc = math.min(entry.value, needed);
-            itemPayments[entry.key] = (alloc * 100).round() / 100.0;
-            remainingPayments[entry.key] = entry.value - alloc;
-            needed -= alloc;
-          }
-        }
-        if (needed > 0.001) {
-          itemPayments[fallbackMode] =
-              ((itemPayments[fallbackMode] ?? 0.0) + needed);
-        }
-        if (itemPayments.isEmpty) {
-          itemPayments[fallbackMode] = 0.0;
-        }
-
-        final serialInfos = _buildValidatedSerialInfos(
-          serialNumbers: retItem.selectedSerials,
-          primaryIds: retItem.selectedSerialIds,
-          fallbackIds: orig?.serialIds ?? const {},
-          contextLabel: 'return item ${orig?.name ?? retItem.productId}',
-        );
-
-        await _apiClient.post(
-          ApiEndpoints.returns,
-          data: {
-            'order_id': sale.id,
-            'shop_id': shopId,
-            'payment_infos': itemPayments,
-            'items': [
-              {
-                'order_item_id': retItem.itemId,
-                'quantity': retItem.returnQty,
-                'unit': retItem.unit,
-                'reason': request.notes.trim().isNotEmpty
-                    ? request.notes.trim()
-                    : retItem.reason.displayName,
-                if (serialInfos.isNotEmpty) 'serialno_infos': serialInfos,
-              },
-            ],
-          },
-        );
-      }
+      final items = nonZero.map((retItem) {
+        return {
+          'order_item_id': retItem.itemId,
+          'return_qty': retItem.returnQty,
+          'serial_numbers': retItem.selectedSerials,
+        };
+      }).toList();
+      final splits = request.settlementPayments
+          .where((p) => p.amount > 0)
+          .map((p) => {'payment_method': p.mode.apiKey, 'amount': p.amount})
+          .toList();
+      await _apiClient.post(
+        ApiEndpoints.orderReturn(sale.id),
+        queryParameters: {'shop_id': shopId},
+        data: {
+          'items': items,
+          'payment_splits': splits.isEmpty ? null : splits,
+          if (request.notes.trim().isNotEmpty) 'note': request.notes.trim(),
+        },
+      );
     } else {
       if (request.replacementItems.isEmpty) {
         throw ArgumentError(
@@ -263,28 +387,19 @@ class ApiSalesRepository implements ISalesRepository {
         );
       }
       final exchangeItems = nonZero.map((i) {
-        final orig = sale.items.cast<SaleItemModel?>().firstWhere(
-              (s) => s != null && (s.id == i.itemId || s.productId == i.productId),
-              orElse: () => null,
-            );
-        final serialInfos = _buildValidatedSerialInfos(
-          serialNumbers: i.selectedSerials,
-          primaryIds: i.selectedSerialIds,
-          fallbackIds: orig?.serialIds ?? const {},
-          contextLabel: 'exchange return item ${orig?.name ?? i.productId}',
-        );
         return {
           'order_item_id': i.itemId,
-          'quantity': i.returnQty,
-          'unit': i.unit,
-          'reason': request.notes.trim().isNotEmpty
-              ? request.notes.trim()
-              : i.reason.displayName,
-          'serialno_infos': serialInfos,
+          'return_qty': i.returnQty,
+          'serial_numbers': i.selectedSerials,
         };
       }).toList();
 
       final replacementItems = request.replacementItems.map((rep) {
+        if (rep.qty <= 0 || !rep.qty.isFinite) {
+          throw ArgumentError(
+            'Enter a positive replacement quantity for ${rep.name}.',
+          );
+        }
         if (rep.isSerialTracked &&
             rep.serialNumbers.where((s) => s.trim().isNotEmpty).length !=
                 rep.qty.round()) {
@@ -292,70 +407,37 @@ class ApiSalesRepository implements ISalesRepository {
             'Replacement item ${rep.name} requires ${rep.qty.round()} serial(s).',
           );
         }
-        final serialInfos = _buildValidatedSerialInfos(
-          serialNumbers: rep.serialNumbers,
-          primaryIds: rep.serialIds,
-          contextLabel: 'replacement item ${rep.name}',
-        );
         return <String, dynamic>{
           'product_id': rep.inventoryId,
           if (rep.variantId != null && rep.variantId!.isNotEmpty)
             'variant_id': rep.variantId,
-          if (rep.batchId != null && rep.batchId!.isNotEmpty)
-            'batch_id': rep.batchId,
-          'quantity': rep.qty,
+          if (rep.batchNumber != null && rep.batchNumber!.isNotEmpty)
+            'batch_name': rep.batchNumber,
+          'qty': rep.qty,
           'unit': rep.unit,
-          'serialno_infos': serialInfos,
+          'unit_factor': rep.unitFactor,
+          'serial_numbers': rep.serialNumbers,
         };
       }).toList();
 
       final payments = request.settlementPayments
           .where((p) => p.amount > 0)
-          .map((p) => {'method': p.mode.apiKey, 'amount': p.amount})
+          .map((p) => {'payment_method': p.mode.apiKey, 'amount': p.amount})
           .toList();
 
-      final custId = (sale.customer != null && !sale.customer!.isWalkIn)
-          ? sale.customer!.id
-          : null;
-
       await _apiClient.post(
-        ApiEndpoints.exchanges,
+        ApiEndpoints.orderExchange(sale.id),
+        queryParameters: {'shop_id': shopId},
         data: {
-          'shop_id': shopId,
-          'original_order_id': sale.id,
-          'customer_id': ?custId,
-          'reason': request.notes.trim().isNotEmpty
-              ? request.notes.trim()
-              : nonZero.first.reason.displayName,
-          'payments': payments,
-          'exchange_items': exchangeItems,
-          'replacement_items': replacementItems,
+          'return_items': exchangeItems,
+          'exchange_items': replacementItems,
+          'payment_splits': payments.isEmpty ? null : payments,
+          if (request.notes.trim().isNotEmpty) 'note': request.notes.trim(),
         },
       );
     }
 
     final refreshed = await getSaleById(sale.id);
     return refreshed ?? sale;
-  }
-
-  List<Map<String, dynamic>> _buildValidatedSerialInfos({
-    required List<String> serialNumbers,
-    required Map<String, String> primaryIds,
-    Map<String, String> fallbackIds = const {},
-    required String contextLabel,
-  }) {
-    final result = <Map<String, dynamic>>[];
-    for (final raw in serialNumbers) {
-      final sn = raw.trim();
-      if (sn.isEmpty) continue;
-      final realId = (primaryIds[sn] ?? fallbackIds[sn] ?? '').trim();
-      if (realId.isEmpty || realId.startsWith('ser-')) {
-        throw ArgumentError(
-          'Missing valid backend serial ID for serial "$sn" on $contextLabel.',
-        );
-      }
-      result.add({'id': realId, 'name': sn});
-    }
-    return result;
   }
 }

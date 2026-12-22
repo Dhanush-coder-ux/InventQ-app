@@ -57,6 +57,24 @@ void main() {
       expect(rbacErr.message, contains('create_purchase'));
     });
 
+    test('prioritizes gateway ui_msg and nested detail ui_msg from inventq services', () {
+      final gatewayErr = ApiErrorParser.fromStatusAndBody(
+        statusCode: 404,
+        body: {'ui_msg': "No service route configured for '/legacy'"},
+      );
+      expect(gatewayErr.message, "No service route configured for '/legacy'");
+
+      final detailErr = ApiErrorParser.fromStatusAndBody(
+        statusCode: 400,
+        body: {
+          'detail': {'title': 'Bad Request', 'ui_msg': 'Shop name already exists.'},
+          'ui_msg': 'fallback',
+        },
+      );
+      expect(detailErr.message, 'Shop name already exists.');
+      expect(detailErr.title, 'Bad Request');
+    });
+
     test('maps timeout DioException to NetworkUnavailableException', () {
       final dioErr = DioException(
         requestOptions: RequestOptions(path: '/orders'),

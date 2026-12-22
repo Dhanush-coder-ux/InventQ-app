@@ -690,6 +690,8 @@ class MockPurchaseRepository implements IPurchaseRepository {
         result = result.where((p) => p.effectiveOutstanding > 0.009);
       } else if (filter.kpiTab == PurchaseKpiTab.returns) {
         result = result.where((p) => p.hasReturns);
+      } else if (filter.kpiTab == PurchaseKpiTab.cancelled) {
+        result = result.where((p) => p.status == PurchaseStatus.cancelled);
       }
 
       final q = filter.searchQuery.trim().toLowerCase();

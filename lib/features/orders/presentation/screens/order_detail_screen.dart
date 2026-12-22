@@ -1,7 +1,9 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -214,9 +216,7 @@ class _OrderDetailBody extends ConsumerWidget {
                         Clipboard.setData(
                           ClipboardData(text: order.customerPhone),
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Phone copied')),
-                        );
+                        ToastService.success('Phone copied');
                       },
                     ),
                   ],
@@ -739,6 +739,7 @@ class _OrderDetailBody extends ConsumerWidget {
     }
 
     if (order.status == OrderStatus.outForDelivery) {
+      final isLive = ref.watch(appDataModeProvider) == DataSourceMode.live;
       return Row(
         children: [
           Expanded(
@@ -754,12 +755,12 @@ class _OrderDetailBody extends ConsumerWidget {
           const SizedBox(width: 10),
           Expanded(
             child: AppButton(
-              text: 'Mark Delivered',
+              text: isLive ? 'New delivery code' : 'Mark Delivered',
               onPressed: () => OrderUiActions.handleStatusTransition(
                 context: context,
                 ref: ref,
                 order: order,
-                nextStatus: OrderStatus.delivered,
+                nextStatus: isLive ? OrderStatus.outForDelivery : OrderStatus.delivered,
               ),
             ),
           ),

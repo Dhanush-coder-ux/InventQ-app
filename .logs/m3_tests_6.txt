@@ -1,0 +1,88 @@
+﻿Resolving dependencies...
+Downloading packages...
+  archive 4.0.9 (4.7.1 available)
+  bidi 2.0.13 (3.0.0 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_selector_macos 0.9.5+1 (0.9.5+2 available)
+  fl_chart 1.3.1 (1.3.2 available)
+  flutter_riverpod 2.6.1 (3.5.0 available)
+  go_router 17.5.0 (18.2.1 available)
+  google_fonts 8.2.1 (9.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+! image 4.9.2 (overridden) (4.13.1 available)
+  image_picker_android 0.8.13+17 (0.8.13+25 available)
+  image_picker_ios 0.8.13+10 (0.8.13+16 available)
+  jni 1.2.1 (1.3.0 available)
+  jni_flutter 1.1.0 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.17.0 (1.19.0 available)
+  mobile_scanner 6.0.11 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  pdf 3.12.0 (3.13.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  printing 5.14.3 (5.15.1 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  riverpod 2.6.1 (3.5.0 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.7 (2.6.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.10 (0.7.16 available)
+  url_launcher_android 6.3.30 (6.3.35 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_math 2.2.0 (2.4.4 available)
+  web 1.1.1 (1.1.2 available)
+  xml 6.6.1 (7.2.0 available)
+Got dependencies!
+41 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart
+00:00 +0: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Notifications parity production delivers non-digital-store notifications via REST and WebSocket
+00:00 +1: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Inventory & Stock Adjustment parity getStockItems keeps only tracked products and metrics exclude non-tracked items
+00:00 +2: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Inventory & Stock Adjustment parity getStockMovements lists the shop ledger and filters client-side
+00:00 +3: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Inventory & Stock Adjustment parity submitStockAdjustment posts signed delta and reason to /stock-movements/adjust
+00:00 +4: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Products parity getProductById enriches product with stock movements and custom fields
+00:00 +5: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Products parity ProductDtoMapper parses List image_url cleanly and imageMediaTypeForPath resolves MIME types
+00:00 +6: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Products parity ProductDtoMapper emits is_active=false when tracked and createProduct rejects unknown category
+00:00 +7: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Suppliers parity ApiSupplierRepository uses exclude_non_outstanding / exclude_outstanding flags
+00:00 +8: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Suppliers parity SupplierRecordPaymentSheet calls PUT /suppliers/outstanding + PUT /purchases/payment
+00:03 +9: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity ApiDigitalStoreRepository isolates cache per shop, uses new announcement routes, and enforces image before publish
+00:03 +10: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +11: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +12: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +13: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +14: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +15: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +16: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +17: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +18: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:03 +19: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:04 +20: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:04 +21: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:04 +22: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:04 +23: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:04 +24: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+00:04 +25: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+00:05 +26: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+00:06 +27: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+00:07 +28: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests CustomerBalanceSummaryScreen renders all 4 KPIs and date filters
+00:08 +29: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests SuppliersScreen supports Bulk Select toggle cleanly
+00:08 +30: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests ProductExportSheet, SalesExportSheet, and ExcelImportSheet share/import cleanly
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+00:09 +31: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests DeliveryVerifyScreen handles invalid link and submits 6-digit OTP; LegalDocumentScreen renders all docs
+00:10 +32: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests SessionExpiryModalHost & NotificationsScreen Live badge render accurately
+00:10 +33: All tests passed!

@@ -42,16 +42,16 @@ void main() {
       expect(logs.first.diffs.first.afterValue, 'Non-GST');
     });
 
-    test('formats ID prefixes as PREFIX-0001 and persists normalized uppercase', () async {
+    test('formats ID prefixes as PREFIX-1 and persists normalized uppercase', () async {
       final list = await settingsRepo.getIdPrefixes();
       final updatedList = list
-          .map((p) => p.moduleId == 'billing' ? p.copyWith(prefix: 'pos', startFrom: 42) : p)
+          .map((p) => p.moduleId == 'product' ? p.copyWith(prefix: 'pro', startFrom: 42) : p)
           .toList();
 
       final saved = await settingsRepo.saveIdPrefixes(updatedList);
-      final billing = saved.firstWhere((p) => p.moduleId == 'billing');
-      expect(billing.prefix, 'POS');
-      expect(billing.formattedPreview, 'POS-0042');
+      final product = saved.firstWhere((p) => p.moduleId == 'product');
+      expect(product.prefix, 'PRO');
+      expect(product.formattedPreview, 'PRO-42');
     });
   });
 

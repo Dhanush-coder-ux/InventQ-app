@@ -147,12 +147,16 @@ class PurchaseDtoMapper {
   static ChargeAllocationMethod _parseChargeMethod(String? raw) {
     switch (raw?.trim().toUpperCase()) {
       case 'BY_VALUE':
+      case 'VALUE':
         return ChargeAllocationMethod.byValue;
       case 'BY_UNIT':
       case 'BY_QUANTITY':
+      case 'UNIT':
+      case 'QTY':
         return ChargeAllocationMethod.byUnit;
       case 'EQUALLY':
       case 'BY_EQUAL':
+      case 'EQUAL':
         return ChargeAllocationMethod.equally;
       default:
         return ChargeAllocationMethod.none;
@@ -177,6 +181,8 @@ class PurchaseDtoMapper {
   static PurchaseModel fromBackendJson(
     Map<String, dynamic> json, {
     List<CustomFieldValue>? customFields,
+    String? supplierName,
+    Map<String, ({String name, String sku})> productLookup = const {},
   }) {
     final d2 = _asMap(json['datas']);
     final supplierObj = _asMap(json['supplier'] ?? d2['supplier']);
@@ -226,7 +232,12 @@ class PurchaseDtoMapper {
             const []) as List?;
     final items = (rawItems ?? const [])
         .whereType<Map>()
-        .map((m) => purchaseItemFromBackendJson(_asMap(m)))
+        .map(
+          (m) => purchaseItemFromBackendJson(
+            _asMap(m),
+            productLookup: productLookup,
+          ),
+        )
         .toList();
 
     double computedSubtotal = 0.0;
@@ -257,14 +268,15 @@ class PurchaseDtoMapper {
     final grandTotal = _toDouble(json['total_cost'] ?? json['grand_total']) ??
         _round2(subtotal + totalGst);
 
-    final rawPayments = json['payment_infos'];
+    final rawPayments = json['payment_infos'] ?? json['payment_histories'];
     double paidFromPayments = 0.0;
     String? primaryMethodStr;
     String? refNo;
     if (rawPayments is List && rawPayments.isNotEmpty) {
       for (final p in rawPayments.whereType<Map>()) {
         final pm = _asMap(p);
-        paidFromPayments += _toDouble(pm['amount']) ?? 0.0;
+        paidFromPayments +=
+            _toDouble(pm['paid_amount'] ?? pm['amount']) ?? 0.0;
         primaryMethodStr ??= _str(pm['method'] ?? pm['payment_method']);
         refNo ??= _str(pm['reference_no'] ?? pm['transaction_no']);
       }
@@ -294,6 +306,77 @@ class PurchaseDtoMapper {
         .map((m) => purchaseReturnFromBackendJson(_asMap(m)))
         .toList();
 
+    // Backend `_serialize_purchase` tracks `returned_qty` per item and omits a
+    // top-level `returns` array. Synthesize a return summary when items have
+    // `returnedQty > 0` so the Purchase Detail "Returns" tab displays them.
+    if (parsedReturns.isEmpty) {
+      final returnedItems = items.where((it) => it.returnedQty > 0).toList();
+      if (returnedItems.isNotEmpty) {
+        final returnItemModels = returnedItems.map((it) {
+          final qty = it.returnedQty;
+          final rawLine = qty * it.buyPrice;
+          final rate = math.max(0.0, it.gstRate);
+          final double baseAmt;
+          final double gstAmt;
+          final double lineTotal;
+          if (gstMode == GstPricingMode.inclusive) {
+            lineTotal = _round2(rawLine);
+            baseAmt = rate > 0 ? _round2(rawLine / (1.0 + rate / 100.0)) : lineTotal;
+            gstAmt = _round2(lineTotal - baseAmt);
+          } else {
+            baseAmt = _round2(rawLine);
+            gstAmt = rate > 0 ? _round2(rawLine * (rate / 100.0)) : 0.0;
+            lineTotal = _round2(baseAmt + gstAmt);
+          }
+          return PurchaseReturnItemModel(
+            purchaseItemId: it.id,
+            productId: it.productId,
+            variantId: it.variantId,
+            productName: it.name,
+            unit: it.unit,
+            returnedQty: qty,
+            unitBuyPrice: it.buyPrice,
+            gstRate: rate,
+            baseAmount: baseAmt,
+            gstAmount: gstAmt,
+            lineReturnTotal: lineTotal,
+          );
+        }).toList();
+
+        final totalBase = _round2(
+          returnItemModels.fold<double>(0.0, (s, i) => s + i.baseAmount),
+        );
+        final totalRetGst = _round2(
+          returnItemModels.fold<double>(0.0, (s, i) => s + i.gstAmount),
+        );
+        final totalRetValue = _round2(
+          returnItemModels.fold<double>(0.0, (s, i) => s + i.lineReturnTotal),
+        );
+        final pId = _str(json['id'] ?? json['purchase_id']) ?? '';
+        final pUiId = _str(json['ui_id']) ?? pId;
+        final supId = _str(json['supplier_id'] ?? d2['supplier_id']) ?? '';
+        parsedReturns.add(
+          PurchaseReturnModel(
+            id: '${pId}_returned',
+            uiId: 'RET-$pUiId',
+            purchaseId: pId,
+            supplierId: supId,
+            status: 'COMPLETED',
+            reason: 'Returned items',
+            notes: null,
+            items: returnItemModels,
+            baseAmount: totalBase,
+            gstAmount: totalRetGst,
+            returnValue: totalRetValue,
+            adjustedAgainstOutstanding: 0.0,
+            cashRefund: totalRetValue,
+            refundMethod: PurchasePaymentMethod.none,
+            createdAt: _parseDate(json['updated_at'] ?? json['created_at']),
+          ),
+        );
+      }
+    }
+
     final totalReturnAmount = _toDouble(
           json['refund_amount'] ??
               _asMap(json['return'])['refund_amount'],
@@ -316,7 +399,8 @@ class PurchaseDtoMapper {
               d2['supplier_id'],
         ) ??
         '';
-    final supplierName = _str(
+    final resolvedSupplierName = supplierName ??
+        _str(
           supplierObj['name'] ??
               supplierObj['supplier_name'] ??
               d2['supplier_name'] ??
@@ -352,7 +436,7 @@ class PurchaseDtoMapper {
       status: status,
       paymentStatus: paymentStatus,
       supplierId: supplierId,
-      supplierName: supplierName,
+      supplierName: resolvedSupplierName,
       invoiceNo: _str(
             _asMap(d2['purchaseDetails'])['invoiceNo'] ??
                 json['invoice_no'] ??
@@ -370,7 +454,11 @@ class PurchaseDtoMapper {
       gstMode: gstMode,
       isGstRegistered: (_asMap(calcInfos['gst'])['registered'] as bool?) ?? true,
       chargeAllocationMethod: _parseChargeMethod(
-        _str(calcInfos['distribute_by'] ?? calcInfos['divided_by']),
+        _str(
+          calcInfos['distribute_by'] ??
+              calcInfos['divided_by'] ??
+              json['split_type'],
+        ),
       ),
       transportCharge: transportCharge,
       otherCharge: otherCharge,
@@ -396,14 +484,26 @@ class PurchaseDtoMapper {
   }
 
   static PurchaseItemModel purchaseItemFromBackendJson(
-    Map<String, dynamic> pr,
-  ) {
+    Map<String, dynamic> pr, {
+    Map<String, ({String name, String sku})> productLookup = const {},
+  }) {
     final stockInfos = _asMap(pr['stocks_infos'] ?? pr['stock_infos']);
     final rawPricing = pr['pricing_infos'];
     final pricing = rawPricing is List && rawPricing.isNotEmpty
         ? _asMap(rawPricing.first)
         : _asMap(rawPricing);
-    final batchInfos = _asMap(pr['batch_infos'] ?? pr['batch']);
+    final batchList = pr['batches'] is List
+        ? (pr['batches'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+    final batchInfos = _asMap(
+      pr['batch_infos'] ??
+          pr['batch'] ??
+          (batchList.isNotEmpty ? batchList.first : null),
+    );
+    final pid = _str(pr['product_id'] ?? pr['inventory_id']) ?? '';
     final variantInfos = _asMap(pr['variant_infos'] ?? pr['variant']);
     final storageInfos = _asMap(pr['storage_location_infos']);
     final datas = _asMap(pr['datas']);
@@ -433,13 +533,15 @@ class PurchaseDtoMapper {
 
     return PurchaseItemModel(
       id: _str(pr['id'] ?? pr['purchase_item_id']) ?? '',
-      productId: _str(pr['product_id'] ?? pr['inventory_id']) ?? '',
+      productId: pid,
       variantId: _str(pr['variant_id'] ?? variantInfos['id']),
-      name: _str(pr['name'] ?? pr['product_name']) ?? 'Item',
+      name: _str(pr['name'] ?? pr['product_name']) ??
+          productLookup[pid]?.name ??
+          'Item',
       variantName: _str(
         pr['variant_name'] ?? variantInfos['variant_name'] ?? variantInfos['name'],
       ),
-      sku: _str(pr['sku'] ?? pr['barcode']) ?? '',
+      sku: _str(pr['sku'] ?? pr['barcode']) ?? productLookup[pid]?.sku ?? '',
       barcode: _str(pr['barcode'] ?? pr['sku']) ?? '',
       category: _str(pr['category']),
       unit: _str(pr['unit'] ?? _asMap(pr['unit_infos'])['name']) ?? 'pc',
@@ -457,11 +559,23 @@ class PurchaseDtoMapper {
       returnedQty: _toDouble(pr['returned_quantity'] ?? pr['returned_qty']) ?? 0.0,
       stocksBefore: _toDouble(stockInfos['stocks_before'] ?? pr['stocks_before']),
       buyPrice: _toDouble(pricing['buy_price'] ?? pr['buy_price']) ?? 0.0,
-      sellingPrice: _toDouble(pricing['sell_price'] ?? pr['sell_price']) ?? 0.0,
+      sellingPrice: _toDouble(
+            pricing['sell_price'] ?? pr['sell_price'] ?? pr['offline_sell_price'],
+          ) ??
+          0.0,
       mrp: _toDouble(pricing['mrp'] ?? pr['mrp']),
-      gstRate: _toDouble(pr['gst'] ?? datas['gst'] ?? pr['tax_gst']) ?? 18.0,
-      allocatedCharge: _toDouble(pr['allocated_charge']) ?? 0.0,
-      landedCostPerUnit: _toDouble(pr['landed_cost_per_unit']) ?? 0.0,
+      gstRate: _toDouble(
+            pr['gst_percent'] ?? pr['gst'] ?? datas['gst'] ?? pr['tax_gst'],
+          ) ??
+          18.0,
+      allocatedCharge: _toDouble(
+            pr['allocated_additional_charge'] ?? pr['allocated_charge'],
+          ) ??
+          0.0,
+      landedCostPerUnit: _toDouble(
+            pr['effective_unit_cost'] ?? pr['landed_cost_per_unit'],
+          ) ??
+          0.0,
       batchTracking: hasBatch,
       batchId: _str(batchInfos['id'] ?? pr['batch_id']),
       batchNumber: batchNum,
@@ -476,10 +590,14 @@ class PurchaseDtoMapper {
           serials.isNotEmpty,
       serialNumbers: serials,
       storageLocation: _str(
-        storageInfos['name'] ?? pr['storage_location'] ?? datas['storage_location'],
+        storageInfos['name'] ??
+            pr['storage_location'] ??
+            datas['storage_location'],
       ),
       reorderPoint: _toDouble(
-        _asMap(pr['reorder_point_infos'])['reorder_point'] ?? pr['reorder_point'],
+        _asMap(pr['reorder_point_infos'])['reorder_point'] ??
+            pr['offline_rop'] ??
+            pr['reorder_point'],
       ),
     );
   }
@@ -551,14 +669,32 @@ class PurchaseDtoMapper {
     required String shopId,
     String typeOverride = 'DIRECT',
     List<CustomFieldDefinition> definitions = const [],
+    bool asDraft = false,
   }) {
-    return _buildPayload(
-      purchase,
-      shopId: shopId,
-      typeOverride: typeOverride,
-      definitions: definitions,
-      isUpdate: false,
-    );
+    final isDraft = asDraft || purchase.status == PurchaseStatus.draft;
+    return <String, dynamic>{
+      'shop_id': shopId,
+      'supplier_id': purchase.supplierId,
+      'invoice_no': purchase.invoiceNo.trim().toUpperCase(),
+      'invoice_date': _formatYmd(purchase.purchaseDate),
+      'gst_type': purchase.gstMode == GstPricingMode.inclusive
+          ? 'INCLUSIVE'
+          : 'EXCLUSIVE',
+      'split_type': _splitTypeApi(purchase.chargeAllocationMethod),
+      'transport_charge': _round2(purchase.transportCharge),
+      'other_charge': _round2(purchase.otherCharge),
+      'paid_amount': purchase.paymentMethod == PurchasePaymentMethod.none
+          ? 0.0
+          : _round2(purchase.paidAmount),
+      'payment_method': paymentMethodApi(purchase.paymentMethod),
+      if (isDraft) 'status': 'DRAFT',
+      if (isDraft) 'is_draft': true,
+      if ((purchase.notes ?? '').trim().isNotEmpty)
+        'note': purchase.notes!.trim(),
+      'items': purchase.items
+          .map((item) => _itemPayload(purchase, item))
+          .toList(),
+    };
   }
 
   static Map<String, dynamic> toUpdatePayload(
@@ -566,151 +702,101 @@ class PurchaseDtoMapper {
     required String shopId,
     String? typeOverride,
     List<CustomFieldDefinition> definitions = const [],
+    bool asDraft = false,
   }) {
-    return _buildPayload(
-      purchase,
-      shopId: shopId,
-      typeOverride: typeOverride,
-      definitions: definitions,
-      isUpdate: true,
-    );
+    final isDraft = asDraft || purchase.status == PurchaseStatus.draft;
+    return <String, dynamic>{
+      'invoice_date': _formatYmd(purchase.purchaseDate),
+      'gst_type': purchase.gstMode == GstPricingMode.inclusive
+          ? 'INCLUSIVE'
+          : 'EXCLUSIVE',
+      'split_type': _splitTypeApi(purchase.chargeAllocationMethod),
+      'transport_charge': _round2(purchase.transportCharge),
+      'other_charge': _round2(purchase.otherCharge),
+      'paid_amount': purchase.paymentMethod == PurchasePaymentMethod.none
+          ? 0.0
+          : _round2(purchase.paidAmount),
+      'payment_method': paymentMethodApi(purchase.paymentMethod),
+      if (isDraft) 'status': 'DRAFT',
+      if (isDraft) 'is_draft': true,
+      if ((purchase.notes ?? '').trim().isNotEmpty)
+        'note': purchase.notes!.trim(),
+      'items': purchase.items
+          .map((item) => _itemPayload(purchase, item))
+          .toList(),
+    };
   }
 
-  static Map<String, dynamic> _buildPayload(
-    PurchaseModel purchase, {
-    required String shopId,
-    String? typeOverride,
-    required List<CustomFieldDefinition> definitions,
-    required bool isUpdate,
-  }) {
-    final defNameById = <String, String>{
-      for (final d in definitions) d.id: d.fieldName,
-    };
-    final customFieldsPayload = <String, dynamic>{};
-    for (final cf in purchase.customFields) {
-      if (cf.value.trim().isEmpty) continue;
-      final key = defNameById[cf.fieldId] ?? cf.fieldId;
-      customFieldsPayload[key] = cf.value.trim();
+  static String _splitTypeApi(ChargeAllocationMethod method) {
+    switch (method) {
+      case ChargeAllocationMethod.byUnit:
+        return 'UNIT';
+      case ChargeAllocationMethod.byValue:
+        return 'VALUE';
+      case ChargeAllocationMethod.equally:
+      case ChargeAllocationMethod.none:
+        return 'EQUAL';
     }
+  }
 
-    final paymentInfos = (purchase.paymentMethod != PurchasePaymentMethod.none &&
-            purchase.paidAmount > 0)
-        ? [
-            {
-              'method': purchase.paymentMethod.apiValue,
-              'amount': purchase.paidAmount,
-              if (purchase.paymentReferenceNo != null &&
-                  purchase.paymentReferenceNo!.trim().isNotEmpty)
-                'reference_no': purchase.paymentReferenceNo!.trim(),
-            },
-          ]
-        : <Map<String, dynamic>>[];
+  static String paymentMethodApi(PurchasePaymentMethod method) {
+    switch (method) {
+      case PurchasePaymentMethod.none:
+        return 'NONE';
+      case PurchasePaymentMethod.cash:
+        return 'CASH';
+      case PurchasePaymentMethod.upi:
+        return 'UPI';
+      case PurchasePaymentMethod.card:
+        return 'CARD';
+      case PurchasePaymentMethod.bank:
+        return 'BANK';
+      case PurchasePaymentMethod.cheque:
+        return 'BANK';
+    }
+  }
 
-    final itemsPayload = purchase.items.map((item) {
-      final isPersistedId = isUpdate &&
-          item.id.isNotEmpty &&
-          !item.id.startsWith('temp-') &&
-          !item.id.startsWith('pi-');
+  static Map<String, dynamic> _itemPayload(
+    PurchaseModel purchase,
+    PurchaseItemModel item,
+  ) {
+    // Backend stores and interprets buy_price / offline_sell_price verbatim in
+    // the request's `gst_type` (matching React PurchaseForm.tsx:827-828).
+    // Stripping GST here while sending `gst_type: 'INCLUSIVE'` caused double-stripping.
+    final buyPrice = _round2(item.buyPrice);
+    final sellPrice = _round2(item.sellingPrice);
 
-      Map<String, dynamic>? batchPayload;
-      if (item.batchTracking &&
-          ((item.batchId != null && item.batchId!.isNotEmpty) ||
-              (item.batchNumber != null && item.batchNumber!.trim().isNotEmpty))) {
-        batchPayload = (item.batchId != null && item.batchId!.isNotEmpty)
-            ? {'id': item.batchId}
-            : {
-                'name': item.batchNumber!.trim(),
-                'manufacturing_date': _formatYmd(item.mfgDate ?? DateTime.now()),
-                'expiry_date': _formatYmd(
-                  item.expDate ?? DateTime.now().add(const Duration(days: 180)),
-                ),
-              };
-      }
-
-      final serialsPayload = item.serialNumbers.isNotEmpty
-          ? item.serialNumbers
-              .where((s) => s.trim().isNotEmpty)
-              .map((s) => {'name': s.trim()})
-              .toList()
-          : null;
-
-      final isInclusive = purchase.gstMode == GstPricingMode.inclusive;
-      final gstRate = math.max(0.0, item.gstRate);
-      // Backend stores pre-GST base buy_price even when gst_type is INCLUSIVE
-      // (matching React PurchaseForm.tsx line 583 / 650).
-      final baseBuyPrice = (isInclusive && gstRate > 0)
-          ? (item.buyPrice / (1.0 + gstRate / 100.0))
-          : _round2(item.buyPrice);
-
-      return <String, dynamic>{
-        if (isPersistedId) 'id': item.id,
-        'product_id': item.productId,
-        if (item.variantId != null && item.variantId!.isNotEmpty)
-          'variant_id': item.variantId,
-        'batch_infos': ?batchPayload,
-        'serialno_numbers': ?serialsPayload,
-        if (item.storageLocation != null &&
-            item.storageLocation!.trim().isNotEmpty)
-          'storage_location_infos': {'name': item.storageLocation!.trim()},
-        if (item.reorderPoint != null)
-          'reorder_point_infos': {'reorder_point': item.reorderPoint},
-        'pricing_infos': {
-          'buy_price': baseBuyPrice,
-          'sell_price': _round2(item.sellingPrice),
-          if (item.mrp != null) 'mrp': item.mrp,
-        },
-        'gst': '${item.gstRate.toStringAsFixed(item.gstRate % 1 == 0 ? 0 : 2)}%',
-        'stock_infos': {'stocks': item.quantity},
-      };
-    }).toList();
+    final qty = item.quantity.round();
+    final batches = <Map<String, dynamic>>[];
+    if (item.batchTracking &&
+        (item.batchNumber ?? '').trim().isNotEmpty &&
+        qty > 0) {
+      batches.add(<String, dynamic>{
+        'batch_name': item.batchNumber!.trim(),
+        if (item.mfgDate != null) 'mfg_date': _formatYmd(item.mfgDate!),
+        if (item.expDate != null) 'expiry_date': _formatYmd(item.expDate!),
+        'qty': qty,
+        if (item.serialNumbers.isNotEmpty)
+          'serial_numbers': item.serialNumbers,
+      });
+    }
 
     return <String, dynamic>{
-      if (isUpdate) 'id': purchase.id,
-      'shop_id': shopId,
-      'supplier_id': purchase.supplierId,
-      'type': ?typeOverride,
-      'status': purchase.status == PurchaseStatus.draft ? 'DRAFT' : 'COMPLETED',
-      'calculation_infos': {
-        'distribute_by': chargeMethodApiValue(purchase.chargeAllocationMethod),
-        'divided_by': _dividedByApiValue(purchase.chargeAllocationMethod),
-        'gst_type': purchase.gstMode == GstPricingMode.inclusive
-            ? 'inclusive'
-            : 'exclusive',
-      },
-      'gst_infos': {
-        'type': purchase.gstMode == GstPricingMode.inclusive
-            ? 'INCLUSIVE'
-            : 'EXCLUSIVE',
-      },
-      'charges_infos': {
-        'transport_charge': purchase.transportCharge,
-        'other_charge': purchase.otherCharge,
-      },
-      'payment_infos': paymentInfos,
-      'purchase_date': _formatYmd(purchase.purchaseDate),
-      'items': itemsPayload,
-      if (purchase.invoiceNo.trim().isNotEmpty)
-        'invoice_no': purchase.invoiceNo.trim(),
-      if (purchase.notes != null && purchase.notes!.trim().isNotEmpty)
-        'notes': purchase.notes!.trim(),
-      'custom_fields': customFieldsPayload,
+      'product_id': item.productId,
+      if ((item.variantId ?? '').trim().isNotEmpty) 'variant_id': item.variantId,
+      'qty': qty,
+      'buy_price': buyPrice,
+      'offline_sell_price': sellPrice,
+      if (item.reorderPoint != null && item.reorderPoint! > 0)
+        'offline_rop': item.reorderPoint!.round(),
+      if ((item.storageLocation ?? '').trim().isNotEmpty)
+        'storage_location': item.storageLocation!.trim(),
+      if (batches.isNotEmpty) 'batches': batches,
+      if (item.serialNumbers.isNotEmpty)
+        'serial_numbers': item.serialNumbers,
     };
   }
 
-  static String _dividedByApiValue(ChargeAllocationMethod method) {
-    switch (method) {
-      case ChargeAllocationMethod.byValue:
-        return 'BY_VALUE';
-      case ChargeAllocationMethod.byUnit:
-        return 'BY_QUANTITY';
-      case ChargeAllocationMethod.equally:
-        return 'BY_EQUAL';
-      case ChargeAllocationMethod.none:
-        return 'NONE';
-    }
-  }
-
-  /// Serializes a Production Entry payload (`type: "PRODUCTION"`) matching React `ProductionForm.tsx`.
   static Map<String, dynamic> toProductionPayload(
     PurchaseModel production, {
     required String shopId,
@@ -792,7 +878,7 @@ class PurchaseDtoMapper {
       'status': production.status == PurchaseStatus.draft ? 'DRAFT' : 'COMPLETED',
       'calculation_infos': {
         'distribute_by': chargeMethodApiValue(production.chargeAllocationMethod),
-        'divided_by': _dividedByApiValue(production.chargeAllocationMethod),
+        'divided_by': _splitTypeApi(production.chargeAllocationMethod),
         'gst_type': production.gstMode == GstPricingMode.inclusive
             ? 'inclusive'
             : 'exclusive',

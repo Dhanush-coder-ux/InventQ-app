@@ -53,7 +53,8 @@ class SaleItemModel {
   });
 
   /// Quantity available for return / exchange
-  double get availableForReturn => (quantity - returnedQuantity).clamp(0.0, double.infinity);
+  double get availableForReturn =>
+      (quantity - returnedQuantity).clamp(0.0, double.infinity);
 
   /// Check if fully returned
   bool get isFullyReturned => returnedQuantity >= quantity;
@@ -94,17 +95,28 @@ class SaleItemModel {
     unitPrice: (json['unit_price'] ?? json['price'] as num?)?.toDouble() ?? 0.0,
     mrp: (json['mrp'] as num?)?.toDouble(),
     discountAmount: (json['discount_amount'] as num?)?.toDouble() ?? 0.0,
-    finalInclusive: (json['final_inclusive'] ?? json['total_amount'] as num?)?.toDouble() ?? 0.0,
-    taxableValue: (json['taxable_value'] ?? json['taxable_amount'] as num?)?.toDouble() ?? 0.0,
+    finalInclusive:
+        (json['final_inclusive'] ?? json['total_amount'] as num?)?.toDouble() ??
+        0.0,
+    taxableValue:
+        (json['taxable_value'] ?? json['taxable_amount'] as num?)?.toDouble() ??
+        0.0,
     gstRate: (json['gst_rate'] as num?)?.toDouble() ?? 18.0,
     gstAmount: (json['gst_amount'] as num?)?.toDouble() ?? 0.0,
     variantId: json['variant_id'] as String?,
     variantName: json['variant_name'] as String?,
     batchId: json['batch_id'] as String?,
     batchName: (json['batch_name'] ?? json['batch_number']) as String?,
-    expiryDate: json['expiry_date'] != null ? DateTime.tryParse(json['expiry_date']) : null,
-    serialNumbers: (json['serial_numbers'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
-    serialIds: (json['serial_ids'] as Map?)?.map(
+    expiryDate: json['expiry_date'] != null
+        ? DateTime.tryParse(json['expiry_date'])
+        : null,
+    serialNumbers:
+        (json['serial_numbers'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [],
+    serialIds:
+        (json['serial_ids'] as Map?)?.map(
           (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
         ) ??
         const {},
@@ -155,19 +167,29 @@ class SaleReturnRecordModel {
     'returned_item_names': returnedItemNames,
   };
 
-  factory SaleReturnRecordModel.fromJson(Map<String, dynamic> json) => SaleReturnRecordModel(
+  factory SaleReturnRecordModel.fromJson(
+    Map<String, dynamic> json,
+  ) => SaleReturnRecordModel(
     id: json['id'] as String? ?? '',
     returnUiId: (json['return_ui_id'] ?? json['ui_id']) as String? ?? '',
     date: json['date'] != null ? DateTime.parse(json['date']) : DateTime.now(),
     mode: json['mode'] as String? ?? 'refund',
     amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
     replacementAmount:
-        ((json['replacement_amount'] ?? json['total_replacement_amount']) as num?)?.toDouble() ?? 0.0,
+        ((json['replacement_amount'] ?? json['total_replacement_amount'])
+                as num?)
+            ?.toDouble() ??
+        0.0,
     creditAddedAmount: (json['credit_added_amount'] as num?)?.toDouble() ?? 0.0,
-    nonCreditPaidAmount: (json['non_credit_paid_amount'] as num?)?.toDouble() ?? 0.0,
+    nonCreditPaidAmount:
+        (json['non_credit_paid_amount'] as num?)?.toDouble() ?? 0.0,
     paymentMode: json['payment_mode'] as String? ?? 'Cash',
     reason: json['reason'] as String? ?? '',
-    returnedItemNames: (json['returned_item_names'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+    returnedItemNames:
+        (json['returned_item_names'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [],
   );
 }
 
@@ -203,12 +225,62 @@ class SaleRecordModel {
   /// Total units count
   double get totalUnits => items.fold(0.0, (sum, i) => sum + i.quantity);
 
-  /// Check if order is eligible for return/exchange
-  bool get isReturnable {
-    if (status != 'Completed' && status != 'Delivered') return false;
-    if (origin == 'OFFLINE_SALES_RETURN') return false;
-    return items.any((i) => i.availableForReturn > 0);
-  }
+  String get statusKey => status.trim().toUpperCase().replaceAll(' ', '_');
+
+  bool get hasExchange =>
+      statusKey == 'EXCHANGED' ||
+      returns.any((record) => record.mode.toLowerCase() == 'exchange') ||
+      items.any((item) => item.status?.toUpperCase() == 'EXCHANGED');
+
+  bool get hasReturn =>
+      const {
+        'RETURNED',
+        'REFUNDED',
+        'PARTIALLY_RETURNED',
+      }.contains(statusKey) ||
+      returns.any((record) => record.mode.toLowerCase() == 'refund') ||
+      items.any((item) => item.status?.toUpperCase() == 'REFUNDED') ||
+      (!hasExchange &&
+          (origin == 'OFFLINE_SALES_RETURN' ||
+              items.any((item) => item.returnedQuantity > 0)));
+
+  bool get hasReturnActivity =>
+      hasReturn ||
+      hasExchange ||
+      const {'RETURN_REQUESTED', 'EXCHANGE_REQUESTED'}.contains(statusKey);
+
+  bool get hasDiscount =>
+      calculationInfos.totalDiscountGiven > 0 ||
+      items.any((item) => item.discountAmount > 0);
+
+  bool get _hasReturnableItems =>
+      origin != 'OFFLINE_SALES_RETURN' &&
+      items.any((item) => item.id.isNotEmpty && item.availableForReturn > 0);
+
+  bool get _canProcessOffline =>
+      origin != 'ONLINE' &&
+      const {
+        'CONFIRMED',
+        'COMPLETED',
+        'DELIVERED',
+        'PARTIALLY_RETURNED',
+        'EXCHANGED',
+      }.contains(statusKey);
+
+  bool get canRefund =>
+      _hasReturnableItems &&
+      (_canProcessOffline ||
+          (origin == 'ONLINE' && statusKey == 'RETURN_REQUESTED'));
+
+  bool get canExchange =>
+      _hasReturnableItems &&
+      (_canProcessOffline ||
+          (origin == 'ONLINE' && statusKey == 'EXCHANGE_REQUESTED'));
+
+  bool get canRequestReturn =>
+      _hasReturnableItems && origin == 'ONLINE' && statusKey == 'DELIVERED';
+
+  bool get isReturnable => canRefund || canExchange;
 
   /// Primary payment mode label
   String get primaryPaymentMode {

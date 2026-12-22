@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../dashboard/data/providers/list_analytics.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -21,6 +22,8 @@ final employeeRepositoryProvider = Provider<IEmployeeRepository>((ref) {
     shopIdGetter: () => ref.read(activeShopIdProvider),
     shopNameGetter: () =>
         ref.read(authControllerProvider.select((s) => s.currentShop?.name)),
+    shopCityGetter: () =>
+        ref.read(authControllerProvider.select((s) => s.currentShop?.city)),
   );
 });
 
@@ -43,6 +46,12 @@ final employeeStatsProvider = FutureProvider<EmployeeStats>((ref) async {
   ref.watch(employeeDataVersionProvider);
   ref.watch(activeShopIdProvider);
   final repo = ref.watch(employeeRepositoryProvider);
+  final analytics = await loadListAnalytics(ref, 'employee');
+  if (analytics != null) {
+    final total = analyticsMetric(analytics, 'total_employees').toInt();
+    final active = analyticsMetric(analytics, 'active_employees').toInt();
+    return EmployeeStats(totalCount: total, acceptedCount: active, pendingCount: 0);
+  }
   final all = await repo.getEmployees();
   final accepted = all.where((e) => e.accepted).length;
   return EmployeeStats(

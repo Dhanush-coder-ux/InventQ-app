@@ -43,11 +43,23 @@ class PosPaymentTab extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('CUSTOMER', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+                    Text(
+                      'CUSTOMER',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
                     if (!customer.isWalkIn)
                       InkWell(
                         onTap: () => posNotifier.detachCustomer(),
-                        child: Text('Detach', style: AppTypography.caption.copyWith(color: AppColors.error, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          'Detach',
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.error,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -61,7 +73,9 @@ class PosPaymentTab extends ConsumerWidget {
                           : AppColors.primary.withValues(alpha: 0.1),
                       child: Icon(
                         customer.isWalkIn ? Icons.person_outline : Icons.person,
-                        color: customer.isWalkIn ? AppColors.textSecondary : AppColors.primary,
+                        color: customer.isWalkIn
+                            ? AppColors.textSecondary
+                            : AppColors.primary,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -71,13 +85,17 @@ class PosPaymentTab extends ConsumerWidget {
                         children: [
                           Text(
                             customer.name,
-                            style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                            style: AppTypography.bodyMedium.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           Text(
                             customer.isWalkIn
                                 ? 'No credit account attached'
                                 : '${customer.phone} · Outstanding: ₹${customer.outstanding.toStringAsFixed(0)}',
-                            style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ],
                       ),
@@ -103,15 +121,23 @@ class PosPaymentTab extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.2),
+                      ),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Credit Limit: ₹${customer.creditLimit.toStringAsFixed(0)}', style: AppTypography.caption),
+                        Text(
+                          'Credit Limit: ₹${customer.creditLimit.toStringAsFixed(0)}',
+                          style: AppTypography.caption,
+                        ),
                         Text(
                           'Available: ₹${customer.availableCredit.toStringAsFixed(0)}',
-                          style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, color: AppColors.success),
+                          style: AppTypography.caption.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.success,
+                          ),
                         ),
                       ],
                     ),
@@ -131,7 +157,13 @@ class PosPaymentTab extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('BILLING SUMMARY', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+                    Text(
+                      'BILLING SUMMARY',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
                     InkWell(
                       onTap: () {
                         showDialog(
@@ -146,11 +178,20 @@ class PosPaymentTab extends ConsumerWidget {
                       },
                       child: Row(
                         children: [
-                          const Icon(Icons.percent, size: 14, color: AppColors.primary),
+                          const Icon(
+                            Icons.percent,
+                            size: 14,
+                            color: AppColors.primary,
+                          ),
                           const SizedBox(width: 4),
                           Text(
-                            posState.billDiscount.value > 0 ? 'Edit Bill Discount' : 'Add Bill Discount',
-                            style: AppTypography.caption.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold),
+                            posState.billDiscount.value > 0
+                                ? 'Edit Bill Discount'
+                                : 'Add Bill Discount',
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ],
                       ),
@@ -158,17 +199,41 @@ class PosPaymentTab extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                _summaryRow('Base Subtotal (${posState.items.length} items)', '₹${totals.baseSubtotal.toStringAsFixed(2)}'),
+                _summaryRow(
+                  'Base Subtotal (${posState.items.length} items)',
+                  '₹${totals.baseSubtotal.toStringAsFixed(2)}',
+                ),
                 if (totals.productDiscountTotal > 0)
-                  _summaryRow('Product Discounts', '−₹${totals.productDiscountTotal.toStringAsFixed(2)}', isDiscount: true),
+                  _summaryRow(
+                    'Product Discounts',
+                    '−₹${totals.productDiscountTotal.toStringAsFixed(2)}',
+                    isDiscount: true,
+                  ),
                 if (totals.lineDiscountTotal > 0)
-                  _summaryRow('Line Discounts', '−₹${totals.lineDiscountTotal.toStringAsFixed(2)}', isDiscount: true),
+                  _summaryRow(
+                    'Line Discounts',
+                    '−₹${totals.lineDiscountTotal.toStringAsFixed(2)}',
+                    isDiscount: true,
+                  ),
                 if (totals.billDiscountTotal > 0)
-                  _summaryRow('Bill Discount', '−₹${totals.billDiscountTotal.toStringAsFixed(2)}', isDiscount: true),
-                _summaryRow('Taxable Value', '₹${totals.totalTaxable.toStringAsFixed(2)}'),
-                _summaryRow('Estimated GST', '₹${totals.totalGst.toStringAsFixed(2)}'),
+                  _summaryRow(
+                    'Bill Discount',
+                    '−₹${totals.billDiscountTotal.toStringAsFixed(2)}',
+                    isDiscount: true,
+                  ),
+                _summaryRow(
+                  'Taxable Value',
+                  '₹${totals.totalTaxable.toStringAsFixed(2)}',
+                ),
+                _summaryRow(
+                  'Estimated GST',
+                  '₹${totals.totalGst.toStringAsFixed(2)}',
+                ),
                 if (totals.roundOff != 0)
-                  _summaryRow('Round Off', '${totals.roundOff >= 0 ? "+" : ""}₹${totals.roundOff.toStringAsFixed(2)}'),
+                  _summaryRow(
+                    'Round Off',
+                    '${totals.roundOff >= 0 ? "+" : ""}₹${totals.roundOff.toStringAsFixed(2)}',
+                  ),
                 const Divider(height: 20),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -176,7 +241,10 @@ class PosPaymentTab extends ConsumerWidget {
                     Text('Grand Total', style: AppTypography.h3),
                     Text(
                       '₹${totals.payable.toStringAsFixed(2)}',
-                      style: AppTypography.monoBold.copyWith(fontSize: 20, color: AppColors.primary),
+                      style: AppTypography.monoBold.copyWith(
+                        fontSize: 20,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ],
                 ),
@@ -184,7 +252,10 @@ class PosPaymentTab extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 6,
+                      horizontal: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.success.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(6),
@@ -192,7 +263,10 @@ class PosPaymentTab extends ConsumerWidget {
                     child: Text(
                       'Customer Savings: ₹${totals.totalSavings.toStringAsFixed(2)}',
                       textAlign: TextAlign.center,
-                      style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, color: AppColors.success),
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.success,
+                      ),
                     ),
                   ),
                 ],
@@ -207,25 +281,56 @@ class PosPaymentTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('PAYMENT METHOD', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+                Text(
+                  'PAYMENT METHOD',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
                 const SizedBox(height: 12),
 
                 // Quick full tender toggle chips
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    _quickModePill(ref, PaymentMode.cash, 'Cash', Icons.payments_outlined),
-                    const SizedBox(width: 8),
+                    _quickModePill(
+                      ref,
+                      PaymentMode.cash,
+                      'Cash',
+                      Icons.payments_outlined,
+                    ),
                     _quickModePill(ref, PaymentMode.upi, 'UPI', Icons.qr_code),
-                    const SizedBox(width: 8),
-                    _quickModePill(ref, PaymentMode.card, 'Card', Icons.credit_card),
-                    const SizedBox(width: 8),
-                    _quickModePill(ref, PaymentMode.credit, 'Credit', Icons.account_balance_wallet_outlined),
+                    _quickModePill(
+                      ref,
+                      PaymentMode.bank,
+                      'Bank',
+                      Icons.account_balance_outlined,
+                    ),
+                    _quickModePill(
+                      ref,
+                      PaymentMode.card,
+                      'Card',
+                      Icons.credit_card,
+                    ),
+                    _quickModePill(
+                      ref,
+                      PaymentMode.credit,
+                      'Credit',
+                      Icons.account_balance_wallet_outlined,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
 
                 // Split Tender Rows
-                Text('Tender Breakdown:', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+                Text(
+                  'Tender Breakdown:',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 ...List.generate(posState.payments.length, (idx) {
                   final pay = posState.payments[idx];
@@ -233,6 +338,7 @@ class PosPaymentTab extends ConsumerWidget {
                     PaymentMode.cash,
                     PaymentMode.upi,
                     PaymentMode.card,
+                    PaymentMode.bank,
                     if (!customer.isWalkIn) PaymentMode.credit,
                   ];
                   final effectiveModes = availableModes.contains(pay.mode)
@@ -244,8 +350,10 @@ class PosPaymentTab extends ConsumerWidget {
                     amount: pay.amount,
                     availableModes: effectiveModes,
                     canRemove: posState.payments.length > 1,
-                    onModeChanged: (newMode) => posNotifier.updatePaymentMode(idx, newMode),
-                    onAmountChanged: (amt) => posNotifier.updatePaymentAmount(idx, amt),
+                    onModeChanged: (newMode) =>
+                        posNotifier.updatePaymentMode(idx, newMode),
+                    onAmountChanged: (amt) =>
+                        posNotifier.updatePaymentAmount(idx, amt),
                     onRemove: () => posNotifier.removePaymentSplit(idx),
                   );
                 }),
@@ -253,7 +361,8 @@ class PosPaymentTab extends ConsumerWidget {
                 // Add split tender button (selects first unused mode automatically)
                 if (posState.nextAvailableSplitMode != null &&
                     (posState.payments.length < 4 &&
-                        (posState.balanceDue > 0 || posState.payments.length == 1)))
+                        (posState.balanceDue > 0 ||
+                            posState.payments.length == 1)))
                   TextButton.icon(
                     icon: const Icon(Icons.add, size: 16),
                     label: Text(
@@ -271,7 +380,10 @@ class PosPaymentTab extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text('Total Tendered:', style: AppTypography.caption),
-                    Text('₹${posState.totalTendered.toStringAsFixed(2)}', style: AppTypography.monoBold),
+                    Text(
+                      '₹${posState.totalTendered.toStringAsFixed(2)}',
+                      style: AppTypography.monoBold,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -282,7 +394,9 @@ class PosPaymentTab extends ConsumerWidget {
                     Text(
                       '₹${posState.balanceDue.toStringAsFixed(2)}',
                       style: AppTypography.monoBold.copyWith(
-                        color: posState.isPaidInFull ? AppColors.success : AppColors.error,
+                        color: posState.isPaidInFull
+                            ? AppColors.success
+                            : AppColors.error,
                       ),
                     ),
                   ],
@@ -312,20 +426,6 @@ class PosPaymentTab extends ConsumerWidget {
                   ),
                 ],
 
-                if (posState.errorMessage != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      posState.errorMessage!,
-                      style: AppTypography.caption.copyWith(color: AppColors.error, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -343,8 +443,11 @@ class PosPaymentTab extends ConsumerWidget {
                       ? null
                       : () async {
                           final invFields =
-                              ref.read(invoiceTemplateProvider).valueOrNull?.fields ??
-                                  const [];
+                              ref
+                                  .read(invoiceTemplateProvider)
+                                  .valueOrNull
+                                  ?.fields ??
+                              const [];
                           final answers = await promptDocumentCustomFields(
                             context,
                             fields: invFields,
@@ -368,8 +471,11 @@ class PosPaymentTab extends ConsumerWidget {
                       ? null
                       : () async {
                           final billFields =
-                              ref.read(receiptTemplateProvider).valueOrNull?.customFields ??
-                                  const [];
+                              ref
+                                  .read(receiptTemplateProvider)
+                                  .valueOrNull
+                                  ?.customFields ??
+                              const [];
                           final answers = await promptDocumentCustomFields(
                             context,
                             fields: billFields,
@@ -391,18 +497,28 @@ class PosPaymentTab extends ConsumerWidget {
     );
   }
 
-  Widget _quickModePill(WidgetRef ref, PaymentMode mode, String label, IconData icon) {
+  Widget _quickModePill(
+    WidgetRef ref,
+    PaymentMode mode,
+    String label,
+    IconData icon,
+  ) {
     final posState = ref.watch(posControllerProvider);
-    final isSelected = posState.payments.length == 1 && posState.payments.first.mode == mode;
+    final isSelected =
+        posState.payments.length == 1 && posState.payments.first.mode == mode;
 
-    return Expanded(
+    return SizedBox(
+      width: 68,
       child: InkWell(
-        onTap: () => ref.read(posControllerProvider.notifier).setSinglePaymentMode(mode),
+        onTap: () =>
+            ref.read(posControllerProvider.notifier).setSinglePaymentMode(mode),
         borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary.withValues(alpha: 0.1) : AppColors.background,
+            color: isSelected
+                ? AppColors.primary.withValues(alpha: 0.1)
+                : AppColors.background,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isSelected ? AppColors.primary : AppColors.border,
@@ -410,14 +526,20 @@ class PosPaymentTab extends ConsumerWidget {
           ),
           child: Column(
             children: [
-              Icon(icon, size: 16, color: isSelected ? AppColors.primary : AppColors.textSecondary),
+              Icon(
+                icon,
+                size: 16,
+                color: isSelected ? AppColors.primary : AppColors.textSecondary,
+              ),
               const SizedBox(height: 2),
               Text(
                 label,
                 style: AppTypography.caption.copyWith(
                   fontWeight: FontWeight.bold,
                   fontSize: 10,
-                  color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.textSecondary,
                 ),
               ),
             ],
@@ -477,7 +599,9 @@ class _SplitPaymentRowState extends State<_SplitPaymentRow> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.amount.toStringAsFixed(2));
+    _controller = TextEditingController(
+      text: widget.amount > 0 ? widget.amount.toStringAsFixed(2) : '',
+    );
     _focusNode = FocusNode();
   }
 
@@ -487,7 +611,8 @@ class _SplitPaymentRowState extends State<_SplitPaymentRow> {
     if (!_focusNode.hasFocus) {
       final parsed = double.tryParse(_controller.text.trim()) ?? -1.0;
       if ((parsed - widget.amount).abs() > 0.005) {
-        _controller.text = widget.amount.toStringAsFixed(2);
+        _controller.text =
+            widget.amount > 0 ? widget.amount.toStringAsFixed(2) : '';
       }
     }
   }
@@ -520,10 +645,7 @@ class _SplitPaymentRowState extends State<_SplitPaymentRow> {
                 color: AppColors.textPrimary,
               ),
               items: widget.availableModes.map((m) {
-                return DropdownMenuItem(
-                  value: m,
-                  child: Text(m.displayName),
-                );
+                return DropdownMenuItem(value: m, child: Text(m.displayName));
               }).toList(),
               onChanged: (m) {
                 if (m != null) widget.onModeChanged(m);
@@ -536,12 +658,17 @@ class _SplitPaymentRowState extends State<_SplitPaymentRow> {
             child: TextFormField(
               controller: _controller,
               focusNode: _focusNode,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textAlign: TextAlign.right,
               style: AppTypography.monoBold.copyWith(fontSize: 13),
               decoration: const InputDecoration(
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
                 prefixText: '₹',
                 border: OutlineInputBorder(),
               ),
@@ -554,7 +681,11 @@ class _SplitPaymentRowState extends State<_SplitPaymentRow> {
           if (widget.canRemove) ...[
             const SizedBox(width: 6),
             IconButton(
-              icon: const Icon(Icons.close, size: 16, color: AppColors.textMuted),
+              icon: const Icon(
+                Icons.close,
+                size: 16,
+                color: AppColors.textMuted,
+              ),
               onPressed: widget.onRemove,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),

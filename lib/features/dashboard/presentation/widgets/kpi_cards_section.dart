@@ -11,10 +11,7 @@ import 'profit_breakdown_sheet.dart';
 class KpiCardsSection extends StatelessWidget {
   final DashboardKpis kpis;
 
-  const KpiCardsSection({
-    super.key,
-    required this.kpis,
-  });
+  const KpiCardsSection({super.key, required this.kpis});
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +39,9 @@ class KpiCardsSection extends StatelessWidget {
       icon: Icons.currency_rupee_rounded,
       iconColor: AppColors.primary,
       iconBgColor: AppColors.primarySubtle,
-      trendText: '${kpis.revenueGrowth >= 0 ? '+' : ''}${kpis.revenueGrowth}%',
+      trendText: kpis.revenueGrowth == 0
+          ? null
+          : '${kpis.revenueGrowth > 0 ? '+' : ''}${kpis.revenueGrowth}%',
       isTrendPositive: kpis.revenueGrowth >= 0,
       subtitle:
           'Rec ${CurrencyFormatter.formatShort(kpis.receivedAmount)} · Due ${CurrencyFormatter.formatShort(kpis.customerReceivables)}'
@@ -58,7 +57,9 @@ class KpiCardsSection extends StatelessWidget {
         icon: Icons.trending_up_rounded,
         iconColor: isProfitable ? AppColors.accentGold : AppColors.error,
         iconBgColor: isProfitable ? const Color(0xFFFEF9C3) : AppColors.errorBg,
-        trendText: '${kpis.profitGrowth >= 0 ? '+' : ''}${kpis.profitGrowth}%',
+        trendText: kpis.profitGrowth == 0
+            ? null
+            : '${kpis.profitGrowth > 0 ? '+' : ''}${kpis.profitGrowth}%',
         isTrendPositive: kpis.profitGrowth >= 0,
         subtitle:
             '${isProfitable ? 'Profitable' : 'Loss'} · Margin: ${margin.toStringAsFixed(1)}%'
@@ -73,7 +74,9 @@ class KpiCardsSection extends StatelessWidget {
       icon: Icons.shopping_bag_outlined,
       iconColor: AppColors.accentTeal,
       iconBgColor: const Color(0xFFE6FFFA),
-      trendText: '${kpis.ordersGrowth >= 0 ? '+' : ''}${kpis.ordersGrowth}%',
+      trendText: kpis.ordersGrowth == 0
+          ? null
+          : '${kpis.ordersGrowth > 0 ? '+' : ''}${kpis.ordersGrowth}%',
       isTrendPositive: kpis.ordersGrowth >= 0,
       subtitle: kpis.fullyReturnedOrdersCount > 0
           ? '${kpis.totalOrders} active (${kpis.fullyReturnedOrdersCount} returned)'

@@ -30,6 +30,16 @@ class PosCartItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasDiscount = item.productDiscountAmount > 0 || item.lineDiscountAmount > 0;
+    final baseUnit = item.baseUnit ?? item.unit;
+    final unitFactors = <String, double>{baseUnit: 1};
+    if (!item.isSerialTracked) {
+      for (final unit in item.subUnits) {
+        if (unit.name.trim().isNotEmpty && unit.factor.isFinite && unit.factor > 0) {
+          unitFactors.putIfAbsent(unit.name, () => unit.factor);
+        }
+      }
+    }
+    unitFactors.putIfAbsent(item.unit, () => item.unitFactor);
 
     return Dismissible(
       key: Key(item.id),
@@ -65,8 +75,38 @@ class PosCartItemCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'SKU: ${item.code} · ${item.unit}',
+                        'SKU: ${item.code}',
                         style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 180),
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Unit',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: item.unit,
+                              isDense: true,
+                              isExpanded: true,
+                              items: [
+                                for (final name in unitFactors.keys)
+                                  DropdownMenuItem(value: name, child: Text(name)),
+                              ],
+                              onChanged: item.isSerialTracked || onUnitChanged == null
+                                  ? null
+                                  : (name) {
+                                      if (name != null && name != item.unit) {
+                                        onUnitChanged!(name, unitFactors[name]!);
+                                      }
+                                    },
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -80,12 +120,12 @@ class PosCartItemCard extends StatelessWidget {
               ],
             ),
 
-            // Metadata Chips (Variant, Batch, Expiry, Serials, Sub-unit)
+            // Metadata Chips (Variant, Batch, Expiry, Serials)
             if (item.variantName != null ||
                 item.batchNumber != null ||
                 item.expiryDate != null ||
                 item.serialNumbers.isNotEmpty ||
-                (item.subUnits.isNotEmpty && !item.isSerialTracked)) ...[
+                onEditSelection != null) ...[
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
@@ -108,50 +148,6 @@ class PosCartItemCard extends StatelessWidget {
                   if (item.serialNumbers.isNotEmpty)
                     AttributeBadge.serialTracked(
                       label: 'SN (${item.serialNumbers.length}): ${item.serialNumbers.join(", ")}',
-                    ),
-                  if (item.subUnits.isNotEmpty && !item.isSerialTracked && onUnitChanged != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: item.unit,
-                          isDense: true,
-                          style: AppTypography.caption.copyWith(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                          items: [
-                            DropdownMenuItem(
-                              value: item.baseUnit ?? item.unit,
-                              child: Text(item.baseUnit ?? item.unit),
-                            ),
-                            ...item.subUnits.map(
-                              (su) => DropdownMenuItem(
-                                value: su.name,
-                                child: Text('${su.name} (${su.factor}x)'),
-                              ),
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val == null || val == item.unit) return;
-                            final baseName = item.baseUnit ?? item.unit;
-                            if (val == baseName) {
-                              onUnitChanged!(val, 1.0);
-                            } else {
-                              final su = item.subUnits.where((u) => u.name == val).firstOrNull;
-                              if (su != null) {
-                                onUnitChanged!(su.name, su.factor);
-                              }
-                            }
-                          },
-                        ),
-                      ),
                     ),
                   if (onEditSelection != null)
                     InkWell(

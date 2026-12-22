@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../dashboard/data/providers/list_analytics.dart';
 import '../../../customers/data/models/custom_field.dart';
 import '../../../settings/data/providers/settings_providers.dart';
 import '../models/purchase_model.dart';
@@ -51,17 +52,33 @@ class PurchaseHistoryStats {
   final int outstandingCount;
   final int returnsCount;
   final double totalOutstandingAmount;
+  final double totalPurchaseAmount;
+  final int cancelledCount;
 
   const PurchaseHistoryStats({
     required this.totalCount,
     required this.outstandingCount,
     required this.returnsCount,
     required this.totalOutstandingAmount,
+    this.totalPurchaseAmount = 0,
+    this.cancelledCount = 0,
   });
 }
 
 final purchaseHistoryStatsProvider = FutureProvider<PurchaseHistoryStats>((ref) async {
   final repo = ref.watch(purchaseRepositoryProvider);
+  final filter = ref.watch(purchaseFilterProvider);
+  final analytics = await loadListAnalytics(ref, 'purchase', fromDate: filter.fromDate, toDate: filter.toDate);
+  if (analytics != null) {
+    return PurchaseHistoryStats(
+      totalCount: analyticsMetric(analytics, 'total_purchases').toInt(),
+      totalPurchaseAmount: analyticsMetric(analytics, 'total_purchase_amount').toDouble(),
+      cancelledCount: analyticsMetric(analytics, 'purchase_cancelled').toInt(),
+      outstandingCount: analyticsMetric(analytics, 'outstanding_purchases').toInt(),
+      returnsCount: analyticsMetric(analytics, 'purchase_returns').toInt(),
+      totalOutstandingAmount: analyticsMetric(analytics, 'outstanding_purchase_amount').toDouble(),
+    );
+  }
   final all = await repo.getPurchases();
   final outstanding = all.where((p) => p.effectiveOutstanding > 0.009).toList();
   final withReturns = all.where((p) => p.hasReturns).toList();
@@ -69,6 +86,9 @@ final purchaseHistoryStatsProvider = FutureProvider<PurchaseHistoryStats>((ref) 
     totalCount: all.length,
     outstandingCount: outstanding.length,
     returnsCount: withReturns.length,
+    cancelledCount: all.where((p) => p.status == PurchaseStatus.cancelled).length,
+    totalPurchaseAmount: all.where((p) => p.status != PurchaseStatus.cancelled)
+        .fold(0.0, (sum, purchase) => sum + purchase.grandTotal),
     totalOutstandingAmount: outstanding.fold(0.0, (s, p) => s + p.effectiveOutstanding),
   );
 });

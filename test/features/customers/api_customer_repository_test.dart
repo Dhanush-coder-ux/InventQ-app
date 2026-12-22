@@ -1,16 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_app/core/config/api_config.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/core/network/interceptors/error_interceptor.dart';
 import 'package:mobile_app/features/customers/data/models/custom_field.dart';
 import 'package:mobile_app/features/customers/data/models/customer_ledger_model.dart';
 import 'package:mobile_app/features/customers/data/models/customer_model.dart';
 import 'package:mobile_app/features/customers/data/repositories/api_customer_repository.dart';
-import 'package:mobile_app/features/customers/data/repositories/customer_repository.dart';
 
 typedef _Handler = Future<ResponseBody> Function(RequestOptions options);
 
@@ -24,8 +22,7 @@ class _FakeAdapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) =>
-      handler(options);
+  ) => handler(options);
 
   @override
   void close({bool force = false}) {}
@@ -42,7 +39,7 @@ ResponseBody _json(dynamic body, {int status = 200}) {
 }
 
 ApiCustomerRepository _buildRepo(_Handler handler) {
-  final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'))
+  final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8080/api/v1'))
     ..httpClientAdapter = _FakeAdapter(handler)
     ..interceptors.add(ErrorInterceptor());
   return ApiCustomerRepository(
@@ -53,386 +50,345 @@ ApiCustomerRepository _buildRepo(_Handler handler) {
 
 void main() {
   group('ApiCustomerRepository & CustomerDtoMapper', () {
-    test('getCustomers unwraps shop list, omits walk-in, and applies credit/outstanding filters', () async {
-      final repo = _buildRepo((options) async {
-        expect(options.path, '/customers/by/shop/shop_1');
-        return _json({
-          'data': {
-            'datas': [
-              {
-                'id': 'walk-in',
-                'ui_id': 'CUST-000',
-                'name': 'Walk-in Customer',
-                'is_walk_in': true,
-              },
-              {
-                'id': 'c1',
-                'ui_id': 'CUST-101',
-                'name': 'Rahul Sharma',
-                'contact_infos': {'email': 'rahul@test.com', 'mobile_number': '9876543210'},
-                'location_infos': {'full_address': 'MG Road', 'state': 'KA', 'country': 'India', 'zipcode': '560001'},
-                'credit_infos': {'limit': 25000, 'terms': '7_DAYS', 'notes': 'VIP'},
-                'outstanding_infos': {'amount': 4500},
-                'can_have_credit': true,
-              },
-              {
-                'id': 'c2',
-                'ui_id': 'CUST-102',
-                'name': 'Anita Patel',
-                'contact_infos': {'mobile_number': '9988776655'},
-                'can_have_credit': false,
-                'outstanding': 0,
-              },
-            ],
-          },
-        });
-      });
-
-      final all = await repo.getCustomers();
-      expect(all.length, 2);
-      expect(all.first.id, 'c1');
-      expect(all.first.outstanding, 4500.0);
-      expect(all.first.creditInfo.limit, 25000.0);
-
-      final creditOnly = await repo.getCustomers(filter: CustomerFilter.creditEnabled);
-      expect(creditOnly.map((e) => e.id).toList(), ['c1']);
-
-      final clearedOnly = await repo.getCustomers(filter: CustomerFilter.cleared);
-      expect(clearedOnly.map((e) => e.id).toList(), ['c2']);
-    });
-
-    test('createCustomer & updateCustomer build FastAPI payloads and save custom field values', () async {
-      Map<String, dynamic>? createdBody;
-      Map<String, dynamic>? updatedBody;
-      Map<String, dynamic>? valuesBody;
-
-      final repo = _buildRepo((options) async {
-        if (options.method == 'GET' && options.path == '/customers/custom-fields/shop_1') {
+    test(
+      'search and order totals include customers and sales beyond page one',
+      () async {
+        final requestOffsets = <String, List<int>>{};
+        final repo = _buildRepo((req) async {
+          final offset = req.queryParameters['offset'] as int;
+          requestOffsets.putIfAbsent(req.path, () => []).add(offset);
+          if (req.path == '/customers/shop/shop_1') {
+            return _json({
+              'items': offset == 0
+                  ? List.generate(
+                      200,
+                      (i) => {'id': 'customer-$i', 'full_name': 'Customer $i'},
+                    )
+                  : [
+                      {'id': 'older-customer', 'full_name': 'Older Customer'},
+                    ],
+            });
+          }
+          expect(req.path, '/orders/shop/shop_1');
           return _json({
-            'data': [
-              {
-                'id': 'cf_1',
-                'field_name': 'loyalty_tier',
-                'label_name': 'Loyalty Tier',
-                'type': 'text',
-              },
-            ],
-          });
-        }
-        if (options.method == 'POST' && options.path == '/customers') {
-          createdBody = Map<String, dynamic>.from(options.data as Map);
-          return _json({
-            'data': {
-              'id': 'c_new',
-              'name': 'Meera',
-              'mobile_number': '9000011111',
-              'can_have_credit': true,
-              'credit_infos': {'limit': 15000, 'terms': '7_DAYS'},
-            },
-          });
-        }
-        if (options.method == 'PUT' && options.path == '/customers') {
-          updatedBody = Map<String, dynamic>.from(options.data as Map);
-          return _json({
-            'data': {
-              'id': 'c_new',
-              'name': 'Meera Updated',
-              'mobile_number': '9000011111',
-              'can_have_credit': true,
-              'credit_infos': {'limit': 15000, 'terms': '7_DAYS'},
-            },
-          });
-        }
-        if (options.method == 'POST' && options.path == '/customers/custom-fields/values') {
-          valuesBody = Map<String, dynamic>.from(options.data as Map);
-          return _json({'success': true});
-        }
-        if (options.method == 'GET' && options.path == '/customers/by/id/shop_1/c_new') {
-          return _json({
-            'data': {
-              'id': 'c_new',
-              'name': 'Meera Updated',
-              'mobile_number': '9000011111',
-              'can_have_credit': true,
-              'credit_infos': {'limit': 15000, 'terms': '7_DAYS'},
-            },
-          });
-        }
-        if (options.method == 'GET' && options.path == '/customers/custom-fields/values/shop_1/c_new') {
-          return _json({
-            'data': [
-              {'field_id': 'cf_1', 'value': 'Gold'},
-            ],
-          });
-        }
-        return _json({}, status: 404);
-      });
-
-      final created = await repo.createCustomer(
-        CustomerModel(
-          id: '',
-          name: 'Meera',
-          phone: '9000011111',
-          email: '',
-          company: 'Meera Traders',
-          customerType: 'Wholesale',
-          gstNumber: '29AABCM1234D1Z5',
-          creditInfo: const CreditInfo(enabled: true, limit: 15000, terms: '7_DAYS'),
-          customFields: const [CustomFieldValue(fieldId: 'cf_1', value: 'Gold')],
-        ),
-      );
-      expect(created.id, 'c_new');
-      expect((createdBody!['contact_infos'] as Map).containsKey('email'), isFalse);
-      expect(createdBody!['datas'], {
-        'customer_type': 'Wholesale',
-        'company': 'Meera Traders',
-        'gst_number': '29AABCM1234D1Z5',
-      });
-      expect(createdBody!['custom_fields'], {'loyalty_tier': 'Gold'});
-      expect(valuesBody!['customer_id'], 'c_new');
-
-      await repo.updateCustomer(created.copyWith(name: 'Meera Updated'));
-      expect(updatedBody!['id'], 'c_new');
-      expect((updatedBody!['credit_infos'] as Map)['type'], 'DIRECT');
-    });
-
-    test('recordPayment settles individual invoice PAID when customer has other outstanding invoices', () async {
-      Map<String, dynamic>? statusPayload;
-
-      final repo = _buildRepo((options) async {
-        if (options.path == '/customers/outstanding/clear') {
-          return _json({'success': true});
-        }
-        if (options.path == '/customers/by/id/shop_1/c1') {
-          return _json({
-            // Customer still owes ₹2000 on another invoice!
-            'data': {'id': 'c1', 'name': 'Rahul', 'outstanding': 2000.0},
-          });
-        }
-        if (options.path == '/customers/custom-fields/values/shop_1/c1') {
-          return _json({'data': []});
-        }
-        if (options.path == '/orders/status') {
-          statusPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'success': true});
-        }
-        return _json({}, status: 404);
-      });
-
-      await repo.recordPayment(
-        const PaymentCollectionRequest(
-          customerId: 'c1',
-          orderId: 'ord_1',
-          invoiceNo: 'INV-100',
-          amount: 500.0,
-          paymentMethod: 'UPI',
-          orderOutstanding: 500.0,
-        ),
-      );
-
-      final addInfos = statusPayload!['additional_infos'] as Map;
-      expect(addInfos['payment_cleared'], isTrue);
-      expect(addInfos['cleared_status'], 'PAID');
-
-      // Partial settlement of that order sends PARTIAL
-      await repo.recordPayment(
-        const PaymentCollectionRequest(
-          customerId: 'c1',
-          orderId: 'ord_2',
-          invoiceNo: 'INV-200',
-          amount: 500.0,
-          paymentMethod: 'CASH',
-          orderOutstanding: 1500.0,
-        ),
-      );
-      final partialInfos = statusPayload!['additional_infos'] as Map;
-      expect(partialInfos['payment_cleared'], isFalse);
-      expect(partialInfos['cleared_status'], 'PARTIAL');
-    });
-
-    test('getCustomerOrders parses exchanges into SaleReturnRecordModel for outstanding computation', () async {
-      final repo = _buildRepo((options) async {
-        if (options.path == '/orders/by/customer/shop_1/c1') {
-          return _json({
-            'data': {
-              'datas': [
-                {
-                  'id': 'o_ex',
-                  'ui_id': 'INV-EX-1',
-                  'created_at': '2026-11-24T09:00:00Z',
-                  'status': 'Completed',
-                  'calculation_infos': {'total': 1000},
-                  'payment_infos': [
-                    {'method': 'ON_CREDIT', 'amount': 1000},
-                  ],
-                  'exchanges': [
+            'items': offset == 0
+                ? List.generate(
+                    200,
+                    (i) => {
+                      'id': 'sale-$i',
+                      'customer_id': 'customer-$i',
+                      'grand_total': 50,
+                    },
+                  )
+                : [
                     {
-                      'id': 'ex1',
-                      'ui_id': 'EX-101',
-                      'total_exchanged_amount': 300,
-                      'total_replacement_amount': 500,
-                      'payment_infos': [
-                        {'method': 'ON_CREDIT', 'amount': 200},
-                      ],
+                      'id': 'older-sale',
+                      'customer_id': 'older-customer',
+                      'grand_total': 75,
+                      'remaining_amount': 20,
                     },
                   ],
+          });
+        });
+        final customer = (await repo.getCustomers(query: 'older')).single;
+        expect(customer.id, 'older-customer');
+        expect(customer.totalSpent, 75);
+        expect(customer.outstanding, 20);
+        expect(
+          (await repo.getCustomerOrders(customer.id)).single.id,
+          'older-sale',
+        );
+        expect(requestOffsets['/customers/shop/shop_1'], [0, 200]);
+        expect(requestOffsets['/orders/shop/shop_1'], [0, 200, 0, 200]);
+      },
+    );
+
+    test(
+      'getCustomers lists shop customers with order stats and filters',
+      () async {
+        final repo = _buildRepo((req) async {
+          if (req.path == '/customers/shop/shop_1') {
+            return _json({
+              'shop_id': 'shop_1',
+              'count': 3,
+              'items': [
+                {
+                  'id': 'c1',
+                  'full_name': 'Asha',
+                  'phone': '9999999999',
+                  'city': 'Chennai',
+                  'credit_enabled': true,
+                  'credit_limit': 5000,
+                  'has_outstanding': true,
+                  'created_at': '2026-01-01T00:00:00Z',
+                },
+                {
+                  'id': 'walk-in',
+                  'full_name': 'Walk-in Customer',
+                  'city': 'Chennai',
+                },
+                {
+                  'id': 'c3',
+                  'full_name': 'Ravi',
+                  'email': 'ravi@example.in',
+                  'city': 'Mumbai',
+                  'created_at': '2026-01-02T00:00:00Z',
                 },
               ],
-            },
-          });
-        }
-        return _json({}, status: 404);
-      });
-
-      final orders = await repo.getCustomerOrders('c1');
-      expect(orders.single.returns.length, 1);
-      final ex = orders.single.returns.single;
-      expect(ex.mode, 'exchange');
-      expect(ex.amount, 300.0);
-      expect(ex.replacementAmount, 500.0);
-      expect(ex.creditAddedAmount, 200.0);
-    });
-
-    test('recordPayment calls /customers/outstanding/clear, syncs order status, and reloads customer', () async {
-      final calls = <String>[];
-      Map<String, dynamic>? clearPayload;
-
-      final repo = _buildRepo((options) async {
-        calls.add('${options.method} ${options.path}');
-        if (options.path == '/customers/outstanding/clear') {
-          clearPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'success': true});
-        }
-        if (options.path == '/customers/by/id/shop_1/c1') {
-          return _json({
-            'data': {'id': 'c1', 'name': 'Rahul', 'outstanding': 0.0},
-          });
-        }
-        if (options.path == '/customers/custom-fields/values/shop_1/c1') {
-          return _json({'data': []});
-        }
-        if (options.path == '/orders/status') {
-          return _json({'success': true});
-        }
-        return _json({}, status: 404);
-      });
-
-      final updated = await repo.recordPayment(
-        const PaymentCollectionRequest(
-          customerId: 'c1',
-          orderId: 'ord_1',
-          invoiceNo: 'INV-100',
-          amount: 1200.0,
-          paymentMethod: 'upi',
-          notes: 'Settled',
-        ),
-      );
-
-      expect(updated.outstanding, 0.0);
-      expect(clearPayload!['customer_id'], 'c1');
-      expect(clearPayload!['payment_infos'], [
-        {'method': 'UPI', 'amount': 1200.0},
-      ]);
-      expect(
-        calls,
-        containsAllInOrder([
-          'POST /customers/outstanding/clear',
-          'PUT /orders/status',
-          'GET /customers/by/id/shop_1/c1',
-        ]),
-      );
-    });
-
-    test('getClearingHistory and getCustomerOrders parse backend ledger & order structures', () async {
-      final repo = _buildRepo((options) async {
-        if (options.path == '/customers/cleared-histories/by/id/shop_1/c1') {
-          return _json({
-            'data': [
-              {
-                'id': 'h1',
-                'type': 'PAYMENT',
-                'payment_infos': [
-                  {'method': 'UPI', 'amount': 500},
-                ],
-                'cleared_infos': {'outstanding_before': 1500, 'outstanding_after': 1000},
-                'additional_infos': jsonEncode({'invoice_no': 'INV-10', 'cleared_amount': 500}),
-                'created_at': '2026-11-25T10:00:00Z',
-              },
-            ],
-          });
-        }
-        if (options.path == '/orders/by/customer/shop_1/c1') {
-          return _json({
-            'data': {
-              'datas': [
+            });
+          }
+          if (req.path == '/orders/shop/shop_1') {
+            return _json({
+              'items': [
                 {
                   'id': 'o1',
-                  'ui_id': 'INV-10',
-                  'created_at': '2026-11-24T09:00:00Z',
-                  'status': 'Completed',
-                  'calculation_infos': {'total': 1500, 'taxable_amount': 1271.19, 'gst_amount': 228.81},
-                  'payment_infos': [
-                    {'method': 'ON_CREDIT', 'amount': 1500},
-                  ],
-                  'items': [
-                    {'id': 'oi1', 'inventory_id': 'p1', 'name': 'Tea', 'qty': 2, 'price': 750, 'total_amount': 1500},
-                  ],
+                  'customer_id': 'c1',
+                  'remaining_amount': 1200,
+                  'grand_total': 4200,
+                },
+                {
+                  'id': 'o2',
+                  'customer_id': 'c3',
+                  'remaining_amount': 0,
+                  'grand_total': 800,
                 },
               ],
-            },
-          });
-        }
-        return _json({}, status: 404);
-      });
-
-      final ledger = await repo.getClearingHistory('c1');
-      expect(ledger.single.invoiceNo, 'INV-10');
-      expect(ledger.single.clearedAmount, 500.0);
-      expect(ledger.single.outstandingAfter, 1000.0);
-
-      final orders = await repo.getCustomerOrders('c1');
-      expect(orders.single.uiId, 'INV-10');
-      expect(orders.single.calculationInfos.payable, 1500.0);
-      expect(orders.single.items.single.name, 'Tea');
-    });
-
-    test('deleteCustomFieldDefinition throws StateError when field already has values', () async {
-      final repo = _buildRepo((options) async {
-        return _json({
-          'data': [
-            {
-              'id': 'cf_used',
-              'field_name': 'tier',
-              'label_name': 'Tier',
-              'type': 'text',
-              'has_values': true,
-            },
-          ],
+            });
+          }
+          return _json({}, status: 404);
         });
-      });
 
-      expect(
-        () => repo.deleteCustomFieldDefinition('cf_used'),
-        throwsA(isA<StateError>()),
-      );
-    });
+        final all = await repo.getCustomers();
+        expect(all.map((c) => c.id), ['c1', 'c3']);
+        expect(all.first.outstanding, 1200.0);
+        expect(all.first.totalSpent, 4200.0);
 
-    test('customerRepositoryProvider switches cleanly between mock and live modes', () {
-      final mockContainer = ProviderContainer(
-        overrides: [
-          appDataModeProvider.overrideWith((ref) => DataSourceMode.mock),
-        ],
-      );
-      addTearDown(mockContainer.dispose);
-      expect(mockContainer.read(customerRepositoryProvider), isA<MockCustomerRepository>());
+        final outstanding = await repo.getCustomers(
+          filter: CustomerFilter.outstanding,
+        );
+        expect(outstanding.map((c) => c.id), ['c1']);
+        final credit = await repo.getCustomers(
+          filter: CustomerFilter.creditEnabled,
+        );
+        expect(credit.map((c) => c.id), ['c1']);
+        final cleared = await repo.getCustomers(filter: CustomerFilter.cleared);
+        expect(cleared.map((c) => c.id), ['c3']);
+        final search = await repo.getCustomers(query: 'ravi');
+        expect(search.map((c) => c.id), ['c3']);
+      },
+    );
 
-      final liveContainer = ProviderContainer(
-        overrides: [
-          appDataModeProvider.overrideWith((ref) => DataSourceMode.live),
-        ],
+    test(
+      'createCustomer & updateCustomer send flat payloads and utility custom values',
+      () async {
+        Map<String, dynamic>? createBody;
+        Map<String, dynamic>? patchBody;
+        Map<String, dynamic>? cfBody;
+        final record = <String, dynamic>{
+          'id': 'c_new',
+          'ui_id': 'CUST-1',
+          'full_name': 'Asha',
+          'phone': '9999999999',
+          'city': 'Chennai',
+          'credit_enabled': true,
+          'credit_limit': 5000,
+          'created_at': '2026-01-01T00:00:00Z',
+          'updated_at': '2026-01-01T00:00:00Z',
+        };
+
+        final repo = _buildRepo((req) async {
+          if (req.method == 'POST' && req.path == '/customers') {
+            createBody = Map<String, dynamic>.from(req.data as Map);
+            expect(
+              req.headers.keys.map((k) => k.toLowerCase()),
+              contains('x-idempotency-key'),
+            );
+            return _json(record);
+          }
+          if (req.method == 'PATCH' && req.path == '/customers/c_new') {
+            patchBody = Map<String, dynamic>.from(req.data as Map);
+            return _json({...record, 'full_name': 'Asha R'});
+          }
+          if (req.path == '/customers/c_new') {
+            return _json({...record, 'full_name': 'Asha R'});
+          }
+          if (req.path == '/orders/shop/shop_1') {
+            return _json({'items': []});
+          }
+          if (req.path == '/custom-fields/definitions/shop/shop_1') {
+            return _json({
+              'items': [
+                {
+                  'id': 'cf1',
+                  'field_name': 'Loyalty',
+                  'field_key': 'loyalty',
+                  'data_type': 'TEXT',
+                  'options': [],
+                },
+              ],
+            });
+          }
+          if (req.path == '/custom-fields/values/customer/c_new') {
+            return _json({'values': <String, dynamic>{}});
+          }
+          if (req.method == 'POST' && req.path == '/custom-fields/values') {
+            cfBody = Map<String, dynamic>.from(req.data as Map);
+            return _json({'ok': true});
+          }
+          return _json({}, status: 404);
+        });
+
+        final created = await repo.createCustomer(
+          CustomerModel(
+            id: '',
+            name: 'Asha',
+            phone: '9999999999',
+            address: const CustomerAddress(city: 'Chennai'),
+            creditInfo: const CreditInfo(
+              enabled: true,
+              limit: 5000,
+              terms: '30 days',
+            ),
+            customFields: const [
+              CustomFieldValue(fieldId: 'cf1', value: 'Gold'),
+            ],
+          ),
+        );
+        expect(created.id, 'c_new');
+        expect(createBody!['full_name'], 'Asha');
+        expect(createBody!['city'], 'Chennai');
+        expect(createBody!['credit_enabled'], isTrue);
+        expect(createBody!['credit_limit'], 5000.0);
+        expect(createBody!['payment_terms'], '30_DAYS');
+        expect(createBody!.containsKey('contact_infos'), isFalse);
+        expect(createBody!.containsKey('name'), isFalse);
+        expect((cfBody!['values'] as Map)['loyalty'], 'Gold');
+        expect(cfBody!['entity_type'], 'customer');
+
+        await repo.updateCustomer(created.copyWith(name: 'Asha R'));
+        expect(patchBody!['full_name'], 'Asha R');
+        expect(patchBody!.containsKey('shop_id'), isFalse);
+      },
+    );
+
+    test(
+      'recordPayment clears a specific order and rejects legacy customer-level clearing',
+      () async {
+        final calls = <String>[];
+        Map<String, dynamic>? clearBody;
+        final repo = _buildRepo((req) async {
+          calls.add('${req.method} ${req.path}');
+          if (req.method == 'POST' &&
+              req.path == '/orders/ord_1/clear-outstanding') {
+            clearBody = Map<String, dynamic>.from(req.data as Map);
+            return _json({'ok': true});
+          }
+          if (req.path == '/customers/c1') {
+            return _json({'id': 'c1', 'full_name': 'Asha', 'city': 'Chennai'});
+          }
+          if (req.path == '/orders/shop/shop_1') {
+            return _json({'items': []});
+          }
+          if (req.path == '/custom-fields/values/customer/c1') {
+            return _json({'values': <String, dynamic>{}});
+          }
+          if (req.path == '/custom-fields/definitions/shop/shop_1') {
+            return _json({'items': []});
+          }
+          return _json({}, status: 404);
+        });
+
+        await repo.recordPayment(
+          const PaymentCollectionRequest(
+            customerId: 'c1',
+            orderId: 'ord_1',
+            invoiceNo: 'INV-1',
+            amount: 200,
+            paymentMethod: 'upi',
+            notes: 'paid',
+          ),
+        );
+        expect(clearBody!['amount'], 200.0);
+        expect(clearBody!['payment_method'], 'UPI');
+        expect(clearBody!['note'], contains('paid'));
+        expect(calls, contains('POST /orders/ord_1/clear-outstanding'));
+        expect(calls, isNot(contains('POST /customers/outstanding/clear')));
+
+        await expectLater(
+          repo.recordPayment(
+            const PaymentCollectionRequest(
+              customerId: 'c1',
+              orderId: 'general-1',
+              invoiceNo: '',
+              amount: 10,
+              paymentMethod: 'cash',
+            ),
+          ),
+          throwsA(isA<ApiException>()),
+        );
+      },
+    );
+
+    test(
+      'getCustomerOrders & getClearingHistory use order service endpoints',
+      () async {
+        final repo = _buildRepo((req) async {
+          if (req.path == '/orders/shop/shop_1') {
+            return _json({
+              'items': [
+                {
+                  'id': 'o1',
+                  'ui_id': 'ORD-1',
+                  'customer_id': 'c1',
+                  'grand_total': 1000,
+                  'remaining_amount': 300,
+                  'order_date': '2026-02-01T10:00:00Z',
+                  'items': [],
+                },
+              ],
+            });
+          }
+          if (req.path == '/orders/payments/customer/c1') {
+            return _json({
+              'shop_id': 'shop_1',
+              'customer_id': 'c1',
+              'count': 1,
+              'payments': [
+                {
+                  'id': 'ph1',
+                  'order_id': 'o1',
+                  'customer_id': 'c1',
+                  'paid_amount': 500,
+                  'remaining_amount': 300,
+                  'payment_method': 'UPI',
+                  'entry_type': 'PAYMENT',
+                  'note': 'part payment',
+                  'created_at': '2026-02-02T10:00:00Z',
+                },
+              ],
+            });
+          }
+          return _json({}, status: 404);
+        });
+
+        final orders = await repo.getCustomerOrders('c1');
+        expect(orders, hasLength(1));
+        final history = await repo.getClearingHistory('c1');
+        expect(history.single.clearedAmount, 500.0);
+        expect(history.single.paymentMethod, 'UPI');
+      },
+    );
+
+    test('deleteCustomer & bulkDeleteCustomers are unsupported', () async {
+      final repo = _buildRepo((_) async => _json({}));
+      await expectLater(
+        repo.deleteCustomer('c1'),
+        throwsA(isA<ApiException>()),
       );
-      addTearDown(liveContainer.dispose);
-      expect(liveContainer.read(customerRepositoryProvider), isA<ApiCustomerRepository>());
+      await expectLater(
+        repo.bulkDeleteCustomers(['c1']),
+        throwsA(isA<ApiException>()),
+      );
     });
   });
 }

@@ -1,3 +1,5 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
+import '../../../billing/presentation/widgets/print_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -30,21 +32,11 @@ class _BillReceiptSettingsScreenState
     if (tpl == null) return;
     if (tpl.showUpiQr &&
         !InvoiceTemplateSettingsData.isValidUpi(tpl.upiId)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a valid UPI ID (e.g. store@okicici).'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Enter a valid UPI ID (e.g. store@okicici).');
       return;
     }
     if (tpl.customFields.any((f) => f.label.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('All custom receipt fields must have a label.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('All custom receipt fields must have a label.');
       return;
     }
 
@@ -71,17 +63,10 @@ class _BillReceiptSettingsScreenState
       }
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Billing & thermal receipt settings saved.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('Billing & thermal receipt settings saved.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
-      );
+      ToastService.error('$e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -114,9 +99,7 @@ class _BillReceiptSettingsScreenState
           printer: defaultPrinter,
         );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(res.message)),
-    );
+    showPrintFeedback(res);
   }
 
   @override

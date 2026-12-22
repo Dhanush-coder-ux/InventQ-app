@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -170,9 +171,7 @@ class _ProductionFormScreenState extends ConsumerState<ProductionFormScreen> {
     await ref.read(purchaseRepositoryProvider).saveLocalDraft(draft);
     ref.invalidate(purchaseDraftsProvider);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Production entry saved as draft.')),
-    );
+    ToastService.success('Production entry saved as draft.');
   }
 
   Future<void> _submit() async {
@@ -198,12 +197,7 @@ class _ProductionFormScreenState extends ConsumerState<ProductionFormScreen> {
           );
       invalidatePurchaseAndSupplierProviders(ref, purchaseId: created.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Production entry recorded and finished stock updated.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('Production entry recorded and finished stock updated.');
       context.pop(created);
     } catch (e) {
       if (!mounted) return;
@@ -213,9 +207,7 @@ class _ProductionFormScreenState extends ConsumerState<ProductionFormScreen> {
   }
 
   void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: AppColors.error),
-    );
+    ToastService.error(msg);
   }
 
   @override

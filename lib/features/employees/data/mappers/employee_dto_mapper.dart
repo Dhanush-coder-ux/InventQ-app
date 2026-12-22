@@ -51,16 +51,18 @@ class EmployeeDtoMapper {
     final datas = _asStringMap(
       json['datas'] ?? json['additional_infos'] ?? json['additionalInfos'],
     );
-    final rawAddress = _asStringMap(datas['address'] ?? json['address']);
+    final rawAddress = _asStringMap(json['address'] ?? datas['address']);
 
     final fullAddress = (rawAddress['full_address'] ??
             rawAddress['fullAddress'] ??
-            rawAddress['street'])
+            rawAddress['street'] ??
+            json['address'])
         ?.toString()
         .trim();
     final zipCode = (rawAddress['zip_code'] ??
             rawAddress['zipCode'] ??
-            rawAddress['pincode'])
+            rawAddress['pincode'] ??
+            json['zip_code'])
         ?.toString()
         .trim();
 
@@ -77,8 +79,7 @@ class EmployeeDtoMapper {
       fallback: createdAt,
     );
 
-    final rawCustomModules =
-        datas['allowed_modules'] ?? json['allowed_modules'];
+    final rawCustomModules = datas['allowed_modules'] ?? json['allowed_modules'];
     final Set<AppModuleKey>? customModules = rawCustomModules is List
         ? parseAllowedModules(rawCustomModules)
         : null;
@@ -91,86 +92,89 @@ class EmployeeDtoMapper {
               json['shopName'] ??
               (fallbackShopName.isNotEmpty ? fallbackShopName : 'Retail Store'))
           .toString(),
-      name: (json['name'] ?? '').toString(),
+      name: (json['full_name'] ?? json['name'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       mobileNumber:
-          (json['mobile_number'] ?? json['mobileNumber'] ?? '').toString(),
+          (json['phone'] ?? json['mobile_number'] ?? json['mobileNumber'] ?? '')
+              .toString(),
       role: EmployeeRole.fromApiValue(json['role']?.toString()),
-      department: EmployeeDepartment.fromApiValue(json['department']?.toString()),
+      department:
+          EmployeeDepartment.fromApiValue(json['department']?.toString()),
       joinedDate: joinedDate,
-      salaryRange: _toDouble(datas['salary_range'] ?? json['salary_range']),
+      salaryRange: _toDouble(
+        json['salary'] ?? datas['salary_range'] ?? json['salary_range'],
+      ),
       address: EmployeeAddress(
         fullAddress: (fullAddress != null && fullAddress.isNotEmpty)
             ? fullAddress
             : null,
         zipCode: (zipCode != null && zipCode.isNotEmpty) ? zipCode : null,
       ),
-      accepted: json['accepted'] == true,
+      // The backend has no invitation/acceptance state.
+      accepted: true,
+      isActive: json['is_active'] != false,
       customAllowedModules:
           (customModules != null && customModules.isNotEmpty)
               ? customModules
               : null,
-      lastInviteSentAt: json['last_invite_sent_at'] != null
-          ? _parseDateTime(json['last_invite_sent_at'])
-          : null,
+      lastInviteSentAt: null,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
   }
 
-  /// Payload matching `CreateEmployeeSchema` in `Hyperlocal-ShopEmp-Service`.
+  static String _backendRole(EmployeeRole role) =>
+      role == EmployeeRole.owner ? 'SUPER_ADMIN' : role.apiValue;
+
+  static String _departmentApi(EmployeeDepartment? department) =>
+      department == null ? 'operations' : department.apiValue.toLowerCase();
+
+  /// Payload matching `EmployeeCreateRequest` in `inventq-employee-service`.
   static Map<String, dynamic> toCreatePayload(
     EmployeeModel employee, {
     required String shopId,
+    String? shopCity,
   }) {
-    final department = employee.department?.apiValue;
-    final salaryRange = employee.salaryRange;
-
+    final city = (shopCity ?? '').trim();
+    if (city.isEmpty) {
+      throw ArgumentError('Shop city is required to add employees.');
+    }
+    final address = employee.address.fullAddress?.trim();
     return <String, dynamic>{
       'shop_id': shopId,
-      'name': employee.name.trim(),
-      'role': employee.role.apiValue,
-      'joined_date': formatYmd(employee.joinedDate),
-      'mobile_number': employee.mobileNumber.trim(),
+      'full_name': employee.name.trim(),
       'email': employee.email.trim(),
-      'department': ?department,
-      'additional_infos': <String, dynamic>{
-        'salary_range': ?salaryRange,
-        'address': <String, dynamic>{
-          'full_address': employee.address.fullAddress?.trim() ?? '',
-          'zip_code': employee.address.zipCode?.trim() ?? '',
-        },
-      },
+      'phone': employee.mobileNumber.trim(),
+      if (employee.salaryRange != null) 'salary': employee.salaryRange,
+      'joined_date': formatYmd(employee.joinedDate),
+      if (address != null && address.isNotEmpty) 'address': address,
+      'department': _departmentApi(employee.department),
+      'role': _backendRole(employee.role),
+      'city': city,
+      'is_active': true,
     };
   }
 
-  /// Payload matching `UpdateEmployeeSchema` in `Hyperlocal-ShopEmp-Service`.
+  /// Payload matching `EmployeeUpdateRequest` in `inventq-employee-service`.
   static Map<String, dynamic> toUpdatePayload(
     EmployeeModel employee, {
     required String shopId,
     EmployeeRole? existingRole,
+    String? shopCity,
   }) {
     final effectiveRole = existingRole == EmployeeRole.owner
         ? EmployeeRole.owner
         : employee.role;
-    final department = employee.department?.apiValue;
-    final salaryRange = employee.salaryRange;
+    final city = (shopCity ?? '').trim();
 
     return <String, dynamic>{
-      'id': employee.id,
-      'shop_id': shopId,
-      'name': employee.name.trim(),
-      'role': effectiveRole.apiValue,
-      'joined_date': formatYmd(employee.joinedDate),
-      'mobile_number': employee.mobileNumber.trim(),
-      'department': ?department,
-      'additional_infos': <String, dynamic>{
-        'salary_range': ?salaryRange,
-        'address': <String, dynamic>{
-          'full_address': employee.address.fullAddress?.trim() ?? '',
-          'zip_code': employee.address.zipCode?.trim() ?? '',
-        },
-      },
+      'full_name': employee.name.trim(),
+      'email': employee.email.trim(),
+      'phone': employee.mobileNumber.trim(),
+      if (employee.department != null)
+        'department': _departmentApi(employee.department),
+      'role': _backendRole(effectiveRole),
+      if (city.isNotEmpty) 'city': city,
     };
   }
 

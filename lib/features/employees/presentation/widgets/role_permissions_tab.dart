@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -110,15 +111,7 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab> {
                     onPressed: () {
                       ref.read(activePreviewRoleProvider.notifier).state =
                           isPreviewingSelected ? null : _selectedRole;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            isPreviewingSelected
-                                ? 'Restored active view to ${effectiveRole.label}.'
-                                : 'Navigation now previewing ${_selectedRole.label} access.',
-                          ),
-                        ),
-                      );
+                      ToastService.info(isPreviewingSelected ? 'Restored active view to ${effectiveRole.label}.' : 'Navigation now previewing ${_selectedRole.label} access.');
                     },
                   ),
                   if (isEditable)

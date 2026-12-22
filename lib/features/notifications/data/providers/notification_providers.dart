@@ -36,9 +36,7 @@ class AppNotificationItem {
     this.origin = 'ONLINE',
   });
 
-  AppNotificationItem copyWith({
-    bool? isRead,
-  }) {
+  AppNotificationItem copyWith({bool? isRead}) {
     return AppNotificationItem(
       id: id,
       title: title,
@@ -53,19 +51,23 @@ class AppNotificationItem {
   }
 }
 
-final notificationRepositoryProvider = Provider<INotificationRepository?>((ref) {
+final notificationRepositoryProvider = Provider<INotificationRepository?>((
+  ref,
+) {
   final mode = ref.watch(appDataModeProvider);
   if (mode == DataSourceMode.mock) return null;
   return ApiNotificationRepository(
     apiClient: ref.watch(apiClientProvider),
     apiConfig: ref.watch(apiConfigProvider),
+    shopIdGetter: () => ref.read(activeShopIdProvider),
   );
 });
 
 final wsConnectedProvider = StateProvider<bool>((ref) => false);
 
-final latestIncomingNotificationProvider =
-    StateProvider<AppNotificationItem?>((ref) => null);
+final latestIncomingNotificationProvider = StateProvider<AppNotificationItem?>(
+  (ref) => null,
+);
 
 class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   final INotificationRepository? _repository;
@@ -85,6 +87,8 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   int _reconnectAttempts = 0;
   bool _isConnected = false;
   bool _disposed = false;
+  bool _hasLoadedInbox = false;
+  bool _refreshingInbox = false;
 
   bool get isConnected => _isConnected;
 
@@ -98,18 +102,19 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
     void Function(AppNotificationItem item)? onIncomingNotification,
     Duration pollInterval = const Duration(seconds: 15),
     bool autoStart = true,
-  })  : _repository = repository,
-        _userId = userId,
-        _shopId = shopId,
-        _tokenGetter = tokenGetter,
-        _onAnalyticsSync = onAnalyticsSync,
-        _onConnectionChanged = onConnectionChanged,
-        _onIncomingNotification = onIncomingNotification,
-        _pollInterval = pollInterval,
-        super(repository == null ? _seedNotifications() : const []) {
+    bool enableWebSocket = true,
+  }) : _repository = repository,
+       _userId = userId,
+       _shopId = shopId,
+       _tokenGetter = tokenGetter,
+       _onAnalyticsSync = onAnalyticsSync,
+       _onConnectionChanged = onConnectionChanged,
+       _onIncomingNotification = onIncomingNotification,
+       _pollInterval = pollInterval,
+       super(repository == null ? _seedNotifications() : const []) {
     if (_repository != null && autoStart) {
       unawaited(refresh());
-      unawaited(connectWebSocket());
+      if (enableWebSocket) unawaited(connectWebSocket());
       _pollingTimer = Timer.periodic(_pollInterval, (_) {
         if (!_disposed && !_isConnected) {
           unawaited(refresh());
@@ -139,7 +144,8 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
       AppNotificationItem(
         id: 'notif-2',
         title: 'New Online Order (#ORD-9822) — Serial Required',
-        message: 'Rahul Sharma ordered OnePlus Nord CE 4 5G (₹24,999.00). Assign serial on accept.',
+        message:
+            'Rahul Sharma ordered OnePlus Nord CE 4 5G (₹24,999.00). Assign serial on accept.',
         type: AppNotificationType.warning,
         createdAt: now.subtract(const Duration(minutes: 18)),
         orderId: 'ord-online-9822',
@@ -148,7 +154,8 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
       AppNotificationItem(
         id: 'notif-3',
         title: 'Return Request Pending (#ORD-9818)',
-        message: 'Priya Patel submitted a return request for Aashirvaad Atta 10kg.',
+        message:
+            'Priya Patel submitted a return request for Aashirvaad Atta 10kg.',
         type: AppNotificationType.warning,
         createdAt: now.subtract(const Duration(hours: 2)),
         orderId: 'ord-uuid-1004',
@@ -158,7 +165,8 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
       AppNotificationItem(
         id: 'notif-4',
         title: 'Low Stock Alert: Fortune Sunlite Oil 1L',
-        message: 'Current stock is 8 units. Reorder point threshold is 15 units.',
+        message:
+            'Current stock is 8 units. Reorder point threshold is 15 units.',
         type: AppNotificationType.warning,
         isRead: true,
         createdAt: now.subtract(const Duration(hours: 4)),
@@ -176,18 +184,28 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   Future<void> refresh() async {
     final repo = _repository;
     final uid = _effectiveUserId;
-    if (repo == null || uid.isEmpty) return;
+    if (repo == null || uid.isEmpty || _refreshingInbox) return;
+    _refreshingInbox = true;
 
     try {
-      final list = await repo.getNotifications(
-        userId: uid,
-        shopId: _shopId,
-      );
+      final list = await repo.getNotifications(userId: uid, shopId: _shopId);
       if (!_disposed) {
+        final previousIds = state.map((item) => item.id).toSet();
+        final newItems = _hasLoadedInbox
+            ? list.where(
+                (item) => !item.isRead && !previousIds.contains(item.id),
+              )
+            : const <AppNotificationItem>[];
         state = list;
+        _hasLoadedInbox = true;
+        for (final item in newItems.toList().reversed) {
+          _onIncomingNotification?.call(item);
+        }
       }
     } catch (_) {
       // Preserve current notifications cleanly on transient network failures.
+    } finally {
+      _refreshingInbox = false;
     }
   }
 
@@ -307,47 +325,47 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
   }
 
   Future<void> markAsRead(String id) async {
+    final repo = _repository;
+    if (repo != null) {
+      await repo.markAsRead(id);
+      if (_disposed) return;
+    }
     state = [
       for (final n in state)
         if (n.id == id) n.copyWith(isRead: true) else n,
     ];
-    final repo = _repository;
-    if (repo != null) {
-      try {
-        await repo.markAsRead(id);
-      } catch (_) {}
-    }
   }
 
   Future<void> markAllAsRead() async {
-    state = [for (final n in state) n.copyWith(isRead: true)];
     final repo = _repository;
     final uid = _effectiveUserId;
     if (repo != null && uid.isNotEmpty) {
       try {
         await repo.markAllAsRead(userId: uid, shopId: _shopId);
-      } catch (_) {}
+      } finally {
+        await refresh();
+      }
+    } else if (repo == null) {
+      state = [for (final n in state) n.copyWith(isRead: true)];
     }
   }
 
   Future<void> deleteNotification(String id) async {
-    state = state.where((n) => n.id != id).toList();
     final repo = _repository;
     if (repo != null) {
-      try {
-        await repo.deleteNotification(id);
-      } catch (_) {}
+      await repo.deleteNotification(id);
+      return;
     }
+    state = state.where((n) => n.id != id).toList();
   }
 
   Future<void> clearAll() async {
-    state = const [];
     final repo = _repository;
     final uid = _effectiveUserId;
     if (repo != null && uid.isNotEmpty) {
-      try {
-        await repo.clearAll(userId: uid, shopId: _shopId);
-      } catch (_) {}
+      await repo.clearAll(userId: uid, shopId: _shopId);
+    } else if (repo == null) {
+      state = const [];
     }
   }
 
@@ -364,41 +382,45 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
 }
 
 final notificationsProvider =
-    StateNotifierProvider<NotificationsNotifier, List<AppNotificationItem>>(
-  (ref) {
-    final repo = ref.watch(notificationRepositoryProvider);
-    if (repo == null) {
+    StateNotifierProvider<NotificationsNotifier, List<AppNotificationItem>>((
+      ref,
+    ) {
+      final repo = ref.watch(notificationRepositoryProvider);
+      if (repo == null) {
+        return NotificationsNotifier(
+          onIncomingNotification: (item) {
+            Future.microtask(() {
+              ref.read(latestIncomingNotificationProvider.notifier).state =
+                  item;
+            });
+          },
+        );
+      }
+      final userId = ref.watch(
+        authControllerProvider.select((s) => s.user?.id),
+      );
+      final shopId = ref.watch(activeShopIdProvider);
+      final storage = ref.watch(tokenStorageProvider);
+
       return NotificationsNotifier(
+        repository: repo,
+        userId: userId,
+        shopId: shopId,
+        enableWebSocket: false,
+        tokenGetter: () async => (await storage.readSession()).accessToken,
+        onAnalyticsSync: () => ref.invalidate(dashboardControllerProvider),
+        onConnectionChanged: (connected) {
+          Future.microtask(() {
+            ref.read(wsConnectedProvider.notifier).state = connected;
+          });
+        },
         onIncomingNotification: (item) {
           Future.microtask(() {
             ref.read(latestIncomingNotificationProvider.notifier).state = item;
           });
         },
       );
-    }
-    final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
-    final shopId = ref.watch(activeShopIdProvider);
-    final storage = ref.watch(tokenStorageProvider);
-
-    return NotificationsNotifier(
-      repository: repo,
-      userId: userId,
-      shopId: shopId,
-      tokenGetter: () async => (await storage.readSession()).accessToken,
-      onAnalyticsSync: () => ref.invalidate(dashboardControllerProvider),
-      onConnectionChanged: (connected) {
-        Future.microtask(() {
-          ref.read(wsConnectedProvider.notifier).state = connected;
-        });
-      },
-      onIncomingNotification: (item) {
-        Future.microtask(() {
-          ref.read(latestIncomingNotificationProvider.notifier).state = item;
-        });
-      },
-    );
-  },
-);
+    });
 
 final unreadNotificationsCountProvider = Provider<int>((ref) {
   return ref.watch(notificationsProvider).where((n) => !n.isRead).length;

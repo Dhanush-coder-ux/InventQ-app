@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -7,7 +8,7 @@ import '../../data/models/product_filter.dart';
 import '../../data/models/product_model.dart';
 import '../../data/repositories/product_repository.dart';
 
-/// Product catalog export sheet (`/inventories/export/download`) supporting
+/// Product catalog export options supporting
 /// Excel (`.xlsx`), `.csv`, and All / Visible / Custom Range scopes.
 class ProductExportSheet extends ConsumerStatefulWidget {
   final ProductFilter activeFilter;
@@ -48,7 +49,6 @@ class _ProductExportSheetState extends ConsumerState<ProductExportSheet> {
   final _startCtrl = TextEditingController(text: '1');
   final _endCtrl = TextEditingController(text: '100');
   bool _exporting = false;
-  String? _errorText;
 
   @override
   void dispose() {
@@ -60,7 +60,6 @@ class _ProductExportSheetState extends ConsumerState<ProductExportSheet> {
   Future<void> _export() async {
     setState(() {
       _exporting = true;
-      _errorText = null;
     });
     try {
       final start = (int.tryParse(_startCtrl.text.trim()) ?? 1).clamp(1, 100000);
@@ -94,14 +93,9 @@ class _ProductExportSheetState extends ConsumerState<ProductExportSheet> {
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Exported $fileName'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+      ToastService.info('Exported $fileName');
     } catch (e) {
-      if (mounted) setState(() => _errorText = 'Export failed: $e');
+      if (mounted) ToastService.error('Export failed: $e');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -196,13 +190,6 @@ class _ProductExportSheetState extends ConsumerState<ProductExportSheet> {
                   ),
                 ),
               ],
-            ),
-          ],
-          if (_errorText != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _errorText!,
-              style: AppTypography.bodySmall.copyWith(color: AppColors.error),
             ),
           ],
           const SizedBox(height: 16),

@@ -1,0 +1,248 @@
+﻿Resolving dependencies...
+Downloading packages...
+  archive 4.0.9 (4.7.1 available)
+  bidi 2.0.13 (3.0.0 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_selector_macos 0.9.5+1 (0.9.5+2 available)
+  fl_chart 1.3.1 (1.3.2 available)
+  flutter_riverpod 2.6.1 (3.5.0 available)
+  go_router 17.5.0 (18.2.1 available)
+  google_fonts 8.2.1 (9.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+! image 4.9.2 (overridden) (4.13.1 available)
+  image_picker_android 0.8.13+17 (0.8.13+25 available)
+  image_picker_ios 0.8.13+10 (0.8.13+16 available)
+  jni 1.2.1 (1.3.0 available)
+  jni_flutter 1.1.0 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.17.0 (1.19.0 available)
+  mobile_scanner 6.0.11 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  pdf 3.12.0 (3.13.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  printing 5.14.3 (5.15.1 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  riverpod 2.6.1 (3.5.0 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.7 (2.6.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.10 (0.7.16 available)
+  url_launcher_android 6.3.30 (6.3.35 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_math 2.2.0 (2.4.4 available)
+  web 1.1.1 (1.1.2 available)
+  xml 6.6.1 (7.2.0 available)
+Got dependencies!
+41 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart
+00:00 +0: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper getGstConfig reads flat shop fields and saveGstConfig PATCHes /shops/{id}
+00:00 +1: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper sequence prefixes and catalog use inventq utility routes
+00:00 +2: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper subscription state is local-only and mutating ops throw 501
+00:00 +2 -1: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper subscription state is local-only and mutating ops throw 501 [E]
+  Expected: <2>
+    Actual: <0>
+  
+  package:matcher                                                 expect
+  package:flutter_test/src/widget_tester.dart 473:18              expect
+  test\features\settings\api_settings_repository_test.dart 326:7  main.<fn>.<fn>
+  
+00:00 +2 -1: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper shop profile PATCH is flat and image upload uses /shops/{id}/images
+00:00 +2 -2: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper shop profile PATCH is flat and image upload uses /shops/{id}/images [E]
+  PathAccessException: Deletion failed, path = 'C:\Users\DHANUS~1\AppData\Local\Temp\inventq_test_4ad5de9b' (OS Error: The process cannot access the file because it is being used by another process, errno = 32)
+  dart:io                                                          FileSystemEntity.delete
+  test\features\settings\api_settings_repository_test.dart 424:33  main.<fn>.<fn>.<fn>
+  
+00:00 +2 -2: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper followers parse the map envelope and shop deletion is unsupported
+00:00 +3 -2: D:/InventQ/mobile_app/test/features/settings/api_settings_repository_test.dart: ApiSettingsRepository & SettingsDtoMapper settingsRepositoryProvider switches mock vs live
+00:01 +4 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields Utility API Integration lists definitions from /custom-fields/definitions/shop/{id} and maps backend fields
+00:01 +5 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields Utility API Integration forwards category, filters type/search client-side, and rejects purchase scope
+00:01 +6 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields Utility API Integration creates definitions with the backend payload and maps the response
+00:01 +7 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+flutter : test/features/settings/settings_parity_phase3_test.dart:194:21: Error: 'ApiException' isn't a type.
+At line:1 char:1
++ flutter test test/features/settings test/features/digital_store --rep ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test/features/s...' isn't a type.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                    ^^^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:202:21: Error: 'ApiException' isn't a type.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                    ^^^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:272:21: Error: 'ApiException' isn't a type.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                    ^^^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:278:21: Error: 'ApiException' isn't a type.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                    ^^^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:361:21: Error: 'ApiException' isn't a type.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                    ^^^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:372:21: Error: 'ApiException' isn't a type.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                    ^^^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:194:53: Error: The getter 'statusCode' isn't defined for the 
+type 'Object?'.
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                    ^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:202:53: Error: The getter 'statusCode' isn't defined for the 
+type 'Object?'.
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                    ^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:272:53: Error: The getter 'statusCode' isn't defined for the 
+type 'Object?'.
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                    ^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:278:53: Error: The getter 'statusCode' isn't defined for the 
+type 'Object?'.
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                    ^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:361:53: Error: The getter 'statusCode' isn't defined for the 
+type 'Object?'.
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                    ^^^^^^^^^^
+test/features/settings/settings_parity_phase3_test.dart:372:53: Error: The getter 'statusCode' isn't defined for the 
+type 'Object?'.
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                    ^^^^^^^^^^
+00:02 +7 -3: loading D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart [E]
+  Failed to load "D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart":
+  Compilation failed for testPath=D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: test/features/settings/settings_parity_phase3_test.dart:194:21: Error: 'ApiException' isn't a type.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                      ^^^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:202:21: Error: 'ApiException' isn't a type.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                      ^^^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:272:21: Error: 'ApiException' isn't a type.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                      ^^^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:278:21: Error: 'ApiException' isn't a type.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                      ^^^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:361:21: Error: 'ApiException' isn't a type.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                      ^^^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:372:21: Error: 'ApiException' isn't a type.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                      ^^^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:194:53: Error: The getter 'statusCode' isn't defined for the type 'Object?'.
+   - 'Object' is from 'dart:core'.
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                      ^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:202:53: Error: The getter 'statusCode' isn't defined for the type 'Object?'.
+   - 'Object' is from 'dart:core'.
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                      ^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:272:53: Error: The getter 'statusCode' isn't defined for the type 'Object?'.
+   - 'Object' is from 'dart:core'.
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                      ^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:278:53: Error: The getter 'statusCode' isn't defined for the type 'Object?'.
+   - 'Object' is from 'dart:core'.
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                      ^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:361:53: Error: The getter 'statusCode' isn't defined for the type 'Object?'.
+   - 'Object' is from 'dart:core'.
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                      ^^^^^^^^^^
+  test/features/settings/settings_parity_phase3_test.dart:372:53: Error: The getter 'statusCode' isn't defined for the type 'Object?'.
+   - 'Object' is from 'dart:core'.
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'statusCode'.
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+                                                      ^^^^^^^^^^
+  .
+00:03 +8 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +9 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +10 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:03 +11 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:04 +11 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Phase 2ΓÇô5 Settings Parity & Cross-Module Integration Invoice & Bill PDF generation honors InvoiceTemplateSettingsData, custom fields, QR & GST
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Courier has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Courier has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+00:04 +12 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:04 +13 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:04 +14 -3: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:05 +15 -3: D:/InventQ/mobile_app/test/features/settings/plans_billing_parity_test.dart: Settings Cleanup Parity SettingsScreen exposes exact 9 sections without removed pages
+00:06 +16 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +17 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +18 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:07 +19 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +20 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +21 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +22 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +23 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +24 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +25 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:08 +26 -3: D:/InventQ/mobile_app/test/features/settings/settings_repository_test.dart: Printers, Subscription & Catalog Lists switching subscription plan updates employee seat quota and adds transaction
+00:09 +27 -3: D:/InventQ/mobile_app/test/features/settings/settings_repository_test.dart: Printers, Subscription & Catalog Lists switching subscription plan updates employee seat quota and adds transaction
+00:09 +28 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification CustomFieldsSettingsScreen shows Cascade Delete warning for in-use field
+00:09 +29 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification CustomFieldsSettingsScreen shows Cascade Delete warning for in-use field
+00:09 +30 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification CustomFieldsSettingsScreen shows Cascade Delete warning for in-use field
+00:10 +31 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification CustomFieldsSettingsScreen shows Cascade Delete warning for in-use field
+00:11 +32 -3: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification CustomFieldsSettingsScreen shows Cascade Delete warning for in-use field
+00:11 +33 -3: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:12 +34 -3: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:12 +35 -3: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:12 +35 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:12 +35 -4: D:/InventQ/mobile_app/test/features/digital_store/api_digital_store_repository_test.dart: ApiDigitalStoreRepository & DigitalStoreDtoMapper announcements use title/message/is_pinned and reviews use /shops/{id}/reviews [E]
+  Expected: <25>
+    Actual: <1>
+  
+  package:matcher                                                           expect
+  package:flutter_test/src/widget_tester.dart 473:18                        expect
+  test\features\digital_store\api_digital_store_repository_test.dart 334:7  main.<fn>.<fn>
+  
+00:12 +36 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:12 +37 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:13 +38 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:13 +39 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:14 +40 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:14 +41 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:14 +42 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:14 +43 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:14 +44 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_repository_test.dart: MockDigitalStoreRepository Workflows syncs product visibility directly with IProductRepository & saves overrides
+00:14 +45 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_repository_test.dart: MockDigitalStoreRepository Workflows syncs product visibility directly with IProductRepository & saves overrides
+00:14 +46 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:14 +47 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:14 +48 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:15 +49 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:15 +50 -4: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: GstBusinessSettingsScreen rejects malformed GSTIN cleanly
+00:15 +51 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:16 +52 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:16 +53 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:16 +54 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:17 +55 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +56 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:20 +57 -4: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: OperatingHoursScreen updates weekday preset and DeliveryPreferencesScreen shows live fee calculator
+00:21 +58 -4: Some tests failed.

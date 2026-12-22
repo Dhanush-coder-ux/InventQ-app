@@ -1,4 +1,4 @@
-/// Normalizes the multiple envelope shapes returned by Hyperlocal microservices
+/// Normalizes the multiple envelope shapes returned by inventq microservices
 /// (`{ data: ... }`, `{ datas: ... }`, `{ data: { datas: ... } }`, `{ data: { items: ... } }`,
 /// or raw lists/maps).
 class ApiResponseParser {

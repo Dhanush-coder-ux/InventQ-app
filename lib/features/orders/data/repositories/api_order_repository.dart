@@ -13,7 +13,7 @@ import '../models/return_request_model.dart';
 import 'order_repository.dart';
 
 /// Live API implementation of [IOrderRepository] backed by
-/// `Hyperlocal-Order-Service` (`/orders/*`, `/returns/requests/*`).
+/// InventQ Order Service (`/orders/*`).
 class ApiOrderRepository implements IOrderRepository {
   final ApiClient _apiClient;
   final IInventoryRepository _inventoryRepository;
@@ -23,9 +23,9 @@ class ApiOrderRepository implements IOrderRepository {
     required ApiClient apiClient,
     required IInventoryRepository inventoryRepository,
     required String? Function() shopIdGetter,
-  })  : _apiClient = apiClient,
-        _inventoryRepository = inventoryRepository,
-        _shopIdGetter = shopIdGetter;
+  }) : _apiClient = apiClient,
+       _inventoryRepository = inventoryRepository,
+       _shopIdGetter = shopIdGetter;
 
   String _requireShopId() {
     final shopId = _shopIdGetter()?.trim() ?? '';
@@ -34,8 +34,6 @@ class ApiOrderRepository implements IOrderRepository {
     }
     return shopId;
   }
-
-  String _formatYmd(DateTime d) => d.toIso8601String().split('T').first;
 
   bool _matchesDateRange(DateTime dt, DateTime? from, DateTime? to) {
     if (from != null) {
@@ -55,29 +53,11 @@ class ApiOrderRepository implements IOrderRepository {
     if (filter?.tab == OrderPipelineTab.returnRequests) {
       return const [];
     }
-
-    final statusParam = (filter != null &&
-            filter.tab != OrderPipelineTab.all &&
-            filter.tab != OrderPipelineTab.returnRequests)
-        ? filter.tab.key
-        : null;
-    final fromDate = filter?.fromDate;
-    final toDate = filter?.toDate;
     final q = filter?.searchQuery.trim() ?? '';
 
     final raw = await _apiClient.get(
-      '${ApiEndpoints.orders}/$shopId',
-      queryParameters: {
-        'limit': 200,
-        'offset': 1,
-        'origin': 'ONLINE',
-        'online_only': true,
-        'exclude_offline': true,
-        'status': ?statusParam,
-        if (q.isNotEmpty) 'q': q,
-        if (fromDate != null) 'from_date': _formatYmd(fromDate),
-        if (toDate != null) 'to_date': _formatYmd(toDate),
-      },
+      ApiEndpoints.ordersByShop(shopId),
+      queryParameters: {'limit': 200, 'offset': 0, 'channel': 'ONLINE'},
     );
 
     Iterable<OrderModel> result = ApiResponseParser.extractList(raw)
@@ -150,10 +130,10 @@ class ApiOrderRepository implements IOrderRepository {
       'ALL': orders.length,
       'PENDING': orders.where((o) => o.status == OrderStatus.pending).length,
       'ACCEPTED': orders.where((o) => o.status == OrderStatus.accepted).length,
-      'OUT_FOR_DELIVERY':
-          orders.where((o) => o.status == OrderStatus.outForDelivery).length,
-      'DELIVERED':
-          orders.where((o) => o.status.isDeliveredOrCompleted).length,
+      'OUT_FOR_DELIVERY': orders
+          .where((o) => o.status == OrderStatus.outForDelivery)
+          .length,
+      'DELIVERED': orders.where((o) => o.status.isDeliveredOrCompleted).length,
       'CANCELED': orders.where((o) => o.status == OrderStatus.canceled).length,
       'RETURN_REQUESTS': returns.length,
     };
@@ -164,7 +144,10 @@ class ApiOrderRepository implements IOrderRepository {
     final shopId = _requireShopId();
     dynamic raw;
     try {
-      raw = await _apiClient.get('${ApiEndpoints.orders}/$shopId/$id');
+      raw = await _apiClient.get(
+        ApiEndpoints.orderById(id),
+        queryParameters: {'shop_id': shopId},
+      );
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
       rethrow;
@@ -172,23 +155,7 @@ class ApiOrderRepository implements IOrderRepository {
     final map = ApiResponseParser.extractMap(raw);
     if (map == null || map.isEmpty) return null;
 
-    List<CustomerReturnRequest> linkedReturns = const [];
-    try {
-      final retRaw = await _apiClient.get(
-        '${ApiEndpoints.orders}/return-requests/$shopId',
-        queryParameters: {'order_id': map['id'] ?? id, 'limit': 50, 'offset': 1},
-      );
-      linkedReturns = ApiResponseParser.extractList(retRaw)
-          .map((e) => OnlineOrderDtoMapper.returnRequestFromBackendJson(e))
-          .toList();
-    } catch (_) {
-      // Linked return requests are optional metadata on order detail.
-    }
-
-    return OnlineOrderDtoMapper.orderFromBackendJson(
-      map,
-      linkedReturns: linkedReturns,
-    );
+    return OnlineOrderDtoMapper.orderFromBackendJson(map);
   }
 
   @override
@@ -205,10 +172,7 @@ class ApiOrderRepository implements IOrderRepository {
       for (final s in allStock) s.id: s,
     };
 
-    return OrderSerialHelper.buildSerialAssignmentItems(
-      order.items,
-      stockMap,
-    );
+    return OrderSerialHelper.buildSerialAssignmentItems(order.items, stockMap);
   }
 
   @override
@@ -220,37 +184,39 @@ class ApiOrderRepository implements IOrderRepository {
   }) async {
     final shopId = _requireShopId();
     final current = await getOrderById(orderId);
-    if (current != null && !current.status.canTransitionTo(newStatus)) {
+    final reissueDeliveryCode =
+        current?.status == OrderStatus.outForDelivery &&
+        newStatus == OrderStatus.outForDelivery;
+    if (current != null &&
+        !reissueDeliveryCode &&
+        !current.status.canTransitionTo(newStatus)) {
       throw StateError(
         'Invalid status transition from ${current.status.displayLabel} to ${newStatus.displayLabel}.',
       );
     }
 
-    final isCanceling = newStatus == OrderStatus.canceled;
-    final additionalInfos = <String, dynamic>{
-      if (updatedBy != null && updatedBy.trim().isNotEmpty)
-        'status_updated_by': updatedBy.trim(),
-      if (isCanceling) ...{
-        'cancelled_by_source': 'INVENTQ',
-        'cancelled_by': 'InventQ',
-        'cancelled_by_label': 'Cancelled manually by InventQ',
-      },
-    };
-
-    await _apiClient.put(
-      '${ApiEndpoints.orders}/status',
+    if (newStatus == OrderStatus.accepted &&
+        serialAssignments != null &&
+        serialAssignments.isNotEmpty) {
+      throw UnsupportedError(
+        'Serial assignment is not supported by the Order Service status contract.',
+      );
+    }
+    final raw = await _apiClient.patch(
+      ApiEndpoints.orderStatus(orderId),
+      queryParameters: {'shop_id': shopId},
       data: {
-        'id': current?.id ?? orderId,
-        'shop_id': shopId,
-        'status': newStatus.apiValue,
-        if (additionalInfos.isNotEmpty) 'additional_infos': additionalInfos,
-        if (serialAssignments != null && serialAssignments.isNotEmpty)
-          'serial_assignments':
-              serialAssignments.map((s) => s.toJson()).toList(),
+        'status': newStatus == OrderStatus.canceled
+            ? 'CANCELLED'
+            : newStatus.apiValue,
+        if (updatedBy?.trim().isNotEmpty == true)
+          'note': 'Updated by ${updatedBy!.trim()}',
       },
     );
-
-    final refreshed = await getOrderById(orderId);
+    final map = ApiResponseParser.extractMap(raw);
+    final refreshed = map == null
+        ? await getOrderById(orderId)
+        : OnlineOrderDtoMapper.orderFromBackendJson(map);
     if (refreshed != null) return refreshed;
     if (current != null) {
       return current.copyWith(status: newStatus, updatedAt: DateTime.now());
@@ -269,71 +235,34 @@ class ApiOrderRepository implements IOrderRepository {
     }
     final shopId = _requireShopId();
 
-    await _apiClient.post(
-      '${ApiEndpoints.orders}/verify-delivery',
-      data: {
-        'shop_id': shopId,
-        'order_id': orderId,
-        'code': clean,
-      },
+    final raw = await _apiClient.patch(
+      ApiEndpoints.orderStatus(orderId),
+      queryParameters: {'shop_id': shopId},
+      data: {'status': 'DELIVERED', 'delivery_otp': clean},
     );
-
-    final refreshed = await getOrderById(orderId);
+    final map = ApiResponseParser.extractMap(raw);
+    final refreshed = map == null
+        ? await getOrderById(orderId)
+        : OnlineOrderDtoMapper.orderFromBackendJson(map);
     if (refreshed != null) return refreshed;
     throw StateError('Order not found after delivery verification: $orderId');
   }
 
   @override
-  Future<OrderModel> verifyDeliveryPublic({
+  Future<OrderModel> verifyDeliveryFromLink({
     required String shopId,
     required String orderId,
     required String code,
   }) async {
     final cleanShop = shopId.trim();
     final cleanOrder = orderId.trim();
-    final cleanCode = code.trim();
     if (cleanShop.isEmpty || cleanOrder.isEmpty) {
       throw ArgumentError('Shop ID and Order ID are required.');
     }
-    if (!RegExp(r'^\d{6}$').hasMatch(cleanCode)) {
-      throw ArgumentError('Please enter a valid 6-digit delivery OTP code.');
+    if (_requireShopId() != cleanShop) {
+      throw StateError('Switch to the shop in the delivery link first.');
     }
-
-    final raw = await _apiClient.post(
-      '${ApiEndpoints.orders}/verify-delivery',
-      data: {
-        'shop_id': cleanShop,
-        'order_id': cleanOrder,
-        'code': cleanCode,
-      },
-    );
-
-    final map = ApiResponseParser.extractMap(raw);
-    if (map != null && (map['order'] is Map || map['id'] != null)) {
-      final orderMap = map['order'] is Map
-          ? Map<String, dynamic>.from(map['order'] as Map)
-          : map;
-      return OnlineOrderDtoMapper.orderFromBackendJson(orderMap);
-    }
-
-    return OrderModel(
-      id: cleanOrder,
-      uiId: cleanOrder,
-      customerId: '',
-      customerName: 'Customer',
-      customerPhone: '',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-      status: OrderStatus.delivered,
-      items: const [],
-      subtotal: 0,
-      gstAmount: 0,
-      gstPercentLabel: '0%',
-      cgst: 0,
-      sgst: 0,
-      grandTotal: 0,
-      paymentMethod: '',
-    );
+    return verifyDeliveryOtp(orderId: cleanOrder, code: code);
   }
 
   @override
@@ -342,43 +271,96 @@ class ApiOrderRepository implements IOrderRepository {
   }) async {
     final shopId = _requireShopId();
     final statusFilter = filter?.statusFilter.trim().toUpperCase();
-    final params = <String, dynamic>{
-      'limit': 100,
-      'offset': 1,
-      if (statusFilter != null && statusFilter.isNotEmpty && statusFilter != 'ALL')
-        'status': statusFilter,
-    };
-
-    dynamic raw;
-    try {
-      raw = await _apiClient.get(
-        '${ApiEndpoints.orders}/return-requests/$shopId',
-        queryParameters: params,
-      );
-    } on ApiException {
-      raw = await _apiClient.get(
-        '${ApiEndpoints.returns}/requests/$shopId',
-        queryParameters: params,
+    final pendingRaw = statusFilter == 'ACCEPTED' || statusFilter == 'REJECTED'
+        ? null
+        : await _apiClient.get(
+            ApiEndpoints.ordersByShop(shopId),
+            queryParameters: {'channel': 'ONLINE', 'limit': 200, 'offset': 0},
+          );
+    final completedRaw = statusFilter == 'PENDING' || statusFilter == 'REJECTED'
+        ? null
+        : await _apiClient.get(
+            ApiEndpoints.returnsExchangesByShop(shopId),
+            queryParameters: {'limit': 200, 'offset': 0},
+          );
+    final result = <CustomerReturnRequest>[];
+    for (final orderMap in ApiResponseParser.extractList(pendingRaw)) {
+      final status = (orderMap['status'] ?? '').toString().toUpperCase();
+      if (status != 'RETURN_REQUESTED' && status != 'EXCHANGE_REQUESTED') {
+        continue;
+      }
+      final order = OnlineOrderDtoMapper.orderFromBackendJson(orderMap);
+      result.add(
+        CustomerReturnRequest(
+          id: order.id,
+          orderId: order.id,
+          orderUiId: order.uiId,
+          shopId: shopId,
+          customerId: order.customerId,
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          items: order.items
+              .map(
+                (i) => CustomerReturnRequestItem(
+                  orderItemId: i.id,
+                  productId: i.productId,
+                  productName: i.name,
+                  quantity: i.quantity,
+                  price: i.inclusivePrice,
+                  totalAmount: i.total,
+                  unit: i.unit,
+                ),
+              )
+              .toList(),
+          description: status == 'RETURN_REQUESTED'
+              ? 'Return request'
+              : 'Exchange request',
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+        ),
       );
     }
+    for (final record in ApiResponseParser.extractList(completedRaw)) {
+      final map = Map<String, dynamic>.from(record);
+      map['order_ui_id'] ??= map['order_id'];
+      map['description'] ??=
+          map['note'] ??
+          map['reason'] ??
+          'Processed ${map['record_type'] ?? 'return'}';
+      final returnedItems = map['returned_items'];
+      if (map['items'] == null && returnedItems is List) {
+        map['items'] = returnedItems.whereType<Map>().map((item) {
+          final returned = Map<String, dynamic>.from(item);
+          return {
+            'order_item_id': returned['order_item_id'],
+            'product_id': returned['product_id'],
+            'quantity': returned['return_qty'],
+            'price': returned['unit_price'],
+            'total_amount': returned['return_total'],
+            'reason': map['note'],
+          };
+        }).toList();
+      }
+      map['status'] = 'ACCEPTED';
+      result.add(OnlineOrderDtoMapper.returnRequestFromBackendJson(map));
+    }
 
-    Iterable<CustomerReturnRequest> result = ApiResponseParser.extractList(raw)
-        .map((e) => OnlineOrderDtoMapper.returnRequestFromBackendJson(e));
+    Iterable<CustomerReturnRequest> filtered = result;
 
     if (filter != null) {
       if (statusFilter != null &&
           statusFilter.isNotEmpty &&
           statusFilter != 'ALL') {
-        result = result.where((r) => r.status.apiValue == statusFilter);
+        filtered = filtered.where((r) => r.status.apiValue == statusFilter);
       }
       if (filter.fromDate != null || filter.toDate != null) {
-        result = result.where(
+        filtered = filtered.where(
           (r) => _matchesDateRange(r.createdAt, filter.fromDate, filter.toDate),
         );
       }
       final q = filter.searchQuery.trim().toLowerCase();
       if (q.isNotEmpty) {
-        result = result.where(
+        filtered = filtered.where(
           (r) =>
               r.orderUiId.toLowerCase().contains(q) ||
               r.customerName.toLowerCase().contains(q) ||
@@ -388,32 +370,18 @@ class ApiOrderRepository implements IOrderRepository {
       }
     }
 
-    final list = result.toList()
+    final list = filtered.toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
   }
 
   @override
   Future<CustomerReturnRequest?> getReturnRequestById(String requestId) async {
-    try {
-      final raw = await _apiClient.get(
-        '${ApiEndpoints.returns}/requests/detail/$requestId',
-      );
-      final map = ApiResponseParser.extractMap(raw);
-      if (map != null && map.isNotEmpty) {
-        return OnlineOrderDtoMapper.returnRequestFromBackendJson(map);
-      }
-    } on ApiException catch (e) {
-      if (e.statusCode != 404) {
-        // Fallback to list lookup below, matching React order.ts.
-      }
-    }
-
     final all = await getReturnRequests();
     return all.cast<CustomerReturnRequest?>().firstWhere(
-          (r) => r?.id == requestId,
-          orElse: () => null,
-        );
+      (r) => r?.id == requestId,
+      orElse: () => null,
+    );
   }
 
   @override
@@ -438,58 +406,41 @@ class ApiOrderRepository implements IOrderRepository {
     }
 
     final payload = <String, dynamic>{
-      'order_id': order?.id ?? orderId,
-      'shop_id': shopId,
-      'description': cleanDesc,
-      if (order != null) 'customer_name': order.customerName,
-      if (order != null && order.customerPhone.isNotEmpty)
-        'customer_phone': order.customerPhone,
-      if (order?.customerId != null && order!.customerId!.isNotEmpty)
-        'customer_id': order.customerId,
+      'request_type': 'RETURN',
+      'reason': cleanDesc,
       'items': items
           .map(
             (i) => {
               'order_item_id': i.orderItemId,
-              'product_id': i.productId,
-              'quantity': i.quantity,
-              'unit': i.unit,
-              if (i.reason != null && i.reason!.trim().isNotEmpty)
-                'reason': i.reason!.trim(),
+              'return_qty': i.quantity.round(),
             },
           )
           .toList(),
     };
 
-    dynamic raw;
-    try {
-      raw = await _apiClient.post(
-        '${ApiEndpoints.orders}/returns/request',
-        data: payload,
-      );
-    } on ApiException {
-      raw = await _apiClient.post(
-        '${ApiEndpoints.returns}/request',
-        data: payload,
-      );
-    }
+    final raw = await _apiClient.post(
+      ApiEndpoints.orderReturnExchangeRequest(order?.id ?? orderId),
+      queryParameters: {'shop_id': shopId},
+      data: payload,
+    );
 
     final map = ApiResponseParser.extractMap(raw);
-    if (map != null && map['id'] != null) {
-      return OnlineOrderDtoMapper.returnRequestFromBackendJson(map);
+    if (map == null) {
+      throw StateError('Return request returned no order response.');
     }
-
+    final updated = OnlineOrderDtoMapper.orderFromBackendJson(map);
     return CustomerReturnRequest(
-      id: 'ret-${DateTime.now().microsecondsSinceEpoch}',
-      orderId: order?.id ?? orderId,
-      orderUiId: order?.uiId ?? orderId,
+      id: updated.id,
+      orderId: updated.id,
+      orderUiId: updated.uiId,
       shopId: shopId,
-      customerId: order?.customerId,
-      customerName: order?.customerName ?? 'Customer',
-      customerPhone: order?.customerPhone ?? '',
+      customerId: updated.customerId,
+      customerName: updated.customerName,
+      customerPhone: updated.customerPhone,
       items: items,
       description: cleanDesc,
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
     );
   }
 
@@ -499,37 +450,8 @@ class ApiOrderRepository implements IOrderRepository {
     required ReturnRequestStatus status,
     String? adminNotes,
   }) async {
-    final trimmedNotes = (adminNotes ?? '').trim();
-    if (status == ReturnRequestStatus.rejected && trimmedNotes.isEmpty) {
-      throw ArgumentError(
-        'Please provide an explanation for rejecting this return request.',
-      );
-    }
-    final payload = <String, dynamic>{
-      'status': status.apiValue,
-      if (trimmedNotes.isNotEmpty) 'admin_notes': trimmedNotes,
-    };
-
-    dynamic raw;
-    try {
-      raw = await _apiClient.patch(
-        '${ApiEndpoints.orders}/return-requests/$requestId/status',
-        data: payload,
-      );
-    } on ApiException {
-      raw = await _apiClient.patch(
-        '${ApiEndpoints.returns}/requests/$requestId/status',
-        data: payload,
-      );
-    }
-
-    final map = ApiResponseParser.extractMap(raw);
-    if (map != null && map['id'] != null) {
-      return OnlineOrderDtoMapper.returnRequestFromBackendJson(map);
-    }
-
-    final refreshed = await getReturnRequestById(requestId);
-    if (refreshed != null) return refreshed;
-    throw StateError('Return request not found: $requestId');
+    throw UnsupportedError(
+      'Standalone return request approval or rejection is not supported. Process the order through return or exchange.',
+    );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
+import '../widgets/print_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -48,9 +50,7 @@ class ReceiptPreviewScreen extends ConsumerWidget {
           isInvoice: false,
         );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(res.message)),
-    );
+    showPrintFeedback(res);
   }
 
   Future<void> _handlePrint(BuildContext context, WidgetRef ref) async {
@@ -69,29 +69,17 @@ class ReceiptPreviewScreen extends ConsumerWidget {
       isInvoice: false,
     );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(res.message),
-        action: res.outcome == PrintOutcome.unsupportedTransport
-            ? SnackBarAction(
-                label: 'System PDF',
-                onPressed: () async {
-                  final pdfRes = await service.printSale(
-                    sale: sale,
-                    shopInfo: shopInfo,
-                    template: tpl,
-                    gstConfig: gst,
-                    printer: null,
-                    isInvoice: false,
-                  );
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(pdfRes.message)),
-                  );
-                },
-              )
-            : null,
-      ),
+    showPrintFeedback(
+      res,
+      action: res.outcome == PrintOutcome.unsupportedTransport
+          ? ToastAction(label: 'System PDF', onPressed: () async {
+              final pdfRes = await service.printSale(
+                sale: sale, shopInfo: shopInfo, template: tpl,
+                gstConfig: gst, printer: null, isInvoice: false,
+              );
+              if (context.mounted) showPrintFeedback(pdfRes);
+            })
+          : null,
     );
   }
 

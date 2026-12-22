@@ -1,0 +1,191 @@
+﻿Resolving dependencies...
+Downloading packages...
+  archive 4.0.9 (4.7.1 available)
+  bidi 2.0.13 (3.0.0 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_selector_macos 0.9.5+1 (0.9.5+2 available)
+  fl_chart 1.3.1 (1.3.2 available)
+  flutter_riverpod 2.6.1 (3.5.0 available)
+  go_router 17.5.0 (18.2.1 available)
+  google_fonts 8.2.1 (9.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+! image 4.9.2 (overridden) (4.13.1 available)
+  image_picker_android 0.8.13+17 (0.8.13+25 available)
+  image_picker_ios 0.8.13+10 (0.8.13+16 available)
+  jni 1.2.1 (1.3.0 available)
+  jni_flutter 1.1.0 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.17.0 (1.19.0 available)
+  mobile_scanner 6.0.11 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  pdf 3.12.0 (3.13.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  printing 5.14.3 (5.15.1 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  riverpod 2.6.1 (3.5.0 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.7 (2.6.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.10 (0.7.16 available)
+  url_launcher_android 6.3.30 (6.3.35 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_math 2.2.0 (2.4.4 available)
+  web 1.1.1 (1.1.2 available)
+  xml 6.6.1 (7.2.0 available)
+Got dependencies!
+41 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart
+00:00 +0: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper getCustomers unwraps shop list, omits walk-in, and applies credit/outstanding filters
+00:00 +0 -1: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper getCustomers unwraps shop list, omits walk-in, and applies credit/outstanding filters [E]
+  ApiException(null, Network Error): Unable to reach server. Check your internet connection.
+  package:mobile_app/core/network/api_client.dart 174:7  ApiClient._execute
+  
+00:00 +0 -1: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper createCustomer & updateCustomer build FastAPI payloads and save custom field values
+00:00 +0 -2: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper createCustomer & updateCustomer build FastAPI payloads and save custom field values [E]
+  Invalid argument(s): Customer city is required.
+  package:mobile_app/features/customers/data/mappers/customer_dto_mapper.dart 225:7            CustomerDtoMapper._buildWritePayload
+  package:mobile_app/features/customers/data/mappers/customer_dto_mapper.dart 193:12           CustomerDtoMapper.toCreatePayload
+  package:mobile_app/features/customers/data/repositories/api_customer_repository.dart 206:39  ApiCustomerRepository.createCustomer
+  test\features\customers\api_customer_repository_test.dart 171:34                             main.<fn>.<fn>
+  
+00:00 +0 -2: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper recordPayment settles individual invoice PAID when customer has other outstanding invoices
+00:00 +0 -3: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper recordPayment settles individual invoice PAID when customer has other outstanding invoices [E]
+  ApiException(404, Not Found): The requested resource was not found.
+  package:mobile_app/core/network/api_client.dart 174:7  ApiClient._execute
+  
+00:00 +0 -3: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper getCustomerOrders parses exchanges into SaleReturnRecordModel for outstanding computation
+00:00 +0 -4: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper getCustomerOrders parses exchanges into SaleReturnRecordModel for outstanding computation [E]
+  ApiException(404, Not Found): The requested resource was not found.
+  package:mobile_app/core/network/api_client.dart 174:7  ApiClient._execute
+  
+00:00 +0 -4: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper recordPayment calls /customers/outstanding/clear, syncs order status, and reloads customer
+00:00 +0 -5: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper recordPayment calls /customers/outstanding/clear, syncs order status, and reloads customer [E]
+  ApiException(404, Not Found): The requested resource was not found.
+  package:mobile_app/core/network/api_client.dart 174:7  ApiClient._execute
+  
+00:00 +0 -5: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper getClearingHistory and getCustomerOrders parse backend ledger & order structures
+00:00 +0 -6: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper getClearingHistory and getCustomerOrders parse backend ledger & order structures [E]
+  ApiException(404, Not Found): The requested resource was not found.
+  package:mobile_app/core/network/api_client.dart 174:7  ApiClient._execute
+  
+00:00 +0 -6: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper deleteCustomFieldDefinition throws StateError when field already has values
+00:00 +0 -7: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper deleteCustomFieldDefinition throws StateError when field already has values [E]
+  Expected: throws <Instance of 'StateError'>
+    Actual: <Closure: () => Future<void>>
+     Which: threw ApiException:<ApiException(501, Not Supported): Deleting custom field definitions is not supported by the inventq-utility-service API.>
+            stack package:mobile_app/features/customers/data/repositories/api_customer_repository.dart 495:5  ApiCustomerRepository.deleteCustomFieldDefinition
+                  test\features\customers\api_customer_repository_test.dart 415:20                            main.<fn>.<fn>.<fn>
+                  package:matcher                                                                             expect
+                  package:flutter_test/src/widget_tester.dart 473:18                                          expect
+                  test\features\customers\api_customer_repository_test.dart 414:7                             main.<fn>.<fn>
+                  ===== asynchronous gap ===========================
+                  package:matcher                                                                             expect
+                  package:flutter_test/src/widget_tester.dart 473:18                                          expect
+                  test\features\customers\api_customer_repository_test.dart 414:7                             main.<fn>.<fn>
+                  
+            which is not an instance of 'StateError'
+  
+  package:matcher                                                  expect
+  package:flutter_test/src/widget_tester.dart 473:18               expect
+  test\features\customers\api_customer_repository_test.dart 414:7  main.<fn>.<fn>
+  
+00:00 +0 -7: D:/InventQ/mobile_app/test/features/customers/api_customer_repository_test.dart: ApiCustomerRepository & CustomerDtoMapper customerRepositoryProvider switches cleanly between mock and live modes
+00:01 +1 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +2 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +3 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +4 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +5 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +6 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +7 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +8 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:02 +9 -7: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -8: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -8: D:/InventQ/mobile_app/test/features/employees/api_employee_repository_test.dart: ApiEmployeeRepository & EmployeeDtoMapper getEmployees calls /employees/by/shop/{shopId} and applies filter [E]
+  Expected: '/employees/by/shop/shop_1'
+    Actual: '/employees/shop/shop_1'
+     Which: is different.
+            Expected: ... employees/by/shop/sh ...
+              Actual: ... employees/shop/shop_ ...
+                                    ^
+             Differ at offset 11
+  
+  package:matcher                                                  expect
+  package:flutter_test/src/widget_tester.dart 473:18               expect
+  test\features\employees\api_employee_repository_test.dart 125:7  main.<fn>.<fn>
+  
+00:03 +9 -9: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -9: D:/InventQ/mobile_app/test/features/employees/api_employee_repository_test.dart: ApiEmployeeRepository & EmployeeDtoMapper getEmployeeById returns null on 404 and maps detail when found [E]
+  Expected: null
+    Actual: <Instance of 'EmployeeModel'>
+  
+  package:matcher                                                  expect
+  package:flutter_test/src/widget_tester.dart 473:18               expect
+  test\features\employees\api_employee_repository_test.dart 145:7  main.<fn>.<fn>
+  
+00:03 +9 -10: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -10: D:/InventQ/mobile_app/test/features/employees/api_employee_repository_test.dart: ApiEmployeeRepository & EmployeeDtoMapper createEmployee enforces subscription seat quota and expired status [E]
+  Expected: throws <Instance of 'StateError'> with `message`: contains 'Subscription expired'
+    Actual: <Instance of 'Future<EmployeeModel>'>
+     Which: threw ArgumentError:<Invalid argument(s): Shop city is required to add employees.>
+            stack package:mobile_app/features/employees/data/mappers/employee_dto_mapper.dart 139:7            EmployeeDtoMapper.toCreatePayload
+                  package:mobile_app/features/employees/data/repositories/api_employee_repository.dart 217:31  ApiEmployeeRepository.createEmployee
+                  ===== asynchronous gap ===========================
+                  package:matcher                                                                              expectLater
+                  package:flutter_test/src/widget_tester.dart 507:8                                            expectLater
+                  test\features\employees\api_employee_repository_test.dart 186:13                             main.<fn>.<fn>
+                  
+            which is not an instance of 'StateError'
+  
+  package:matcher                                                   expectLater
+  package:flutter_test/src/widget_tester.dart 507:8                 expectLater
+  test\features\employees\api_employee_repository_test.dart 186:13  main.<fn>.<fn>
+  
+00:03 +9 -11: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -11: D:/InventQ/mobile_app/test/features/employees/api_employee_repository_test.dart: ApiEmployeeRepository & EmployeeDtoMapper createEmployee posts CreateEmployeeSchema and maps create response without updated_at [E]
+  Invalid argument(s): Shop city is required to add employees.
+  package:mobile_app/features/employees/data/mappers/employee_dto_mapper.dart 139:7            EmployeeDtoMapper.toCreatePayload
+  package:mobile_app/features/employees/data/repositories/api_employee_repository.dart 217:31  ApiEmployeeRepository.createEmployee
+  
+00:03 +9 -12: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -12: D:/InventQ/mobile_app/test/features/employees/api_employee_repository_test.dart: ApiEmployeeRepository & EmployeeDtoMapper updateEmployee locks OWNER role and posts UpdateEmployeeSchema [E]
+  NoSuchMethodError: The method '[]' was called on null.
+  Receiver: null
+  Tried calling: []("role")
+  dart:core                                                         Object.noSuchMethod
+  test\features\employees\api_employee_repository_test.dart 328:25  main.<fn>.<fn>
+  
+00:03 +9 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:03 +9 -13: D:/InventQ/mobile_app/test/features/employees/api_employee_repository_test.dart: ApiEmployeeRepository & EmployeeDtoMapper delete, bulkDelete, resendVerificationInvite, verifyEmployeeInvite [E]
+  ApiException(501, Not Supported): Permanent employee deletion is not supported by the backend. Deactivate the employee instead.
+  package:mobile_app/features/employees/data/repositories/api_employee_repository.dart 279:5  ApiEmployeeRepository.deleteEmployee
+  test\features\employees\api_employee_repository_test.dart 366:18                            main.<fn>.<fn>
+  
+00:03 +10 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +11 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +12 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +13 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +14 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +15 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +16 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +17 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:04 +18 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:05 +19 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820
+00:05 +20 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820
+00:06 +21 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820
+00:06 +22 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CollectPaymentSheet prevents overpayment and displays order due
+00:06 +23 -13: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CollectPaymentSheet prevents overpayment and displays order due
+00:06 +24 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeeFormScreen shows seat limit banner when quota is full
+00:07 +25 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeeDetailScreen supports verifying Pending invite and inspecting profile fields
+00:07 +26 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: MoreNavigationSheet respects role permissions when previewing Biller
+00:08 +27 -13: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: MoreNavigationSheet shows all 8 modules for default Store Owner user
+00:08 +28 -13: Some tests failed.

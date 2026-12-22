@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../../config/api_config.dart';
 import '../../constants/api_endpoints.dart';
@@ -8,48 +7,52 @@ import '../jwt_helper.dart';
 
 typedef SessionExpiredCallback = Future<void> Function();
 
-/// Dio interceptor reproducing `market-place/src/services/api/apiClient.ts`
-/// & `tokenManager.ts`:
-/// - Injects `Authorization`, `x-shop-id`, `x-user-id`, `x-user-infos`, `x-session-id`
+/// Dio interceptor aligned with `market-place/src/services/api/apiClient.ts`
+/// & `tokenManager.ts` against the new inventq backend:
+/// - Injects only `Authorization: Bearer <access_token>` for protected routes
 /// - Proactively refreshes tokens within 30s of JWT `exp` using a single-flight lock
+/// - Refresh request body is `{ "refresh_token": "..." }` only
 /// - Retries failed `401` responses once after token refresh before expiring session
 class AuthContextInterceptor extends Interceptor {
   static const String _retriedKey = '_auth_retried';
 
   final ITokenStorage _storage;
   final Dio _refreshDio;
-  final ApiConfig _config;
   final Dio Function()? _retryClientProvider;
   final SessionExpiredCallback? _onSessionExpired;
 
-  Completer<String?>? _refreshCompleter;
+  ({String token, Completer<String?> completer})? _pendingRefresh;
 
   AuthContextInterceptor({
     required ITokenStorage storage,
     required Dio refreshDio,
-    required ApiConfig config,
     Dio Function()? retryClientProvider,
     SessionExpiredCallback? onSessionExpired,
   })  : _storage = storage,
         _refreshDio = refreshDio,
-        _config = config,
         _retryClientProvider = retryClientProvider,
         _onSessionExpired = onSessionExpired;
 
+  /// Public authentication routes that must not trigger token refresh or carry
+  /// a Bearer token. `/auth/me` and `/auth/change-password` require auth.
   static bool isPublicAuthPath(String path) {
     final normalized = ApiConfig.normalizeEndpoint(path);
-    return normalized == ApiEndpoints.authLogin ||
+    if (RegExp(r'^/orders/[^/]+/verify-delivery$').hasMatch(normalized)) {
+      return true;
+    }
+    if (normalized == ApiEndpoints.authMe ||
+        normalized == ApiEndpoints.authChangePassword) {
+      return false;
+    }
+    return normalized == ApiEndpoints.employeeActivate ||
         normalized == ApiEndpoints.authSignup ||
-        normalized == ApiEndpoints.authLoginUrl ||
-        normalized == ApiEndpoints.authSignupUrl ||
-        normalized == ApiEndpoints.authCallback ||
-        normalized == ApiEndpoints.authPollStatus ||
-        normalized == ApiEndpoints.authVerify ||
-        normalized == ApiEndpoints.authSigninVerify ||
-        normalized == ApiEndpoints.authSignupVerify ||
-        normalized == ApiEndpoints.authRefresh ||
+        normalized == ApiEndpoints.authSignin ||
+        normalized == ApiEndpoints.authOtpSend ||
         normalized == ApiEndpoints.authForgotPassword ||
-        normalized == ApiEndpoints.authResetPassword;
+        normalized == ApiEndpoints.authResetPassword ||
+        normalized == ApiEndpoints.authRefresh ||
+        (normalized.startsWith('/auth/platforms/') &&
+            normalized.endsWith('/config'));
   }
 
   @override
@@ -58,24 +61,47 @@ class AuthContextInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     final isPublic = isPublicAuthPath(options.path);
-    var session = await _storage.readSession();
+    if (isPublic) {
+      handler.next(options);
+      return;
+    }
 
-    if (!isPublic &&
-        session.accessToken != null &&
-        JwtHelper.isExpired(session.accessToken!)) {
-      if (session.refreshToken != null && session.refreshToken!.isNotEmpty) {
-        final refreshed = await _refreshSingleFlight(
-          refreshToken: session.refreshToken!,
-          version: JwtHelper.extractVersion(session.accessToken!) ??
-              _config.authKeyVersion,
-        );
-        if (refreshed != null) {
-          session = await _storage.readSession();
-        }
+    var session = await _storage.readSession();
+    final token = session.accessToken;
+    final refreshToken = session.refreshToken;
+    if (options.extra[_retriedKey] == true) {
+      if (token == null || options.headers['Authorization'] != 'Bearer $token') {
+        handler.reject(DioException.requestCancelled(
+          requestOptions: options,
+          reason: 'Authentication session changed',
+        ));
+      } else {
+        handler.next(options);
+      }
+      return;
+    }
+
+    if (token != null &&
+        token.isNotEmpty &&
+        JwtHelper.isExpired(token) &&
+        refreshToken != null &&
+        refreshToken.isNotEmpty) {
+      final refreshed = await _refreshSingleFlight(
+        refreshToken: refreshToken,
+      );
+      session = await _storage.readSession();
+      final expectedToken = refreshed ?? token;
+      if (session.accessToken != expectedToken ||
+          (refreshed == null && session.refreshToken != refreshToken)) {
+        handler.reject(DioException.requestCancelled(
+          requestOptions: options,
+          reason: 'Authentication session changed',
+        ));
+        return;
       }
     }
 
-    _applyContextHeaders(options, session, includeAuth: !isPublic);
+    _applyAuthHeader(options, session);
     handler.next(options);
   }
 
@@ -94,33 +120,39 @@ class AuthContextInterceptor extends Interceptor {
     }
 
     final session = await _storage.readSession();
+    final accessToken = session.accessToken;
+    if (accessToken == null ||
+        accessToken.isEmpty ||
+        options.headers['Authorization'] != 'Bearer $accessToken') {
+      // Anonymous requests and late responses from a signed-out session
+      // cannot expire the current session.
+      handler.next(err);
+      return;
+    }
     final refreshToken = session.refreshToken;
     if (refreshToken == null || refreshToken.isEmpty) {
-      await _expireSession();
+      await _expireSession(session);
       handler.next(err);
       return;
     }
 
-    final version = (session.accessToken != null
-            ? JwtHelper.extractVersion(session.accessToken!)
-            : null) ??
-        JwtHelper.extractVersion(refreshToken) ??
-        _config.authKeyVersion;
-
     final newAccessToken = await _refreshSingleFlight(
       refreshToken: refreshToken,
-      version: version,
     );
 
     if (newAccessToken == null) {
-      await _expireSession();
+      await _expireSession(session);
       handler.next(err);
       return;
     }
 
     final updatedSession = await _storage.readSession();
+    if (updatedSession.accessToken != newAccessToken) {
+      handler.next(err);
+      return;
+    }
     options.extra[_retriedKey] = true;
-    _applyContextHeaders(options, updatedSession, includeAuth: true);
+    _applyAuthHeader(options, updatedSession);
 
     try {
       final retryDio = _retryClientProvider?.call() ?? _refreshDio;
@@ -131,68 +163,26 @@ class AuthContextInterceptor extends Interceptor {
     }
   }
 
-  void _applyContextHeaders(
-    RequestOptions options,
-    AuthSessionTokens session, {
-    required bool includeAuth,
-  }) {
+  void _applyAuthHeader(RequestOptions options, AuthSessionTokens session) {
     final token = session.accessToken;
-    if (includeAuth && token != null && token.isNotEmpty) {
+    if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
-    }
-
-    final shopId = session.validShopId ??
-        (token != null ? JwtHelper.extractShopId(token) : null);
-    if (shopId != null) {
-      options.headers['x-shop-id'] = shopId;
-    }
-
-    final userId =
-        session.userId ?? (token != null ? JwtHelper.extractUserId(token) : null);
-    if (userId != null) {
-      options.headers['x-user-id'] = userId;
-    }
-
-    if (session.sessionId != null && session.sessionId!.isNotEmpty) {
-      options.headers['x-session-id'] = session.sessionId;
-    }
-
-    final email =
-        session.userEmail ?? (token != null ? JwtHelper.extractEmail(token) : null);
-    final name =
-        session.userName ?? (token != null ? JwtHelper.extractName(token) : null);
-    final role =
-        session.userRole ?? (token != null ? JwtHelper.extractRole(token) : null);
-
-    if (userId != null || email != null || name != null) {
-      options.headers['x-user-infos'] = jsonEncode({
-        'user_id': userId ?? '',
-        'id': userId ?? '',
-        'name': name ?? '',
-        'email': email ?? '',
-        'role': role ?? '',
-      });
     }
   }
 
-  Future<String?> _refreshSingleFlight({
-    required String refreshToken,
-    required String version,
-  }) async {
-    if (_refreshCompleter != null) {
-      return _refreshCompleter!.future;
+  Future<String?> _refreshSingleFlight({required String refreshToken}) async {
+    final pending = _pendingRefresh;
+    if (pending != null && pending.token == refreshToken) {
+      return pending.completer.future;
     }
 
     final completer = Completer<String?>();
-    _refreshCompleter = completer;
+    _pendingRefresh = (token: refreshToken, completer: completer);
 
     try {
       final response = await _refreshDio.post<dynamic>(
         ApiEndpoints.authRefresh,
-        data: {
-          'refresh_token': refreshToken,
-          'version': version,
-        },
+        data: {'refresh_token': refreshToken},
       );
 
       final body = response.data;
@@ -204,7 +194,10 @@ class AuthContextInterceptor extends Interceptor {
         newRefresh = inner['refresh_token']?.toString();
       }
 
-      if (newAccess == null || newAccess.isEmpty) {
+      final currentSession = await _storage.readSession();
+      if (newAccess == null ||
+          newAccess.isEmpty ||
+          currentSession.refreshToken != refreshToken) {
         completer.complete(null);
         return null;
       }
@@ -219,11 +212,18 @@ class AuthContextInterceptor extends Interceptor {
       completer.complete(null);
       return null;
     } finally {
-      _refreshCompleter = null;
+      if (_pendingRefresh?.completer == completer) {
+        _pendingRefresh = null;
+      }
     }
   }
 
-  Future<void> _expireSession() async {
+  Future<void> _expireSession(AuthSessionTokens failedSession) async {
+    final currentSession = await _storage.readSession();
+    if (currentSession.accessToken != failedSession.accessToken ||
+        currentSession.refreshToken != failedSession.refreshToken) {
+      return;
+    }
     await _storage.clearAll();
     if (_onSessionExpired != null) {
       await _onSessionExpired();

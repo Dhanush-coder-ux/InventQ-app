@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -140,21 +141,11 @@ class _GstBusinessSettingsScreenState
       ref.invalidate(shopProfileProvider);
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Business & GST settings saved.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('Business & GST settings saved.');
       context.pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(e.toString().replaceFirst('Invalid argument(s): ', ''));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

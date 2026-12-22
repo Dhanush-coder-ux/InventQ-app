@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -657,11 +658,7 @@ class DocumentCustomFieldsEditor extends StatelessWidget {
                                 if (v == 'column' &&
                                     f.itemShow != 'column' &&
                                     columnCount >= InvoiceTemplateSettingsData.maxItemColumns) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Maximum 3 custom item columns allowed.'),
-                                    ),
-                                  );
+                                  ToastService.info('Maximum 3 custom item columns allowed.');
                                   return;
                                 }
                                 final list = [...fields];

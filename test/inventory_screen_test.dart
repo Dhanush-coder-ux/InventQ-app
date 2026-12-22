@@ -27,7 +27,7 @@ void main() {
     expect(find.text('Stock Movements'), findsOneWidget);
 
     // Verify KPI Cards
-    expect(find.text('Total SKUs'), findsOneWidget);
+    expect(find.text('Available Stock'), findsOneWidget);
     expect(find.text('Low Stock'), findsOneWidget);
     expect(find.text('Out of Stock'), findsOneWidget);
 

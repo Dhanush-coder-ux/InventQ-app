@@ -1,11 +1,13 @@
 // Phase 2 POS regression tests: cart sync, zero-stock, serial integrity,
 // sub-unit conversion, split payments.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/features/billing/data/models/cart_item_model.dart';
 import 'package:mobile_app/features/billing/data/models/customer_model.dart';
 import 'package:mobile_app/features/billing/data/models/payment_split_model.dart';
 import 'package:mobile_app/features/billing/data/providers/pos_controller.dart';
 import 'package:mobile_app/features/billing/data/repositories/billing_repository.dart';
+import 'package:mobile_app/features/billing/presentation/widgets/pos_cart_item_card.dart';
 import 'package:mobile_app/features/products/data/models/product_model.dart';
 
 class _StubBillingRepo implements IBillingRepository {
@@ -30,6 +32,43 @@ class _StubBillingRepo implements IBillingRepository {
 }
 
 void main() {
+  testWidgets('billing product row lets the cashier switch its configured unit', (
+    tester,
+  ) async {
+    final item = CartItemModel(
+      id: 'rice',
+      inventoryId: 'rice',
+      code: 'RICE',
+      name: 'Rice',
+      price: 100,
+      qty: 1,
+      unit: 'kg',
+      baseUnit: 'kg',
+      subUnits: const [ProductSubUnitModel(name: '500g', factor: 0.5)],
+    );
+    (String, double)? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PosCartItemCard(
+            item: item,
+            onQtyChanged: (_) {},
+            onDiscountChanged: (_, _) {},
+            onRemove: () {},
+            onUnitChanged: (unit, factor) => selected = (unit, factor),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Unit'), findsOneWidget);
+    expect(find.text('kg').hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('500g').hitTestable().last);
+    await tester.pumpAndSettle();
+    expect(selected, ('500g', 0.5));
+  });
+
   group('POS Phase 2 Regression', () {
     late _StubBillingRepo repo;
     late PosController controller;

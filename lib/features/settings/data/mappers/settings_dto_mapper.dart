@@ -1,22 +1,23 @@
 import 'dart:convert';
 import '../models/settings_model.dart';
 
-/// Translates `Hyperlocal-ShopEmp-Service` (shop GST, subscriptions) and
-/// `Hyperlocal-Utility-Service` (ID prefix config, categories, units, activity logs)
-/// JSON responses to/from Flutter [SettingsModel] objects.
+/// Translates `inventq-shop-service` (shop profile, GST, media, followers) and
+/// `inventq-utility-service` (ID prefixes, catalog categories/units, custom
+/// fields, activity logs) JSON payloads to/from Flutter settings models.
 class SettingsDtoMapper {
   SettingsDtoMapper._();
 
   static const List<({String moduleId, String label, String defaultPrefix})>
       defaultModules = [
-    (moduleId: 'purchase', label: 'Purchase', defaultPrefix: 'PUR'),
-    (moduleId: 'stock_movement', label: 'Stock Movement', defaultPrefix: 'SMV'),
+    (moduleId: 'product', label: 'Product', defaultPrefix: 'PROD'),
     (moduleId: 'inventory', label: 'Inventory Adjustment', defaultPrefix: 'INV'),
-    (moduleId: 'customer', label: 'Customer', defaultPrefix: 'CUS'),
+    (moduleId: 'stock_movement', label: 'Stock Movement', defaultPrefix: 'STK'),
+    (moduleId: 'purchase', label: 'Purchase', defaultPrefix: 'PUR'),
+    (moduleId: 'customer', label: 'Customer', defaultPrefix: 'CUST'),
     (moduleId: 'supplier', label: 'Supplier', defaultPrefix: 'SUP'),
     (moduleId: 'employee', label: 'Employee', defaultPrefix: 'EMP'),
     (moduleId: 'order', label: 'Order', defaultPrefix: 'ORD'),
-    (moduleId: 'billing', label: 'Billing', defaultPrefix: 'BIL'),
+    (moduleId: 'shop', label: 'Shop', defaultPrefix: 'SHOP'),
   ];
 
   static Map<String, dynamic> _asMap(dynamic raw) {
@@ -65,16 +66,18 @@ class SettingsDtoMapper {
   }
 
   static GstConfigSettings gstConfigFromShop(Map<String, dynamic> shop) {
-    final bizInfos = _asMap(shop['business_infos']);
-    final gstInfos = _asMap(bizInfos['gst_infos']);
-    final addr = _asMap(shop['address']);
+    final gstNumber =
+        (shop['gst_number'] ?? '').toString().trim().toUpperCase();
+    final rawState = _cleanStr(shop['state']) ?? '';
     return GstConfigSettings(
-      isGstRegistered: gstInfos['registered'] == true,
-      gstin: (gstInfos['number'] ?? '').toString().trim().toUpperCase(),
+      isGstRegistered: shop['is_gst_registered'] == true,
+      gstin: gstNumber,
       legalBusinessName: (shop['name'] ?? '').toString().trim(),
-      stateName: (addr['state'] ?? shop['state'] ?? '').toString().trim(),
-      defaultGstRate: _toDouble(gstInfos['default_gst_rate'], 18.0),
-      includeGstOnInvoices: gstInfos['include_on_invoices'] != false,
+      stateName: rawState.isNotEmpty
+          ? rawState
+          : (GstConfigSettings.stateNameForGstin(gstNumber) ?? ''),
+      defaultGstRate: _toDouble(shop['default_gst_rate'], 18.0),
+      includeGstOnInvoices: shop['include_gst_on_invoices'] != false,
     );
   }
 
@@ -93,118 +96,157 @@ class SettingsDtoMapper {
     return s;
   }
 
+  /// Parses the flat `inventq-shop-service` Shop record (`GET /shops/{id}` or
+  /// `/shops/{id}/with-digital`). Legacy nested `address` / `business_infos` /
+  /// `additional_infos` shapes are still tolerated for stored data.
   static ShopProfileDetails shopProfileFromApi(Map<String, dynamic> shop) {
     final bizInfos = _asMap(shop['business_infos']);
     final gstInfos = _asMap(bizInfos['gst_infos']);
     final addr = _asMap(shop['address']);
     final addInfos = _asMap(shop['additional_infos']);
+    final digital = _asMap(shop['digital_store']);
+
     final cats = _stringList(shop['categories']);
-    final latRaw = addr['latitude'];
-    final lngRaw = addr['longitude'];
+    final latRaw = addr['latitude'] ?? shop['latitude'];
+    final lngRaw = addr['longitude'] ?? shop['longitude'];
     final lat = latRaw is num ? latRaw.toDouble() : double.tryParse('$latRaw');
     final lng = lngRaw is num ? lngRaw.toDouble() : double.tryParse('$lngRaw');
+
+    final phones = <String>[
+      ..._stringList(shop['mobile_numbers']),
+      if (_cleanStr(shop['phone']) != null) _cleanStr(shop['phone'])!,
+    ];
+    final emails = <String>[
+      ..._stringList(shop['emails']),
+      if (_cleanStr(shop['email']) != null) _cleanStr(shop['email'])!,
+    ];
+
+    final isGstRegistered = shop.containsKey('is_gst_registered')
+        ? shop['is_gst_registered'] == true
+        : gstInfos['registered'] == true;
+    final gstin = (_cleanStr(shop['gst_number']) ??
+            _cleanStr(gstInfos['number']) ??
+            '')
+        .toUpperCase();
+
+    final bool visibleOnline;
+    if (digital.containsKey('is_active')) {
+      visibleOnline = digital['is_active'] != false;
+    } else if (shop['visible_online'] is bool) {
+      visibleOnline = shop['visible_online'] as bool;
+    } else {
+      visibleOnline = true;
+    }
+
+    final rawAddress = <String, dynamic>{
+      ...addr,
+      if (addr.isEmpty && _cleanStr(shop['address']) != null)
+        'full_address': _cleanStr(shop['address']),
+      if (addr['zip_code'] == null && shop['zip_code'] != null)
+        'zip_code': shop['zip_code'],
+      if (addr['landmark'] == null && shop['landmark'] != null)
+        'landmark': shop['landmark'],
+      if (addr['latitude'] == null && shop['latitude'] != null)
+        'latitude': shop['latitude'],
+      if (addr['longitude'] == null && shop['longitude'] != null)
+        'longitude': shop['longitude'],
+    };
+
+    final rawAdditionalInfos = <String, dynamic>{
+      ...addInfos,
+      if (shop['description'] != null) 'description': shop['description'],
+      if (shop['tagline'] != null) 'tagline': shop['tagline'],
+      if (shop['website'] != null) 'website': shop['website'],
+    };
 
     return ShopProfileDetails(
       id: (shop['id'] ?? shop['_id'] ?? shop['shop_id'] ?? '').toString(),
       name: (shop['name'] ?? '').toString().trim(),
-      tagline: _cleanStr(shop['tagline']) ?? _cleanStr(addInfos['tagline']) ?? '',
-      description: _cleanStr(shop['description']) ?? _cleanStr(addInfos['description']) ?? '',
-      bannerUrl: _cleanStr(shop['banner_url']) ?? _cleanStr(addInfos['banner_url']),
-      logoUrl: _cleanStr(shop['logo_url']) ?? _cleanStr(addInfos['logo_url']),
+      tagline:
+          _cleanStr(shop['tagline']) ?? _cleanStr(addInfos['tagline']) ?? '',
+      description: _cleanStr(shop['description']) ??
+          _cleanStr(addInfos['description']) ??
+          '',
+      bannerUrl: _cleanStr(shop['banner_image_url']) ??
+          _cleanStr(shop['banner_url']) ??
+          _cleanStr(addInfos['banner_url']),
+      logoUrl: _cleanStr(shop['profile_image_url']) ??
+          _cleanStr(shop['logo_url']) ??
+          _cleanStr(addInfos['logo_url']),
       categories: cats.isNotEmpty
           ? cats
-          : [if (_cleanStr(shop['category']) != null) _cleanStr(shop['category'])!],
-      fullAddress: _cleanStr(addr['full_address']) ?? '',
-      zipCode: _cleanStr(addr['zip_code']) ?? '',
-      landmark: _cleanStr(addr['landmark']) ?? '',
+          : [
+              if (_cleanStr(shop['category']) != null)
+                _cleanStr(shop['category'])!,
+            ],
+      fullAddress: _cleanStr(addr['full_address']) ??
+          _cleanStr(shop['address']) ??
+          '',
+      zipCode: _cleanStr(addr['zip_code']) ?? _cleanStr(shop['zip_code']) ?? '',
+      landmark:
+          _cleanStr(addr['landmark']) ?? _cleanStr(shop['landmark']) ?? '',
       latitude: (lat != null && lat != 0) ? lat : null,
       longitude: (lng != null && lng != 0) ? lng : null,
-      mobileNumbers: _stringList(addInfos['mobile_numbers']),
-      emails: _stringList(addInfos['emails']),
-      website: _cleanStr(addInfos['website']) ?? '',
-      isGstRegistered: gstInfos['registered'] == true,
-      gstin: (gstInfos['number'] ?? '').toString().trim().toUpperCase(),
+      mobileNumbers: phones,
+      emails: emails,
+      website: _cleanStr(shop['website']) ?? _cleanStr(addInfos['website']) ?? '',
+      isGstRegistered: isGstRegistered,
+      gstin: gstin,
       defaultGstRate: _toDouble(gstInfos['default_gst_rate'], 18.0),
       includeGstOnInvoices: gstInfos['include_on_invoices'] != false,
       businessType: _cleanStr(bizInfos['type']) ?? 'SOLO_PROPRIETOR',
-      visibleOnline: shop['visible_online'] as bool? ?? true,
+      visibleOnline: visibleOnline,
       rawBusinessInfos: bizInfos,
-      rawAddress: addr,
-      rawAdditionalInfos: addInfos,
+      rawAddress: rawAddress,
+      rawAdditionalInfos: rawAdditionalInfos,
     );
   }
 
+  /// Builds the flat `PATCH /shops/{shop_id}` body used by
+  /// `ProfileForm.tsx`. Media is uploaded separately via
+  /// `POST /shops/{shop_id}/images`.
   static Map<String, dynamic> shopProfileToUpdatePayload(
     ShopProfileDetails profile,
   ) {
-    final addr = Map<String, dynamic>.from(profile.rawAddress);
-    if (profile.fullAddress.trim().isNotEmpty) {
-      addr['full_address'] = profile.fullAddress.trim();
-    }
-    if (profile.zipCode.trim().isNotEmpty) {
-      addr['zip_code'] = profile.zipCode.trim();
-    }
-    if (profile.landmark.trim().isNotEmpty) {
-      addr['landmark'] = profile.landmark.trim();
-    }
-    if (profile.latitude != null) addr['latitude'] = profile.latitude;
-    if (profile.longitude != null) addr['longitude'] = profile.longitude;
-
-    final addInfos = Map<String, dynamic>.from(profile.rawAdditionalInfos);
-    addInfos['tagline'] = profile.tagline.trim();
-    addInfos['description'] = profile.description.trim();
-    addInfos['mobile_numbers'] = profile.mobileNumbers;
-    addInfos['emails'] = profile.emails;
-    if (profile.website.trim().isNotEmpty) {
-      addInfos['website'] = profile.website.trim();
-    }
-    if (profile.logoUrl != null && profile.logoUrl!.trim().isNotEmpty) {
-      addInfos['logo_url'] = profile.logoUrl!.trim();
-    } else {
-      addInfos.remove('logo_url');
-    }
-    if (profile.bannerUrl != null && profile.bannerUrl!.trim().isNotEmpty) {
-      addInfos['banner_url'] = profile.bannerUrl!.trim();
-    } else {
-      addInfos.remove('banner_url');
-    }
-
-    final bizInfos = Map<String, dynamic>.from(profile.rawBusinessInfos);
-    bizInfos['type'] = profile.businessType;
-    final gstInfos = Map<String, dynamic>.from(_asMap(bizInfos['gst_infos']));
-    gstInfos['registered'] = profile.isGstRegistered;
-    if (profile.isGstRegistered && profile.gstin.trim().isNotEmpty) {
-      gstInfos['number'] = profile.gstin.trim().toUpperCase();
-    } else if (!profile.isGstRegistered) {
-      gstInfos.remove('number');
-    }
-    gstInfos['default_gst_rate'] = profile.defaultGstRate;
-    gstInfos['include_on_invoices'] =
-        profile.isGstRegistered ? profile.includeGstOnInvoices : false;
-    bizInfos['gst_infos'] = gstInfos;
+    final cats = profile.categories
+        .map((c) => c.trim())
+        .where((c) => c.isNotEmpty)
+        .toList();
+    final phone = profile.mobileNumbers
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .firstOrNull;
+    final gstin = profile.gstin.trim().toUpperCase();
+    final address = profile.fullAddress.trim();
+    final description = profile.description.trim();
+    final zip = profile.zipCode.trim();
+    final landmark = profile.landmark.trim();
 
     return <String, dynamic>{
-      'id': profile.id,
       'name': profile.name.trim(),
-      'description': profile.description.trim(),
-      if (profile.categories.isNotEmpty) 'categories': profile.categories,
-      'logo_url': (profile.logoUrl != null && profile.logoUrl!.trim().isNotEmpty)
-          ? profile.logoUrl!.trim()
-          : null,
-      'banner_url':
-          (profile.bannerUrl != null && profile.bannerUrl!.trim().isNotEmpty)
-              ? profile.bannerUrl!.trim()
-              : null,
-      'visible_online': profile.visibleOnline,
-      'address': addr,
-      'additional_infos': addInfos,
-      'business_infos': bizInfos,
+      if (cats.isNotEmpty) ...{
+        'categories': cats,
+        'category': cats.first,
+      },
+      'address': address.isEmpty ? null : address,
+      'phone': phone,
+      'is_gst_registered': profile.isGstRegistered,
+      'gst_number':
+          profile.isGstRegistered && gstin.isNotEmpty ? gstin : null,
+      // Additional metadata preserved via extra="allow" on the backend.
+      'description': description.isEmpty ? null : description,
+      'zip_code': zip.isEmpty ? null : zip,
+      'landmark': landmark.isEmpty ? null : landmark,
+      'latitude': profile.latitude ?? 0,
+      'longitude': profile.longitude ?? 0,
     };
   }
 
   static ShopFollower followerFromApi(Map<String, dynamic> json) {
+    final followedRaw = json['followed_at'] ?? json['created_at'];
     return ShopFollower(
-      id: (json['id'] ?? json['customer_id'] ?? json['user_id'] ?? '').toString(),
+      id: (json['customer_id'] ?? json['id'] ?? json['user_id'] ?? '')
+          .toString(),
       name: _cleanStr(json['name']) ??
           _cleanStr(json['customer_name']) ??
           _cleanStr(json['user_name']) ??
@@ -214,33 +256,52 @@ class SettingsDtoMapper {
           _cleanStr(json['mobile_number']) ??
           '',
       email: _cleanStr(json['email']) ?? '',
-      followedAt: DateTime.tryParse((json['created_at'] ?? '').toString()),
+      followedAt: DateTime.tryParse(followedRaw?.toString() ?? ''),
     );
   }
 
+  /// Maps a `/catalog/product-categories` row to the UI model. React
+  /// (`toUiCategory`) uses the human `code` as the UI id and treats
+  /// non-custom rows as defaults.
   static CatalogCategoryItem categoryItemFromApi(Map<String, dynamic> json) {
+    final code = _cleanStr(json['code']);
     return CatalogCategoryItem(
-      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      id: code ?? (json['id'] ?? json['_id'] ?? '').toString(),
       name: (json['name'] ?? '').toString().trim(),
       description: (json['description'] ?? '').toString().trim(),
-      isDefault: json['is_default'] == true,
+      isDefault: json.containsKey('is_custom')
+          ? json['is_custom'] != true
+          : json['is_default'] == true,
       usageCount: _toInt(json['usage_count'] ?? json['product_count'], 0),
     );
   }
 
+  /// Maps a `/catalog/units` row. React (`toUiUnit`) uses `code` as the UI id
+  /// and `symbol` as the short name.
   static CatalogUnitItem unitItemFromApi(Map<String, dynamic> json) {
     final rawSub = json['sub_units'];
     final subs = rawSub is List
         ? rawSub
             .whereType<Map>()
-            .map((e) => CatalogUnitSubUnit.fromJson(Map<String, dynamic>.from(e)))
+            .map((e) {
+              final m = Map<String, dynamic>.from(e);
+              return CatalogUnitSubUnit(
+                name: (m['sub_unit_code'] ?? m['name'] ?? '').toString().trim(),
+                factor: _toDouble(m['conversion_factor'] ?? m['factor'], 1.0),
+              );
+            })
             .where((u) => u.name.trim().isNotEmpty)
             .toList()
         : const <CatalogUnitSubUnit>[];
+    final code = _cleanStr(json['code']);
+    final name = (json['name'] ?? '').toString().trim();
     return CatalogUnitItem(
-      id: (json['id'] ?? json['_id'] ?? '').toString(),
-      name: (json['name'] ?? '').toString().trim(),
-      shortName: (json['short_name'] ?? json['name'] ?? '').toString().trim(),
+      id: code ?? (json['id'] ?? json['_id'] ?? '').toString(),
+      name: name,
+      shortName: _cleanStr(json['symbol']) ??
+          _cleanStr(json['short_name']) ??
+          code ??
+          name,
       description: (json['description'] ?? '').toString().trim(),
       subUnits: subs,
       isDefault: json['is_default'] == true,
@@ -248,28 +309,82 @@ class SettingsDtoMapper {
     );
   }
 
+  /// Maps a `/custom-fields/definitions` row. The backend `field_name` is the
+  /// display label while `field_key` is the auto-generated slug; React
+  /// (`normalizeCustomFieldDefinition`) swaps them for the UI model.
   static CustomFieldDefinition customFieldFromApi(Map<String, dynamic> json) {
     final rawOpts = json['options'];
     final opts = rawOpts is List
-        ? rawOpts.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList()
+        ? rawOpts
+            .map((e) => e.toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList()
         : (rawOpts is String && rawOpts.trim().isNotEmpty
-            ? rawOpts.split(',').map((e) => e.trim()).where((s) => s.isNotEmpty).toList()
+            ? rawOpts
+                .split(',')
+                .map((e) => e.trim())
+                .where((s) => s.isNotEmpty)
+                .toList()
             : const <String>[]);
-    final rawType = (json['type'] ?? json['field_type'] ?? 'text')
+
+    final hasNewShape = _cleanStr(json['field_key']) != null ||
+        _cleanStr(json['data_type']) != null;
+
+    final rawType = (hasNewShape
+            ? json['data_type']
+            : (json['type'] ?? json['field_type']))
         .toString()
         .trim()
-        .toLowerCase();
-    final normType = rawType == 'dropdown' ? 'select' : rawType;
+        .toUpperCase();
+    final String normType;
+    switch (rawType) {
+      case 'NUMBER':
+        normType = 'number';
+        break;
+      case 'DATE':
+        normType = 'date';
+        break;
+      case 'BOOLEAN':
+        normType = 'boolean';
+        break;
+      case 'DROPDOWN':
+      case 'SELECT':
+        normType = 'select';
+        break;
+      case 'TEXT':
+      default:
+        normType = hasNewShape
+            ? 'text'
+            : rawType.toLowerCase().isEmpty
+                ? 'text'
+                : rawType.toLowerCase();
+    }
+
+    final fieldKey = _cleanStr(json['field_key']);
+    final displayName = _cleanStr(json['field_name']) ??
+        _cleanStr(json['name']) ??
+        '';
+    final label = fieldKey != null
+        ? displayName
+        : (_cleanStr(json['label_name']) ??
+            _cleanStr(json['label']) ??
+            displayName);
+
+    final bool visibleOnline;
+    if (json.containsKey('visible_online')) {
+      visibleOnline = json['visible_online'] == true;
+    } else {
+      visibleOnline = true;
+    }
+
     return CustomFieldDefinition(
       id: (json['id'] ?? json['field_id'] ?? json['_id'] ?? '').toString(),
-      fieldName: (json['field_name'] ?? json['name'] ?? '').toString().trim(),
-      labelName: (json['label_name'] ?? json['label'] ?? json['field_name'] ?? '')
-          .toString()
-          .trim(),
-      type: normType.isEmpty ? 'text' : normType,
-      categoryId: _cleanStr(json['category_id']),
-      required: json['required'] == true || json['is_required'] == true,
-      visibleOnline: json['visible_online'] != false,
+      fieldName: fieldKey ?? displayName,
+      labelName: label,
+      type: normType,
+      categoryId: _cleanStr(json['category']) ?? _cleanStr(json['category_id']),
+      required: json['is_required'] == true || json['required'] == true,
+      visibleOnline: visibleOnline,
       hasValues: json['has_values'] == true,
       usageCount: _toInt(json['usage_count'], 0),
       options: opts,
@@ -675,37 +790,48 @@ class SettingsDtoMapper {
     ),
   ];
 
-  static List<IdPrefixConfig> idPrefixesFromApi(Map<String, dynamic>? raw) {
-    final config = _asMap(raw?['config'] ?? raw);
+  /// Combines `GET /sequences/prefixes` (workspace prefixes) with
+  /// `GET /sequences/shop/{id}` (per-shop counters) exactly like
+  /// `IdPrefixSettings.tsx`: prefix resolution is
+  /// `prefixCfg.prefix || counterCfg.prefix || defaultPrefix`, and
+  /// `startFrom` stores the next sequence number (`last_number + 1`).
+  static List<IdPrefixConfig> idPrefixesFromApi(
+    List<Map<String, dynamic>> prefixes, {
+    List<Map<String, dynamic>> shopSequences = const [],
+  }) {
+    final prefixMap = <String, Map<String, dynamic>>{
+      for (final p in prefixes)
+        if ((p['service_name'] ?? '').toString().trim().isNotEmpty)
+          (p['service_name'] ?? '').toString().trim(): p,
+    };
+    final counterMap = <String, Map<String, dynamic>>{
+      for (final s in shopSequences)
+        if ((s['service_name'] ?? '').toString().trim().isNotEmpty)
+          (s['service_name'] ?? '').toString().trim(): s,
+    };
+
     return defaultModules.map((m) {
-      final mod = _asMap(config[m.moduleId]);
-      final rawPrefix = mod['prefix']?.toString().trim();
-      final startFrom = _toInt(mod['start_from'], 1);
+      final prefixCfg = prefixMap[m.moduleId] ?? const <String, dynamic>{};
+      final counterCfg = counterMap[m.moduleId] ?? const <String, dynamic>{};
+      final rawPrefix =
+          (prefixCfg['prefix'] ?? counterCfg['prefix'] ?? '').toString().trim();
+      final lastNumber = _toIntOrNull(counterCfg['last_number']) ?? 0;
       return IdPrefixConfig(
         moduleId: m.moduleId,
         label: m.label,
-        prefix: (rawPrefix != null && rawPrefix.isNotEmpty)
+        prefix: rawPrefix.isNotEmpty
             ? rawPrefix.toUpperCase()
             : m.defaultPrefix,
-        startFrom: startFrom < 1 ? 1 : startFrom,
+        startFrom: lastNumber + 1,
       );
     }).toList();
   }
 
-  static Map<String, dynamic> idPrefixesToPayload({
-    required String shopId,
-    required List<IdPrefixConfig> prefixes,
-  }) {
-    final configMap = <String, dynamic>{};
-    for (final p in prefixes) {
-      configMap[p.moduleId] = <String, dynamic>{
-        'prefix': p.prefix.trim().toUpperCase(),
-        'start_from': p.startFrom < 1 ? 1 : p.startFrom,
-      };
-    }
+  /// Body for `PUT /sequences/prefixes/{service_name}`.
+  static Map<String, dynamic> idPrefixPayload(IdPrefixConfig prefix) {
     return <String, dynamic>{
-      'shop_id': shopId,
-      'config': configMap,
+      'prefix': prefix.prefix.trim().toUpperCase(),
+      'separator': '-',
     };
   }
 
@@ -1164,20 +1290,31 @@ class SettingsDtoMapper {
     return AuditModule.settings;
   }
 
+  /// Maps an `inventq-utility-service` activity log record
+  /// (`{id, shop_id, actor_id, actor_name, actor_role, service_name, action,
+  /// entity_type, entity_id, entity_ui_id, summary, details, created_at}`).
+  /// Legacy flat `changes` / `metadata` shapes remain supported.
   static AuditLogEntry auditLogFromApi(
     Map<String, dynamic> json, {
     Map<String, String> idLookup = const {},
   }) {
-    final actorName = (json['user_name'] ?? '').toString().trim();
+    final details = _asMap(json['details']);
+    final meta = _asMap(
+      details['meta'] ?? json['metadata'] ?? json['meta'],
+    );
+
+    final actorName =
+        (json['actor_name'] ?? json['user_name'] ?? '').toString().trim();
     final isSystem = actorName.isEmpty || actorName.toLowerCase() == 'system';
-    final rawRole = (json['user_role'] ?? '').toString().trim();
+    final rawRole =
+        (json['actor_role'] ?? json['user_role'] ?? '').toString().trim();
     final role = isSystem
         ? 'Automated'
         : (rawRole.isNotEmpty && rawRole.toLowerCase() != 'user'
             ? rawRole[0].toUpperCase() + rawRole.substring(1)
             : 'Owner');
 
-    dynamic rawChanges = json['changes'];
+    dynamic rawChanges = details['changes'] ?? json['changes'];
     if (rawChanges is String && rawChanges.trim().startsWith('[')) {
       try {
         rawChanges = jsonDecode(rawChanges);
@@ -1214,10 +1351,14 @@ class SettingsDtoMapper {
         final lineSource = _tryDecodeStructured(afterRaw ?? beforeRaw);
         if (lineSource is List) {
           for (final item in lineSource.whereType<Map>()) {
-            final itemName = (item['name'] ?? item['product_name'] ?? 'Item').toString();
+            final itemName =
+                (item['name'] ?? item['product_name'] ?? 'Item').toString();
             final qty = item['quantity'] ?? item['qty'] ?? '';
-            final total = item['total'] ?? item['final_inclusive'] ?? item['amount'] ?? '';
-            detailLines.add('$itemName × $qty${total.toString().isNotEmpty ? ' (₹$total)' : ''}');
+            final total =
+                item['total'] ?? item['final_inclusive'] ?? item['amount'] ?? '';
+            detailLines.add(
+              '$itemName × $qty${total.toString().isNotEmpty ? ' (₹$total)' : ''}',
+            );
           }
           continue;
         }
@@ -1232,8 +1373,10 @@ class SettingsDtoMapper {
             if (aMap is Map) ...aMap.keys.map((k) => k.toString()),
           };
           for (final k in keys) {
-            final bVal = _cleanLiteralValue(bMap is Map ? bMap[k] : null, idLookup: idLookup);
-            final aVal = _cleanLiteralValue(aMap is Map ? aMap[k] : null, idLookup: idLookup);
+            final bVal =
+                _cleanLiteralValue(bMap is Map ? bMap[k] : null, idLookup: idLookup);
+            final aVal =
+                _cleanLiteralValue(aMap is Map ? aMap[k] : null, idLookup: idLookup);
             if (bVal != aVal) {
               changes.add(
                 AuditFieldDiff(
@@ -1261,26 +1404,49 @@ class SettingsDtoMapper {
       }
     }
 
-    final metadata = _asMap(json['metadata'] ?? json['meta']);
-    final metaLines = _tryDecodeStructured(metadata['lines'] ?? metadata['items']);
-    if (detailLines.isEmpty && metaLines is List) {
-      for (final item in metaLines.whereType<Map>()) {
-        final itemName = (item['name'] ?? item['product_name'] ?? 'Item').toString();
-        final qty = item['quantity'] ?? item['qty'] ?? '';
-        final total = item['total'] ?? item['final_inclusive'] ?? item['amount'] ?? '';
-        detailLines.add('$itemName × $qty${total.toString().isNotEmpty ? ' (₹$total)' : ''}');
+    final rawLines = details['lines'];
+    if (rawLines is List) {
+      for (final item in rawLines.whereType<Map>()) {
+        final itemName =
+            (item['name'] ?? item['product_name'] ?? 'Item').toString();
+        final qty = item['qty'] ?? item['quantity'] ?? '';
+        final value = item['value'] ?? item['total'] ?? item['amount'] ?? '';
+        detailLines.add(
+          '$itemName × $qty${value.toString().isNotEmpty ? ' (₹$value)' : ''}',
+        );
       }
     }
 
-    final service = (json['service'] ?? 'SETTINGS').toString();
+    final metaLines = _tryDecodeStructured(meta['lines'] ?? meta['items']);
+    if (detailLines.isEmpty && metaLines is List) {
+      for (final item in metaLines.whereType<Map>()) {
+        final itemName =
+            (item['name'] ?? item['product_name'] ?? 'Item').toString();
+        final qty = item['quantity'] ?? item['qty'] ?? '';
+        final total =
+            item['total'] ?? item['final_inclusive'] ?? item['amount'] ?? '';
+        detailLines.add(
+          '$itemName × $qty${total.toString().isNotEmpty ? ' (₹$total)' : ''}',
+        );
+      }
+    }
+
+    final service =
+        (json['service_name'] ?? json['service'] ?? 'SETTINGS').toString();
     final rawAction = (json['action'] ?? 'UPDATED').toString();
     final normAction = _normalizeAction(rawAction);
     final entityType = (json['entity_type'] ?? '').toString().trim();
-    final rawEntityName = (json['entity_name'] ?? '').toString().trim();
+    final rawEntityName =
+        (_cleanStr(details['entity_name']) ?? _cleanStr(json['entity_name']) ?? '')
+            .trim();
     final entityName = idLookup[rawEntityName] ?? rawEntityName;
-    final recordUiId = _cleanStr(json['ui_id'] ?? metadata['ui_id']);
-    final customerName = _cleanStr(json['customer_name'] ?? metadata['customer_name']);
-    final paymentSummary = _cleanStr(json['payment_mode'] ?? metadata['payment_mode']);
+    final recordUiId = _cleanStr(
+      json['entity_ui_id'] ?? json['ui_id'] ?? meta['ui_id'],
+    );
+    final customerName =
+        _cleanStr(meta['customer_name'] ?? json['customer_name']);
+    final paymentSummary =
+        _cleanStr(meta['payment_mode'] ?? json['payment_mode']);
 
     final entityUpper = entityType.toUpperCase();
     final serviceLower = service.trim().toLowerCase();
@@ -1294,7 +1460,8 @@ class SettingsDtoMapper {
         ? '$rawAction · $entityName'
         : '$rawAction ($service)';
 
-    final rawSummary = (json['description'] ?? '').toString().trim();
+    final rawSummary =
+        (json['summary'] ?? json['description'] ?? '').toString().trim();
     final computedSummary = rawSummary.isNotEmpty
         ? rawSummary
         : (changes.isNotEmpty

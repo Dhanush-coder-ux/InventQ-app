@@ -358,9 +358,7 @@ class MockSalesRepository implements ISalesRepository {
         }).toList();
       }
 
-      if (filters.origin != null && filters.origin!.isNotEmpty) {
-        result = result.where((s) => s.origin.toUpperCase() == filters.origin!.toUpperCase()).toList();
-      }
+      result = result.where(filters.matchesTransaction).toList();
 
       if (filters.paymentMethod != null && filters.paymentMethod!.isNotEmpty) {
         final pTarget = filters.paymentMethod!.toUpperCase();

@@ -1,8 +1,11 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -15,10 +18,18 @@ import '../../data/models/employee_model.dart';
 import '../../data/models/role_permission_model.dart';
 import '../../data/providers/employee_providers.dart';
 
-class EmployeeDetailScreen extends ConsumerWidget {
+class EmployeeDetailScreen extends ConsumerStatefulWidget {
   final String employeeId;
 
   const EmployeeDetailScreen({super.key, required this.employeeId});
+
+  @override
+  ConsumerState<EmployeeDetailScreen> createState() => _EmployeeDetailScreenState();
+}
+
+class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
+  bool _resendingInvite = false;
+  String get employeeId => widget.employeeId;
 
   static final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
 
@@ -50,9 +61,7 @@ class EmployeeDetailScreen extends ConsumerWidget {
                 await Clipboard.setData(ClipboardData(text: value));
                 if (!context.mounted) return;
                 Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('$label copied to clipboard.')),
-                );
+                ToastService.success('$label copied to clipboard.');
               },
             ),
           ],
@@ -83,23 +92,16 @@ class EmployeeDetailScreen extends ConsumerWidget {
       await ref.read(employeeRepositoryProvider).deleteEmployee(emp.id);
       ref.read(employeeDataVersionProvider.notifier).state++;
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${emp.name} removed.')),
-      );
+      ToastService.success('${emp.name} removed.');
       context.pop();
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Bad state: ', '')),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(e.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final detailAsync = ref.watch(employeeDetailProvider(employeeId));
     final allEmployees =
         ref.watch(employeesListProvider).valueOrNull ?? const <EmployeeModel>[];
@@ -174,33 +176,39 @@ class EmployeeDetailScreen extends ConsumerWidget {
                             height: 38,
                             variant: AppButtonVariant.outline,
                             icon: const Icon(Icons.send_outlined, size: 15, color: AppColors.primary),
-                            onPressed: () async {
-                              await ref
-                                  .read(employeeRepositoryProvider)
-                                  .resendVerificationInvite(emp.id);
-                              ref.read(employeeDataVersionProvider.notifier).state++;
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Invite resent to ${emp.email}.')),
-                              );
+                            isLoading: _resendingInvite,
+                            onPressed: _resendingInvite ? null : () async {
+                              if (_resendingInvite) return;
+                              setState(() => _resendingInvite = true);
+                              try {
+                                await ref
+                                    .read(employeeRepositoryProvider)
+                                    .resendVerificationInvite(emp.id);
+                                if (!context.mounted) return;
+                                ref.read(employeeDataVersionProvider.notifier).state++;
+                                ToastService.info('Invite resent to ${emp.email}.');
+                              } catch (error) {
+                                if (!context.mounted) return;
+                                ToastService.error(error is ApiException
+                                    ? error.message
+                                    : 'Could not resend the invitation.');
+                              } finally {
+                                if (mounted) setState(() => _resendingInvite = false);
+                              }
                             },
                           ),
-                          AppButton(
-                            text: 'Verify Invite',
-                            height: 38,
-                            icon: const Icon(Icons.verified_outlined, size: 15, color: Colors.white),
-                            onPressed: () async {
-                              await ref.read(employeeRepositoryProvider).verifyEmployeeInvite(emp.id);
-                              ref.read(employeeDataVersionProvider.notifier).state++;
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('${emp.name} verified & marked Accepted.'),
-                                  backgroundColor: AppColors.success,
-                                ),
-                              );
-                            },
-                          ),
+                          if (ref.watch(appDataModeProvider) == DataSourceMode.mock)
+                            AppButton(
+                              text: 'Verify Invite',
+                              height: 38,
+                              icon: const Icon(Icons.verified_outlined, size: 15, color: Colors.white),
+                              onPressed: () async {
+                                await ref.read(employeeRepositoryProvider).verifyEmployeeInvite(emp.id);
+                                ref.read(employeeDataVersionProvider.notifier).state++;
+                                if (!context.mounted) return;
+                                ToastService.success('${emp.name} verified & marked Accepted.');
+                              },
+                            ),
                         ],
                         if (canWrite)
                           AppButton(

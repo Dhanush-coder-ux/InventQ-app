@@ -4,17 +4,19 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_app/core/config/api_config.dart';
+import 'package:mobile_app/core/notifications/app_toast.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
+import 'package:mobile_app/core/network/interceptors/auth_context_interceptor.dart';
 import 'package:mobile_app/core/network/interceptors/error_interceptor.dart';
 import 'package:mobile_app/core/router/app_router.dart';
 import 'package:mobile_app/core/storage/token_storage.dart';
-import 'package:mobile_app/core/utils/browser_launcher.dart';
 import 'package:mobile_app/features/auth/data/models/shop_model.dart';
 import 'package:mobile_app/features/auth/data/repositories/api_auth_repository.dart';
 import 'package:mobile_app/features/auth/data/repositories/auth_repository.dart';
 import 'package:mobile_app/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:mobile_app/features/dashboard/presentation/widgets/dashboard_header.dart';
+import 'package:mobile_app/features/employees/data/models/employee_model.dart';
 import 'package:mobile_app/features/employees/data/models/role_permission_model.dart';
 import 'package:mobile_app/features/employees/data/providers/employee_providers.dart';
 import 'package:mobile_app/features/employees/data/repositories/api_employee_repository.dart';
@@ -64,15 +66,6 @@ String _jwtWithPayload(Map<String, dynamic> claims) {
   return '$header.$payload.sig';
 }
 
-class _FakeLauncher implements IBrowserLauncher {
-  Uri? lastUri;
-  @override
-  Future<bool> launchExternalUrl(Uri uri) async {
-    lastUri = uri;
-    return true;
-  }
-}
-
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -105,78 +98,59 @@ void main() {
       expect(mapped.cancelAtPeriodEnd, isTrue);
     });
 
-    test('verifies Razorpay payment through backend and rejects duplicate verification', () async {
-      final verifyPayloads = <Map<String, dynamic>>[];
-      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'));
+    test('subscription mutations are unsupported by the inventq backend', () async {
+      final calls = <String>[];
+      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8080/api/v1'));
       dio.interceptors.add(ErrorInterceptor());
       dio.httpClientAdapter = _MockAdapter((opts) async {
-        if (opts.path.endsWith('/razorpay/create-order')) {
-          return _json({
-            'order_id': 'order_live_77',
-            'key_id': 'rzp_test_key',
-            'amount_in_paise': 350000,
-            'currency': 'INR',
-            'mock_payment': false,
-          });
-        }
-        if (opts.path.endsWith('/razorpay/verify-payment')) {
-          verifyPayloads.add(Map<String, dynamic>.from(opts.data as Map));
-          return _json({'verified': true});
-        }
-        if (opts.path.contains('/subscriptions/current/')) {
-          return _json({
-            'plan_id': 'basic',
-            'plan_name': 'Basic Plan',
-            'status': 'active',
-            'billing_cycle': 'annual',
-            'limits': {'max_users': 2, 'max_locations': 1, 'max_skus': 500, 'max_digital_stores': 1},
-          });
-        }
+        calls.add('${opts.method} ${opts.path}');
         return _json([]);
       });
 
       final client = ApiClient(dio);
-      final empRepo = ApiEmployeeRepository(apiClient: client, shopIdGetter: () => 'shop_a');
-      final prodRepo = ApiProductRepository(apiClient: client, shopIdGetter: () => 'shop_a');
       final repo = ApiSettingsRepository(
         apiClient: client,
-        employeeRepository: empRepo,
-        productRepository: prodRepo,
+        employeeRepository: ApiEmployeeRepository(
+          apiClient: client,
+          shopIdGetter: () => 'shop_a',
+        ),
+        productRepository: ApiProductRepository(
+          apiClient: client,
+          shopIdGetter: () => 'shop_a',
+        ),
         shopIdGetter: () => 'shop_a',
         printerStore: PrinterSettingsStore(),
       );
 
-      final order = await repo.createRazorpayOrder(
-        planId: 'basic',
-        cycle: SubscriptionCycle.annual,
-        addons: {'verified_badge': 1},
-      );
-      expect(order.orderId, 'order_live_77');
-      expect(order.mockPayment, isFalse);
+      Matcher unsupported() =>
+          isA<ApiException>().having((e) => e.statusCode, 'status', 501);
 
-      final verifiedState = await repo.verifyRazorpayPayment(
-        planId: 'basic',
-        cycle: SubscriptionCycle.annual,
-        addons: {'verified_badge': 1},
-        orderId: order.orderId,
-        paymentId: 'pay_live_99',
-        signature: 'sig_hmac_99',
+      await expectLater(
+        repo.createRazorpayOrder(
+          planId: 'basic',
+          cycle: SubscriptionCycle.annual,
+          addons: {'verified_badge': 1},
+        ),
+        throwsA(unsupported()),
       );
-      expect(verifiedState.status, SubscriptionStatus.active);
-      expect(verifyPayloads.length, 1);
-
-      // Duplicate verification submission must be blocked client-side.
       await expectLater(
         repo.verifyRazorpayPayment(
           planId: 'basic',
           cycle: SubscriptionCycle.annual,
-          orderId: order.orderId,
+          orderId: 'order_live_77',
           paymentId: 'pay_live_99',
           signature: 'sig_hmac_99',
         ),
-        throwsStateError,
+        throwsA(unsupported()),
       );
-      expect(verifyPayloads.length, 1);
+      await expectLater(
+        repo.switchPlan('basic', SubscriptionCycle.monthly),
+        throwsA(unsupported()),
+      );
+      await expectLater(repo.toggleCancelRenewal(), throwsA(unsupported()));
+      await expectLater(repo.startFreeTrial(), throwsA(unsupported()));
+
+      expect(calls, isEmpty);
     });
 
     test('expired subscription blocks ERP routes while keeping recovery, shop-select & billing open', () {
@@ -190,8 +164,8 @@ void main() {
       expect(isRouteBlockedForExpiredSubscription('/shop-select'), isFalse);
       expect(isRouteBlockedForExpiredSubscription('/create-shop'), isFalse);
       expect(isRouteBlockedForExpiredSubscription('/login'), isFalse);
-      expect(isRouteBlockedForExpiredSubscription('/auth/callback'), isFalse);
-      expect(isRouteBlockedForExpiredSubscription('/callback'), isFalse);
+      expect(isRouteBlockedForExpiredSubscription('/signup'), isFalse);
+      expect(isRouteBlockedForExpiredSubscription('/terms'), isFalse);
     });
 
     testWidgets('SubscriptionPlansScreen blocks downgrade, shows proration & checkout cancel/pending', (tester) async {
@@ -226,7 +200,10 @@ void main() {
               );
             }),
           ],
-          child: const MaterialApp(home: SubscriptionPlansScreen()),
+          child: MaterialApp(
+            builder: (_, child) => AppToastHost(child: child!),
+            home: const SubscriptionPlansScreen(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -284,29 +261,33 @@ void main() {
       expect(GstConfigSettings.isValidGstin('29ABCDE1234F1A5'), isFalse);
     });
 
-    test('ShopModel.toCreatePayload sends categories, business_infos, address & contact infos', () {
+    test('ShopModel.toCreatePayload matches inventq-shop-service ShopCreateRequest', () {
       const shop = ShopModel(
         id: '',
         name: 'Kaveri Mart',
-        description: 'Supermarket & dairy',
-        category: 'Groceries & Food',
-        categories: ['Groceries & Food', 'Bakery & Dairy'],
-        businessType: 'PARTNERSHIP',
+        category: 'grocery',
+        categories: ['grocery', 'bakery'],
         addressLine: '12 Main Rd',
         city: 'Mysuru',
         state: 'Karnataka',
-        zipCode: '570001',
-        landmark: 'Near Palace',
         mobileNumbers: ['9845011223'],
-        emails: ['kaveri@mart.in'],
-        gstin: '29ABCDE1234F1Z5',
+        gstin: '29abcde1234f1z5',
       );
       final payload = shop.toCreatePayload(userId: 'usr_9');
-      expect(payload['name'], 'Kaveri Mart');
-      expect(payload['categories'], ['Groceries & Food', 'Bakery & Dairy']);
-      expect((payload['business_infos'] as Map)['type'], 'PARTNERSHIP');
-      expect((payload['address'] as Map)['city'], 'Mysuru');
-      expect((payload['additional_infos'] as Map)['emails'], ['kaveri@mart.in']);
+      expect(payload, {
+        'name': 'Kaveri Mart',
+        'user_id': 'usr_9',
+        'city': 'Mysuru',
+        'category': 'grocery',
+        'categories': ['grocery', 'bakery'],
+        'address': '12 Main Rd',
+        'phone': '9845011223',
+        'is_active': true,
+        'is_gst_registered': true,
+        'gst_number': '29ABCDE1234F1Z5',
+        'has_verified_badge': false,
+        'has_digital_store': false,
+      });
     });
 
     test('switchShop increments shopScopeEpochProvider and ApiAuthRepository prevents empty ID', () async {
@@ -380,70 +361,91 @@ void main() {
       expect(matrix.canWriteModule(EmployeeRole.user, AppModuleKey.customers), isFalse);
     });
 
-    test('ApiEmployeeRepository protects OWNER and last SUPER_ADMIN from delete or demotion', () async {
+    test('ApiEmployeeRepository rejects deletes and protects the last SUPER_ADMIN from demotion', () async {
       var shopEmployees = [
         {
-          'id': 'emp_owner',
-          'ui_id': 'EMP-001',
+          'id': 'emp_sa',
+          'ui_id': 'EMP-002',
           'shop_id': 'shop_1',
-          'name': 'Owner User',
-          'email': 'owner@inventq.in',
-          'mobile_number': '9999999999',
-          'role': 'OWNER',
-          'accepted': true,
-        },
-        {
-          'id': 'emp_biller',
-          'ui_id': 'EMP-003',
-          'shop_id': 'shop_1',
-          'name': 'Cashier Biller',
-          'email': 'biller@inventq.in',
-          'mobile_number': '9777777777',
-          'role': 'BILLER',
-          'accepted': true,
+          'full_name': 'Last Super Admin',
+          'email': 'sa@inventq.in',
+          'phone': '9888888888',
+          'role': 'SUPER_ADMIN',
+          'city': 'Chennai',
         },
       ];
-      final saEmployee = {
-        'id': 'emp_sa',
-        'ui_id': 'EMP-002',
-        'shop_id': 'shop_1',
-        'name': 'Last Super Admin',
-        'email': 'sa@inventq.in',
-        'mobile_number': '9888888888',
-        'role': 'SUPER_ADMIN',
-        'accepted': true,
-      };
 
-      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'));
+      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8080/api/v1'));
       dio.interceptors.add(ErrorInterceptor());
       dio.httpClientAdapter = _MockAdapter((opts) async {
-        if (opts.path.contains('/employees/by/shop/')) {
-          return _json({'datas': shopEmployees});
+        if (opts.method == 'GET' && opts.path == '/employees/shop/shop_1') {
+          return _json({
+            'shop_id': 'shop_1',
+            'count': shopEmployees.length,
+            'items': shopEmployees,
+          });
         }
-        if (opts.path.contains('/employees/by/shop_1/emp_owner')) {
+        if (opts.method == 'GET' && opts.path == '/employees/emp_sa') {
           return _json(shopEmployees.first);
         }
-        if (opts.path.contains('/employees/by/shop_1/emp_sa')) {
-          return _json(saEmployee);
+        if (opts.method == 'PATCH' && opts.path == '/employees/emp_sa') {
+          return _json({...shopEmployees.first, 'role': 'ADMIN'});
         }
         return _json({});
       });
 
       final client = ApiClient(dio);
-      final repo = ApiEmployeeRepository(apiClient: client, shopIdGetter: () => 'shop_1');
+      final repo = ApiEmployeeRepository(
+        apiClient: client,
+        shopIdGetter: () => 'shop_1',
+        shopCityGetter: () => 'Chennai',
+      );
 
-      // OWNER cannot be deleted
-      await expectLater(repo.deleteEmployee('emp_owner'), throwsStateError);
-      final bulkOwner = await repo.bulkDeleteEmployees(['emp_owner']);
-      expect(bulkOwner.deletedCount, 0);
-      expect(bulkOwner.failedCount, 1);
+      await expectLater(
+        repo.deleteEmployee('emp_sa'),
+        throwsA(isA<ApiException>()),
+      );
+      await expectLater(
+        repo.bulkDeleteEmployees(['emp_sa']),
+        throwsA(isA<ApiException>()),
+      );
 
-      // When only one SUPER_ADMIN remains as protected admin, delete & bulk-delete must block
-      shopEmployees = [saEmployee, shopEmployees[1]];
-      await expectLater(repo.deleteEmployee('emp_sa'), throwsStateError);
-      final bulkSa = await repo.bulkDeleteEmployees(['emp_sa']);
-      expect(bulkSa.deletedCount, 0);
-      expect(bulkSa.failedCount, 1);
+      final now = DateTime(2026, 1, 1);
+      EmployeeModel emp(EmployeeRole role, String name) => EmployeeModel(
+            id: 'emp_sa',
+            uiId: 'EMP-002',
+            shopId: 'shop_1',
+            shopName: 'Alpha Store',
+            name: name,
+            email: 'sa@inventq.in',
+            mobileNumber: '9888888888',
+            role: role,
+            joinedDate: now,
+            createdAt: now,
+            updatedAt: now,
+          );
+
+      // Only one protected admin remains -> demotion blocked.
+      await expectLater(
+        repo.updateEmployee(emp(EmployeeRole.admin, 'Demote Last')),
+        throwsStateError,
+      );
+
+      // With a second protected admin, demotion is allowed.
+      shopEmployees = [
+        ...shopEmployees,
+        {
+          'id': 'emp_sa2',
+          'shop_id': 'shop_1',
+          'full_name': 'Second Super Admin',
+          'email': 'sa2@inventq.in',
+          'phone': '9777777777',
+          'role': 'SUPER_ADMIN',
+          'city': 'Chennai',
+        },
+      ];
+      final updated = await repo.updateEmployee(emp(EmployeeRole.admin, 'Now Admin'));
+      expect(updated.role, EmployeeRole.admin);
     });
 
     testWidgets('Router blocks manual restricted & read-only write routes for BILLER preview', (tester) async {
@@ -518,8 +520,8 @@ void main() {
     });
   });
 
-  group('Task F — Authentication, DAuth InventQ Client & Session Consistency', () {
-    test('startBrowserAuth keeps InventQ client query params and callback restores user', () async {
+  group('Task F — Authentication & Session Consistency', () {
+    test('signIn persists session, attaches Bearer only, and logout clears local storage', () async {
       final requests = <RequestOptions>[];
       final expFuture = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
       final token = _jwtWithPayload({
@@ -529,59 +531,75 @@ void main() {
         'role': 'OWNER',
         'exp': expFuture,
       });
-
-      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'));
-      dio.interceptors.add(ErrorInterceptor());
-      dio.httpClientAdapter = _MockAdapter((opts) async {
-        requests.add(opts);
-        if (opts.path.contains('/auth/login-url')) {
-          return _json({
-            'signin_url': 'https://auth.inventq.in/oauth?service=HYPERLOCAL-INVENTORY',
-            'temp_id': 'tmp_123',
-            'expires_in': 300,
-          });
-        }
-        if (opts.path.contains('/auth/callback')) {
-          return _json({
-            'access_token': token,
-            'refresh_token': token,
-            'user_id': 'usr_55',
-          });
-        }
-        return _json([]);
-      });
+      const base = 'http://127.0.0.1:8080/api/v1';
 
       final storage = MemoryTokenStorage();
-      final client = ApiClient(dio);
-      final repo = ApiAuthRepository(
-        apiClient: client,
-        storage: storage,
-        config: const ApiConfig(
-          environment: AppEnvironment.local,
-          gatewayBaseUrl: 'http://127.0.0.1:8000/api',
+      final refreshDio = Dio(BaseOptions(baseUrl: base))
+        ..httpClientAdapter = _MockAdapter((opts) async {
+          requests.add(opts);
+          return _json({'detail': 'unexpected refresh'}, statusCode: 500);
+        });
+
+      final dio = Dio(BaseOptions(baseUrl: base));
+      dio.interceptors.addAll([
+        AuthContextInterceptor(
+          storage: storage,
+          refreshDio: refreshDio,
+          retryClientProvider: () => dio,
         ),
-      );
-      final launcher = _FakeLauncher();
-      final controller = AuthController(
-        repo,
-        browserLauncher: launcher,
-      );
+        ErrorInterceptor(),
+      ]);
+      dio.httpClientAdapter = _MockAdapter((opts) async {
+        requests.add(opts);
+        if (opts.path == '/auth/signin') {
+          return _json({
+            'access_token': token,
+            'refresh_token': 'ref_55',
+            'user': {
+              'id': 'usr_55',
+              'email': 'owner@inventq.in',
+              'full_name': 'Arjun',
+              'role': 'OWNER',
+            },
+          });
+        }
+        if (opts.path == '/shops/user/usr_55') {
+          expect(opts.headers['Authorization'], 'Bearer $token');
+          return _json({
+            'items': [
+              {'id': 'shop_55', 'name': 'Arjun Store'},
+            ],
+          });
+        }
+        return _json({'detail': 'Not Found'}, statusCode: 404);
+      });
+
+      final repo = ApiAuthRepository(apiClient: ApiClient(dio), storage: storage);
+      final controller = AuthController(repo);
+      addTearDown(controller.dispose);
       await controller.initialize();
 
-      final launched = await controller.startBrowserAuth();
-      expect(launched, isTrue);
-      expect(requests.first.queryParameters['service'], 'HYPERLOCAL-INVENTORY');
-      expect(requests.first.queryParameters.containsKey('is_app'), isFalse);
-      expect(launcher.lastUri.toString(), contains('inventq.in'));
-
-      final ok = await controller.handleDeepLinkCallback(tokenId: 'tok_abc');
-      expect(ok, isTrue);
+      final result = await controller.signIn(
+        email: 'owner@inventq.in',
+        password: 'secret123',
+      );
+      expect(result, isNotNull);
       expect(controller.state.user?.id, 'usr_55');
+      expect(controller.state.currentShop?.id, 'shop_55');
+
+      final signInReq = requests.firstWhere((r) => r.path == '/auth/signin');
+      expect(signInReq.data, {
+        'platform': 'inventq',
+        'email': 'owner@inventq.in',
+        'password': 'secret123',
+      });
+      expect(signInReq.headers['Authorization'], isNull);
 
       await controller.logout();
       expect(controller.state.isAuthenticated, isFalse);
       final afterLogout = await storage.readSession();
       expect(afterLogout.hasTokens, isFalse);
+      expect(requests.where((r) => r.path.contains('/auth/revoke')), isEmpty);
     });
   });
 }

@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -223,16 +224,7 @@ class _CustomFieldsSettingsScreenState
           .deleteCustomField(_scope, field.id);
       if (!mounted) return;
       _invalidateModuleFormProviders();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            hasUsage
-                ? 'Custom field and saved values across $usageCount record(s) deleted.'
-                : 'Custom field deleted.',
-          ),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success(hasUsage ? 'Custom field and saved values across $usageCount record(s) deleted.' : 'Custom field deleted.');
       await _loadFields(force: true);
     } catch (e, st) {
       developer.log(
@@ -242,12 +234,7 @@ class _CustomFieldsSettingsScreenState
         stackTrace: st,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_friendlyMutationError(e)),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(_friendlyMutationError(e));
     }
   }
 
@@ -594,9 +581,7 @@ class _CustomFieldEditorSheetState
                       ? e.userMessage
                       : 'Could not save custom field. Please try again.')
                 : 'Could not save custom field. Please try again.');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: AppColors.error),
-      );
+      ToastService.error(msg);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

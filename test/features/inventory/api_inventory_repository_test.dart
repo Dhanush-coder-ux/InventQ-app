@@ -60,61 +60,102 @@ ApiInventoryRepository _buildRepo(_Handler handler) {
 
 void main() {
   group('ApiInventoryRepository', () {
-    test('loads stock items, KPI metrics, and flattened StockAdjMov movements', () async {
+    test('loads stock items, KPI metrics, and stock movement ledger', () async {
       final repo = _buildRepo((options) async {
-        if (options.path == '/utilities/shop-categories') {
-          return _json({'data': [{'id': 'c1', 'name': 'Groceries'}]});
+        if (options.path == '/catalog/product-categories') {
+          return _json([
+            {
+              'id': 'c1',
+              'code': 'groceries',
+              'name': 'Groceries',
+              'shop_category_code': 'grocery',
+              'shop_id': null,
+              'is_custom': false,
+            },
+          ]);
         }
-        if (options.path == '/utilities/shop-units') {
-          return _json({'data': [{'id': 'u1', 'name': 'Kg'}]});
+        if (options.path == '/catalog/units') {
+          return _json([
+            {'code': 'kg', 'name': 'Kilogram', 'symbol': 'kg', 'sub_units': []},
+          ]);
         }
-        if (options.path == '/inventories/by/shop/shop_1') {
+        if (options.path == '/products/shop/shop_1') {
           return _json({
-            'data': [
+            'shop_id': 'shop_1',
+            'count': 2,
+            'items': [
               {
                 'id': 'p1',
                 'name': 'Sugar 1kg',
-                'category_id': 'c1',
-                'unit_id': 'u1',
-                'pricing_infos': {'sell_price': 52, 'buy_price': 44},
-                'stock_infos': {'available_stocks': 3},
-                'reorder_point': 5,
+                'brand': 'A',
+                'category': 'groceries',
+                'unit': 'kg',
+                'mrp': 60,
+                'sell_price': 52,
+                'gst_percent': 5,
+                'have_tracking': true,
+                'is_active': true,
+                'product_type': 'SIMPLE',
+                'created_at': '2026-01-01T00:00:00Z',
               },
               {
                 'id': 'p2',
                 'name': 'Oil 1L',
-                'category_id': 'c1',
-                'unit_id': 'u1',
-                'pricing_infos': {'sell_price': 160, 'buy_price': 130},
-                'stock_infos': {'available_stocks': 0},
-                'reorder_point': 5,
+                'brand': 'B',
+                'category': 'groceries',
+                'unit': 'kg',
+                'mrp': 170,
+                'sell_price': 160,
+                'gst_percent': 5,
+                'have_tracking': true,
+                'is_active': true,
+                'product_type': 'SIMPLE',
+                'created_at': '2026-01-01T00:00:00Z',
               },
             ],
           });
         }
-        if (options.path == '/stockmovadj/by/shop/shop_1') {
+        if (options.path == '/inventory/shop/shop_1') {
           return _json({
-            'data': [
+            'shop_id': 'shop_1',
+            'count': 2,
+            'items': [
+              {
+                'id': 'i1',
+                'product_id': 'p1',
+                'stock_qty': 3,
+                'available_qty': 3,
+                'offline_rop': 5,
+                'offline_sell_price': 52,
+                'buy_price': 44,
+              },
+              {
+                'id': 'i2',
+                'product_id': 'p2',
+                'stock_qty': 0,
+                'available_qty': 0,
+                'offline_rop': 5,
+                'offline_sell_price': 160,
+                'buy_price': 130,
+              },
+            ],
+          });
+        }
+        if (options.path == '/stock-movements/shop/shop_1') {
+          return _json({
+            'shop_id': 'shop_1',
+            'count': 1,
+            'items': [
               {
                 'id': 'mov_1',
-                'ui_id': 'SMV-001',
-                'type': 'ADJUSTMENT',
-                'description': 'Damaged pack',
-                'added_by': 'Rajesh',
+                'ui_id': 'STK-001',
+                'product_id': 'p1',
+                'source_type': 'ADJUSTMENT',
+                'change_qty': -2,
+                'before_qty': 5,
+                'after_qty': 3,
+                'reason': 'Damaged pack',
                 'created_at': '2026-11-26T10:00:00Z',
-                'items': [
-                  {
-                    'product_id': 'p1',
-                    'name': 'Sugar 1kg',
-                    'sku': 'SUG-1',
-                    'type': 'DECREMENT',
-                    'stock_infos': {
-                      'stocks': 2,
-                      'stocks_before': 5,
-                      'stocks_after': 3,
-                    },
-                  },
-                ],
               },
             ],
           });
@@ -135,38 +176,19 @@ void main() {
       expect(movements.single.quantity, -2.0);
       expect(movements.single.stocksBefore, 5.0);
       expect(movements.single.stocksAfter, 3.0);
+      expect(movements.single.productName, 'Sugar 1kg');
     });
 
-    test('executes stock adjustment cart workflow: GET /cart/init -> POST /reserve -> POST /stockmovadj', () async {
-      final calls = <String>[];
-      Map<String, dynamic>? reservePayload;
-      Map<String, dynamic>? commitPayload;
+    test('submits stock adjustments through POST /stock-movements/adjust', () async {
+      final payloads = <Map<String, dynamic>>[];
+      final idemHeaders = <String?>[];
 
       final repo = _buildRepo((options) async {
-        calls.add('${options.method} ${options.path}');
-        if (options.path == '/stockmovadj/cart/init') {
-          return _json({'session_id': 'adj_sess_1'});
-        }
-        if (options.path == '/inventories/by/id/shop_1/p_serial') {
-          return _json({
-            'data': {
-              'id': 'p_serial',
-              'name': 'Router',
-              'pricing_infos': {'sell_price': 1500, 'buy_price': 1000},
-              'stock_infos': {'available_stocks': 5},
-              'serialno_infos': [
-                {'id': 'ser_id_99', 'name': 'SN-99', 'status': 'available'},
-              ],
-            },
-          });
-        }
-        if (options.path == '/stockmovadj/cart/reserve') {
-          reservePayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'success': true});
-        }
-        if (options.method == 'POST' && options.path == '/stockmovadj') {
-          commitPayload = Map<String, dynamic>.from(options.data as Map);
-          return _json({'data': {'id': 'mov_created'}});
+        if (options.method == 'POST' &&
+            options.path == '/stock-movements/adjust') {
+          payloads.add(Map<String, dynamic>.from(options.data as Map));
+          idemHeaders.add(options.headers['X-Idempotency-Key']?.toString());
+          return _json({'id': 'mov_1', 'change_qty': -1});
         }
         return _json({}, status: 404);
       });
@@ -178,48 +200,47 @@ void main() {
           notes: 'Audit recount',
           items: const [
             StockAdjustmentItem(
-              productId: 'p_serial',
-              productName: 'Router',
+              productId: 'p1',
+              productName: 'Sugar',
               type: StockAdjustmentType.decrement,
               quantity: 1,
               reason: StockAdjustmentReason.damaged,
-              serialNumbers: ['SN-99'],
+              notes: 'Broken pack',
               currentStock: 5,
+            ),
+            StockAdjustmentItem(
+              productId: 'p2',
+              productName: 'Oil',
+              variantId: 'v2',
+              type: StockAdjustmentType.increment,
+              quantity: 5,
+              reason: StockAdjustmentReason.stockCorrection,
+              currentStock: 2,
             ),
           ],
         ),
       );
 
-      expect(
-        calls,
-        containsAllInOrder([
-          'GET /stockmovadj/cart/init',
-          'GET /inventories/by/id/shop_1/p_serial',
-          'POST /stockmovadj/cart/reserve',
-          'POST /stockmovadj',
-        ]),
-      );
-      expect(reservePayload!['session_id'], 'adj_sess_1');
-      expect(reservePayload!['type'], 'DECREMENT');
-      expect((reservePayload!['serialno_infos'] as List).first['id'], 'ser_id_99');
-      expect(commitPayload!['type'], 'ADJUSTMENT');
-      expect(commitPayload!['session_id'], 'adj_sess_1');
+      expect(payloads, hasLength(2));
+      expect(payloads[0]['product_id'], 'p1');
+      expect(payloads[0]['delta_qty'], -1);
+      expect(payloads[0]['reason'], contains('Broken pack'));
+      expect(payloads[1]['product_id'], 'p2');
+      expect(payloads[1]['variant_id'], 'v2');
+      expect(payloads[1]['delta_qty'], 5);
+      expect(idemHeaders.every((h) => h != null && h.isNotEmpty), isTrue);
     });
 
-    test('cancels adjustment cart session via POST /stockmovadj/cart/cancel if reserve fails', () async {
+    test('propagates stock adjustment failure without legacy cart calls', () async {
       final calls = <String>[];
 
       final repo = _buildRepo((options) async {
         calls.add('${options.method} ${options.path}');
-        if (options.path == '/stockmovadj/cart/init') {
-          return _json({'session_id': 'adj_fail_1'});
-        }
-        if (options.path == '/stockmovadj/cart/reserve') {
-          return _json({'detail': 'Insufficient stock'}, status: 400);
-        }
-        if (options.path == '/stockmovadj/cart/cancel') {
-          expect((options.data as Map)['session_id'], 'adj_fail_1');
-          return _json({'success': true});
+        if (options.path == '/stock-movements/adjust') {
+          return _json(
+            {'detail': 'Product is not active or not tracked'},
+            status: 400,
+          );
         }
         return _json({}, status: 404);
       });
@@ -244,11 +265,7 @@ void main() {
         throwsException,
       );
 
-      expect(calls, [
-        'GET /stockmovadj/cart/init',
-        'POST /stockmovadj/cart/reserve',
-        'POST /stockmovadj/cart/cancel',
-      ]);
+      expect(calls, ['POST /stock-movements/adjust']);
     });
 
     test('inventoryRepositoryProvider switches between mock and live implementations', () {

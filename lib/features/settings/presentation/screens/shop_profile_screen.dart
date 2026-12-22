@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -5,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/constants/api_endpoints.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_response_parser.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -15,6 +20,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../auth/data/repositories/shop_location_search.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/settings_model.dart';
 import '../../data/providers/settings_providers.dart';
@@ -71,20 +77,10 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
       _syncAuthShop(saved);
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$label removed.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('$label removed.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to remove $label: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Failed to remove $label: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -148,24 +144,14 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
     final ext = picked.path.split('.').last.toLowerCase();
     const allowedExts = {'png', 'jpg', 'jpeg', 'webp'};
     if (!allowedExts.contains(ext)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unsupported image format. Please choose PNG, JPG, or WEBP.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Unsupported image format. Please choose PNG, JPG, or WEBP.');
       return;
     }
     if (await file.exists()) {
       final bytes = await file.length();
       if (bytes > 5 * 1024 * 1024) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Image size must be 5 MB or smaller.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error('Image size must be 5 MB or smaller.');
         return;
       }
     }
@@ -191,22 +177,10 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
       _syncAuthShop(saved);
       ref.read(settingsDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${imageType == 'banner' ? 'Shop banner' : 'Shop logo'} uploaded successfully.',
-          ),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('${imageType == 'banner' ? 'Shop banner' : 'Shop logo'} uploaded successfully.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Image upload failed: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error('Image upload failed: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -766,7 +740,15 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
   late final TextEditingController _phonesCtrl;
   late final TextEditingController _emailsCtrl;
   late final TextEditingController _websiteCtrl;
-  late final TextEditingController _categoriesCtrl;
+  final _locationCtrl = TextEditingController();
+  final List<String> _selectedCategories = [];
+  Map<String, String> _categories = {};
+  bool _categoriesLoading = true;
+  bool _categoryLoadFailed = false;
+  List<ShopLocation> _locations = [];
+  String? _locationMessage;
+  int _searchVersion = 0;
+  bool _searching = false;
   late bool _visibleOnline;
   bool _saving = false;
 
@@ -789,8 +771,155 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
     _phonesCtrl = TextEditingController(text: p.mobileNumbers.join(', '));
     _emailsCtrl = TextEditingController(text: p.emails.join(', '));
     _websiteCtrl = TextEditingController(text: p.website);
-    _categoriesCtrl = TextEditingController(text: p.categories.join(', '));
+    _selectedCategories.addAll(
+      p.categories.map((c) => c.trim()).where((c) => c.isNotEmpty),
+    );
     _visibleOnline = p.visibleOnline;
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    setState(() {
+      _categoriesLoading = true;
+      _categoryLoadFailed = false;
+    });
+    try {
+      final Map<String, String> categories;
+      if (ref.read(appDataModeProvider) == DataSourceMode.mock) {
+        final names = await ref
+            .read(settingsRepositoryProvider)
+            .getPredefinedShopCategories();
+        categories = {for (final name in names) name: name};
+      } else {
+        final response = await ref
+            .read(apiClientProvider)
+            .get(ApiEndpoints.catalogShopCategories);
+        categories = {
+          for (final row in ApiResponseParser.extractList(response))
+            if (row['code'] case final String code when code.trim().isNotEmpty)
+              code: (row['name'] as String?) ?? code,
+        };
+      }
+      if (!mounted) return;
+      // Normalize existing saved categories (code or display name) to canonical codes
+      final byLowerCode = {
+        for (final e in categories.entries) e.key.toLowerCase(): e.key,
+      };
+      final byLowerName = {
+        for (final e in categories.entries) e.value.toLowerCase(): e.key,
+      };
+      final normalized = <String>[];
+      for (final raw in _selectedCategories) {
+        final lower = raw.toLowerCase();
+        final resolved = byLowerCode[lower] ?? byLowerName[lower] ?? raw;
+        if (!normalized.contains(resolved)) normalized.add(resolved);
+      }
+      setState(() {
+        _categories = categories;
+        _selectedCategories
+          ..clear()
+          ..addAll(normalized);
+      });
+    } catch (_) {
+      if (mounted) setState(() => _categoryLoadFailed = true);
+    } finally {
+      if (mounted) setState(() => _categoriesLoading = false);
+    }
+  }
+
+  String _categoryLabel(String code) => _categories[code] ?? code;
+
+  Future<void> _pickCategories(FormFieldState<List<String>> field) async {
+    final draft = List<String>.from(_selectedCategories);
+    var query = '';
+    final selection = await AppBottomSheet.show<List<String>>(
+      context: context,
+      title: 'Business Categories',
+      child: StatefulBuilder(
+        builder: (context, updateSheet) => Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            children: [
+              AppTextField(
+                hint: 'Search categories',
+                prefixIcon: const Icon(Icons.search),
+                onChanged: (value) =>
+                    updateSheet(() => query = value.trim().toLowerCase()),
+              ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final option in _categories.entries)
+                      if (option.value.toLowerCase().contains(query))
+                        CheckboxListTile(
+                          title: Text(option.value),
+                          value: draft.contains(option.key),
+                          onChanged: (checked) => updateSheet(() {
+                            if (checked == true) {
+                              if (!draft.contains(option.key)) {
+                                draft.add(option.key);
+                              }
+                            } else {
+                              draft.remove(option.key);
+                            }
+                          }),
+                        ),
+                  ],
+                ),
+              ),
+              AppButton(
+                text: 'Apply',
+                onPressed: () => Navigator.pop(context, draft),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || !field.mounted || selection == null) return;
+    setState(
+      () => _selectedCategories
+        ..clear()
+        ..addAll(selection),
+    );
+    field.didChange(selection);
+  }
+
+  Future<void> _searchLocation() async {
+    final query = _locationCtrl.text.trim();
+    if (_searching) return;
+    if (query.length < 3) {
+      setState(
+        () => _locationMessage = 'Enter at least 3 characters to search.',
+      );
+      return;
+    }
+    final version = ++_searchVersion;
+    setState(() {
+      _searching = true;
+      _locations = [];
+      _locationMessage = null;
+    });
+    try {
+      final results = await ref.read(shopLocationSearchProvider)(query);
+      if (!mounted || version != _searchVersion) return;
+      setState(() {
+        _locations = results;
+        if (results.isEmpty) {
+          _locationMessage = 'No places found. Try a nearby landmark or city.';
+        }
+      });
+    } catch (_) {
+      if (!mounted || version != _searchVersion) return;
+      setState(
+        () => _locationMessage =
+            'Location search is unavailable. You can enter the address manually.',
+      );
+    } finally {
+      if (mounted && version == _searchVersion) {
+        setState(() => _searching = false);
+      }
+    }
   }
 
   @override
@@ -806,7 +935,7 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
     _phonesCtrl.dispose();
     _emailsCtrl.dispose();
     _websiteCtrl.dispose();
-    _categoriesCtrl.dispose();
+    _locationCtrl.dispose();
     super.dispose();
   }
 
@@ -820,7 +949,7 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     try {
-      final cats = _splitList(_categoriesCtrl.text);
+      final cats = List<String>.from(_selectedCategories);
       final lat = double.tryParse(_latCtrl.text.trim());
       final lng = double.tryParse(_lngCtrl.text.trim());
       final updated = widget.profile.copyWith(
@@ -848,12 +977,7 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
       Navigator.of(context).pop(saved);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Invalid argument(s): ', '')),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(e.toString().replaceFirst('Invalid argument(s): ', ''));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -890,10 +1014,141 @@ class _ShopProfileEditFormState extends ConsumerState<_ShopProfileEditForm> {
                 maxLines: 2,
               ),
               const SizedBox(height: AppSpacing.sm),
-              AppTextField(
-                label: 'Categories (comma-separated, first is PRIMARY)',
-                controller: _categoriesCtrl,
+              FormField<List<String>>(
+                initialValue: _selectedCategories,
+                validator: (value) => (value == null || value.isEmpty)
+                    ? 'Select at least one business category'
+                    : null,
+                builder: (field) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Business Categories *', style: AppTypography.label),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      onPressed: _categoriesLoading || _categories.isEmpty
+                          ? null
+                          : () => _pickCategories(field),
+                      icon: const Icon(Icons.category_outlined, size: 18),
+                      label: Text(
+                        _categoriesLoading
+                            ? 'Loading categories...'
+                            : _selectedCategories.isEmpty
+                                ? 'Select business categories'
+                                : 'Edit categories (${_selectedCategories.length})',
+                      ),
+                    ),
+                    if (_categoryLoadFailed) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Could not load category catalog.',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _loadCategories,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (_selectedCategories.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: List.generate(_selectedCategories.length, (i) {
+                          final code = _selectedCategories[i];
+                          final label = i == 0
+                              ? '${_categoryLabel(code)} · PRIMARY'
+                              : _categoryLabel(code);
+                          return Chip(
+                            label: Text(label, style: const TextStyle(fontSize: 12)),
+                            onDeleted: () {
+                              setState(() => _selectedCategories.removeAt(i));
+                              field.didChange(List<String>.from(_selectedCategories));
+                            },
+                          );
+                        }),
+                      ),
+                    ],
+                    if (field.hasError) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        field.errorText!,
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              AppTextField(
+                label: 'Search Location / Place',
+                hint: 'Search area, landmark or city',
+                controller: _locationCtrl,
+                suffixIcon: IconButton(
+                  tooltip: 'Search',
+                  onPressed: _searching ? null : _searchLocation,
+                  icon: _searching
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.search),
+                ),
+              ),
+              if (_locationMessage != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _locationMessage!,
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (_locations.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 160),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _locations.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, idx) {
+                      final loc = _locations[idx];
+                      return ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.place_outlined, size: 18),
+                        title: Text(loc.address, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        onTap: () {
+                          setState(() {
+                            _addressCtrl.text = loc.address;
+                            if (loc.postcode.isNotEmpty) {
+                              _zipCtrl.text = loc.postcode;
+                            }
+                            _latCtrl.text = loc.latitude.toStringAsFixed(6);
+                            _lngCtrl.text = loc.longitude.toStringAsFixed(6);
+                            _locations = [];
+                            _locationMessage = null;
+                          });
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
               AppTextField(
                 label: 'Full Physical Address',

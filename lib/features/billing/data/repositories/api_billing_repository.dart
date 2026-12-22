@@ -1,8 +1,9 @@
+import 'package:dio/dio.dart';
+import '../../../../core/utils/pricing_calculator.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
-import '../../../../core/utils/pricing_calculator.dart';
 import '../../../customers/data/adapters/customer_adapter.dart';
 import '../../../customers/data/models/customer_model.dart' as cust;
 import '../../../customers/data/repositories/customer_repository.dart';
@@ -17,23 +18,25 @@ import '../models/payment_split_model.dart';
 import 'billing_repository.dart';
 
 /// Live API implementation of [IBillingRepository] backed by
-/// `Hyperlocal-Order-Service` (`/cart/*`, `/orders`),
+/// InventQ Order Service (`/orders/carts/*`, `/orders/*`),
 /// `Hyperlocal-Inventory-Service`, and `Hyperlocal-Customer-Service`.
 class ApiBillingRepository implements IBillingRepository {
+  final Map<String, String> _checkoutKeys = {};
+  final Map<String, String> _cartShops = {};
   final ApiClient _apiClient;
   final IProductRepository _productRepository;
   final ICustomerRepository _customerRepository;
   final String? Function() _shopIdGetter;
 
-  const ApiBillingRepository({
+  ApiBillingRepository({
     required ApiClient apiClient,
     required IProductRepository productRepository,
     required ICustomerRepository customerRepository,
     required String? Function() shopIdGetter,
-  })  : _apiClient = apiClient,
-        _productRepository = productRepository,
-        _customerRepository = customerRepository,
-        _shopIdGetter = shopIdGetter;
+  }) : _apiClient = apiClient,
+       _productRepository = productRepository,
+       _customerRepository = customerRepository,
+       _shopIdGetter = shopIdGetter;
 
   String _requireShopId() {
     final shopId = _shopIdGetter()?.trim() ?? '';
@@ -45,12 +48,17 @@ class ApiBillingRepository implements IBillingRepository {
 
   @override
   Future<String> initCartSession() async {
-    final raw = await _apiClient.post('${ApiEndpoints.orderCart}/init');
+    final shopId = _requireShopId();
+    final raw = await _apiClient.post(
+      ApiEndpoints.orderCarts,
+      data: {'shop_id': shopId, 'channel': 'OFFLINE'},
+    );
     final map = ApiResponseParser.extractMap(raw);
-    final sid = map?['session_id']?.toString().trim() ?? '';
+    final sid = (map?['cart_id'] ?? map?['id'])?.toString().trim() ?? '';
     if (sid.isEmpty) {
       throw StateError('Backend did not return a valid cart session ID.');
     }
+    _cartShops[sid] = shopId;
     return sid;
   }
 
@@ -61,13 +69,11 @@ class ApiBillingRepository implements IBillingRepository {
   }) async {
     if (sessionId.trim().isEmpty || item.inventoryId.trim().isEmpty) return;
     final shopId = _requireShopId();
-    await _apiClient.post(
-      '${ApiEndpoints.orderCart}/add',
-      data: OrderDtoMapper.toCartReservePayload(
-        sessionId: sessionId.trim(),
-        shopId: shopId,
-        item: item,
-      ),
+    _checkoutKeys.remove(sessionId.trim());
+    await _apiClient.put(
+      ApiEndpoints.orderCartItems(sessionId.trim()),
+      queryParameters: {'shop_id': shopId},
+      data: _cartItemPayload(item),
     );
   }
 
@@ -77,26 +83,61 @@ class ApiBillingRepository implements IBillingRepository {
     required CartItemModel item,
   }) async {
     if (sessionId.trim().isEmpty || item.inventoryId.trim().isEmpty) return;
-    await _apiClient.post(
-      '${ApiEndpoints.orderCart}/remove',
-      data: OrderDtoMapper.toCartRemovePayload(
-        sessionId: sessionId.trim(),
-        item: item,
-      ),
+    _checkoutKeys.remove(sessionId.trim());
+    await _apiClient.put(
+      ApiEndpoints.orderCartItems(sessionId.trim()),
+      queryParameters: {'shop_id': _requireShopId()},
+      data: {
+        'product_id': item.inventoryId,
+        if (item.variantId?.isNotEmpty == true) 'variant_id': item.variantId,
+        'qty': 0,
+      },
     );
   }
 
   @override
   Future<void> cancelCartSession(String sessionId) async {
     if (sessionId.trim().isEmpty) return;
-    try {
-      await _apiClient.post(
-        '${ApiEndpoints.orderCart}/cancel',
-        data: {'session_id': sessionId.trim()},
+    // Cart sessions expire by server TTL; the backend exposes no cancel route.
+    _checkoutKeys.remove(sessionId.trim());
+    _cartShops.remove(sessionId.trim());
+  }
+
+  Map<String, dynamic> _cartItemPayload(CartItemModel item) {
+    if (item.qty <= 0 || item.qty != item.qty.roundToDouble()) {
+      throw ArgumentError(
+        'Order Service requires a positive whole quantity for ${item.name}.',
       );
-    } catch (_) {
-      // Session cleanup on dispose should not disrupt navigation.
     }
+    final serials = item.serialNumbers
+        .where((s) => s.trim().isNotEmpty)
+        .toList();
+    if (item.isSerialTracked && serials.length != item.qty.round()) {
+      throw ArgumentError(
+        'Select ${item.qty.round()} serial numbers for ${item.name}.',
+      );
+    }
+    return {
+      'product_id': item.inventoryId,
+      if (item.variantId?.isNotEmpty == true) 'variant_id': item.variantId,
+      if (item.batchNumber?.isNotEmpty == true) 'batch_name': item.batchNumber,
+      'serial_numbers': serials,
+      'qty': item.qty.round(),
+      'discount_enabled': true,
+      'expected_unit_price': item.qty <= 0
+          ? item.price
+          : (item.baseTotal - item.productDiscountAmount) / item.qty,
+      'expected_discount_per_unit': item.qty <= 0
+          ? 0.0
+          : item.productDiscountAmount / item.qty,
+      'expected_discount_amount': item.productDiscountAmount,
+      'expected_line_total': item.lineNetTotal,
+      if (item.lineDiscountValue > 0)
+        'line_discount_mode': item.lineDiscountMode == DiscountMode.percentage
+            ? 'PERCENT'
+            : 'AMOUNT',
+      'line_discount_value': item.lineDiscountValue,
+    };
   }
 
   CartItemModel _mapProductToCartItem(
@@ -104,10 +145,11 @@ class ApiBillingRepository implements IBillingRepository {
     ProductVariantModel? variant,
   }) {
     final activeBatch = product.batches.cast<ProductBatchModel?>().firstWhere(
-          (b) => b != null && b.currentQty > 0,
-          orElse: () => product.batches.isNotEmpty ? product.batches.first : null,
-        );
-    final stock = variant?.stock ??
+      (b) => b != null && b.currentQty > 0,
+      orElse: () => product.batches.isNotEmpty ? product.batches.first : null,
+    );
+    final stock =
+        variant?.stock ??
         (product.batchTracking && activeBatch != null
             ? activeBatch.currentQty
             : product.effectiveStock);
@@ -127,7 +169,8 @@ class ApiBillingRepository implements IBillingRepository {
       for (final s in product.serials)
         if (s.id.isNotEmpty && !s.id.startsWith('ser-')) s.serialNumber: s.id,
     };
-    final isSerialTracked = product.serialTracking || matchingSerials.isNotEmpty;
+    final isSerialTracked =
+        product.serialTracking || matchingSerials.isNotEmpty;
     final initialSerials = isSerialTracked && matchingSerials.isNotEmpty
         ? [matchingSerials.first.serialNumber]
         : const <String>[];
@@ -195,9 +238,9 @@ class ApiBillingRepository implements IBillingRepository {
     if (clean.isEmpty) return null;
     final matches = await searchProducts(barcode);
     return matches.cast<CartItemModel?>().firstWhere(
-          (item) => item != null && item.code.trim().toLowerCase() == clean,
-          orElse: () => matches.isNotEmpty ? matches.first : null,
-        );
+      (item) => item != null && item.code.trim().toLowerCase() == clean,
+      orElse: () => matches.isNotEmpty ? matches.first : null,
+    );
   }
 
   @override
@@ -215,6 +258,7 @@ class ApiBillingRepository implements IBillingRepository {
   Future<CustomerModel> createCustomer({
     required String name,
     required String phone,
+    required String city,
     String? email,
     double creditLimit = 0.0,
   }) async {
@@ -224,6 +268,7 @@ class ApiBillingRepository implements IBillingRepository {
         name: name.trim(),
         phone: phone.trim(),
         email: email?.trim(),
+        address: cust.CustomerAddress(city: city.trim()),
         creditInfo: cust.CreditInfo(
           enabled: creditLimit > 0,
           limit: creditLimit,
@@ -234,31 +279,18 @@ class ApiBillingRepository implements IBillingRepository {
     return CustomerAdapter.toBillingModel(created);
   }
 
-  Future<void> _reserveCartItems({
+  Future<void> _syncCartItems({
     required String sessionId,
     required String shopId,
     required List<CartItemModel> items,
   }) async {
-    await Future.wait(
-      items.map(
-        (item) => _apiClient.post(
-          '${ApiEndpoints.orderCart}/add',
-          data: OrderDtoMapper.toCartReservePayload(
-            sessionId: sessionId,
-            shopId: shopId,
-            item: item,
-          ),
-        ),
-      ),
-    );
-  }
-
-  bool _isSessionError(Object err) {
-    final msg = err.toString().toLowerCase();
-    return msg.contains('cart session is invalid') ||
-        msg.contains('cart is empty') ||
-        msg.contains('session expired') ||
-        msg.contains('cart session not found');
+    for (final item in items) {
+      await _apiClient.put(
+        ApiEndpoints.orderCartItems(sessionId),
+        queryParameters: {'shop_id': shopId},
+        data: _cartItemPayload(item),
+      );
+    }
   }
 
   @override
@@ -275,134 +307,86 @@ class ApiBillingRepository implements IBillingRepository {
       throw ArgumentError('Cannot confirm an empty cart.');
     }
     final shopId = _requireShopId();
-    var activeSid = sessionId.trim().isNotEmpty
+    final activeSid = sessionId.trim().isNotEmpty
         ? sessionId.trim()
         : await initCartSession();
 
-    await _reserveCartItems(
-      sessionId: activeSid,
-      shopId: shopId,
-      items: items,
+    final actualShop = _cartShops[activeSid] ?? shopId;
+    if (actualShop != shopId) {
+      throw StateError(
+        'Cart belongs to a different active shop. Start a new bill.',
+      );
+    }
+    // A successful checkout consumes the cart. Replay an uncertain checkout
+    // directly so the backend can return its cached response.
+    if (!_checkoutKeys.containsKey(activeSid)) {
+      await _syncCartItems(sessionId: activeSid, shopId: shopId, items: items);
+    }
+    final idemKey = _checkoutKeys.putIfAbsent(
+      activeSid,
+      () => 'pos-${DateTime.now().microsecondsSinceEpoch}-$activeSid',
     );
-
-    dynamic raw;
+    final customerId = customer != null && !customer.isWalkIn
+        ? customer.id
+        : null;
+    final paidSplits = payments
+        .where((p) => p.amount > 0 && p.mode != PaymentMode.credit)
+        .map((p) => {'payment_method': p.mode.apiKey, 'amount': p.amount})
+        .toList();
+    final roundAmount = billTotals.roundOff.abs();
+    final dynamic raw;
     try {
       raw = await _apiClient.post(
-        ApiEndpoints.orders,
-        data: OrderDtoMapper.toCreateOrderPayload(
-          shopId: shopId,
-          sessionId: activeSid,
-          items: items,
-          billTotals: billTotals,
-          payments: payments,
-          customer: customer,
-          billingType: billingType,
-          includeGst: includeGst,
-        ),
+        ApiEndpoints.orderCartCheckout(activeSid),
+        queryParameters: {'shop_id': shopId},
+        options: Options(headers: {'X-Idempotency-Key': idemKey}),
+        data: {
+          if (customerId != null && customerId.isNotEmpty)
+            'customer_id': customerId,
+          'round_off_type': roundAmount == 0
+              ? 'NONE'
+              : (billTotals.roundOff >= 0 ? '+' : '-'),
+          'round_off_amount': roundAmount,
+          'bill_discount_mode': 'AMOUNT',
+          'bill_discount_value': billTotals.billDiscountTotal,
+          'expected_subtotal': billTotals.subtotal,
+          'expected_discount_amount': billTotals.totalDiscountGiven,
+          'expected_final_amount': billTotals.payable,
+          // An explicit empty list means a registered customer bought on credit.
+          // Null asks the service to apply its default full CASH settlement.
+          'payment_splits': payments.isEmpty ? null : paidSplits,
+        },
       );
-    } on ApiException catch (e) {
-      if (!_isSessionError(e)) rethrow;
-      // Mirror Billing.tsx session expiration recovery.
-      activeSid = await initCartSession();
-      await _reserveCartItems(
-        sessionId: activeSid,
-        shopId: shopId,
-        items: items,
-      );
-      raw = await _apiClient.post(
-        ApiEndpoints.orders,
-        data: OrderDtoMapper.toCreateOrderPayload(
-          shopId: shopId,
-          sessionId: activeSid,
-          items: items,
-          billTotals: billTotals,
-          payments: payments,
-          customer: customer,
-          billingType: billingType,
-          includeGst: includeGst,
-        ),
-      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 422) {
+        _checkoutKeys.remove(activeSid);
+      }
+      rethrow;
     }
 
     final map = ApiResponseParser.extractMap(raw);
-    if (map != null && (map['items'] is List || map['calculation_infos'] is Map)) {
+    if (map != null &&
+        (map['items'] is List ||
+            map['id'] != null ||
+            map['order_id'] != null)) {
+      final unitsByLine = {
+        for (final item in items)
+          (item.inventoryId, item.variantId, item.batchNumber): item.unit,
+      };
+      final namesByProductId = {
+        for (final item in items)
+          if (item.inventoryId.trim().isNotEmpty && item.name.trim().isNotEmpty)
+            item.inventoryId: item.name.trim(),
+      };
       return OrderDtoMapper.fromBackendJson(
         map,
         fallbackCustomer: customer ?? CustomerModel.walkIn(),
+        fallbackItemUnit: (productId, variantId, batchName) =>
+            unitsByLine[(productId, variantId, batchName)],
+        fallbackItemName: (productId) => namesByProductId[productId],
       );
     }
 
-    final orderId = map?['id']?.toString() ??
-        map?['order_id']?.toString() ??
-        'ord-${DateTime.now().millisecondsSinceEpoch}';
-    final uiId = map?['ui_id']?.toString() ??
-        'ORD-${DateTime.now().year}-${(DateTime.now().millisecondsSinceEpoch % 100000).toString().padLeft(5, '0')}';
-
-    final paymentMap = <String, double>{};
-    for (final p in payments) {
-      if (p.amount > 0) {
-        paymentMap[p.mode.apiKey] =
-            (paymentMap[p.mode.apiKey] ?? 0.0) + p.amount;
-      }
-    }
-
-    final saleItems = items.map((cartItem) {
-      final lineCalc = billTotals.lines.cast<LineCalculationResult?>().firstWhere(
-            (l) =>
-                l != null &&
-                (l.id == cartItem.id || l.inventoryId == cartItem.inventoryId),
-            orElse: () => null,
-          );
-      final taxSplit = lineCalc == null
-          ? PricingCalculator.calculateTaxSplit(
-              cartItem.lineNetTotal,
-              cartItem.gstRate,
-            )
-          : null;
-      return SaleItemModel(
-        id: 'item-${cartItem.id}',
-        productId: cartItem.inventoryId,
-        name: cartItem.name,
-        barcode: cartItem.code,
-        quantity: cartItem.qty,
-        unitPrice: cartItem.price,
-        mrp: cartItem.mrp,
-        discountAmount: lineCalc != null
-            ? (lineCalc.productDiscountAmount +
-                lineCalc.lineDiscountAmount +
-                lineCalc.billDiscountShare)
-            : (cartItem.productDiscountAmount + cartItem.lineDiscountAmount),
-        finalInclusive: lineCalc?.finalInclusive ?? cartItem.lineNetTotal,
-        taxableValue: lineCalc?.taxableValue ?? taxSplit!.taxableValue,
-        gstRate: lineCalc?.gstRate ?? cartItem.gstRate,
-        gstAmount: lineCalc?.gstAmount ?? taxSplit!.gstAmount,
-        variantId: cartItem.variantId,
-        variantName: cartItem.variantName,
-        batchId: cartItem.batchId,
-        batchName: cartItem.batchNumber,
-        expiryDate: cartItem.expiryDate,
-        serialNumbers: cartItem.serialNumbers,
-        serialIds: cartItem.serialIds,
-        unit: cartItem.unit,
-        hsnCode: cartItem.hsnCode,
-      );
-    }).toList();
-
-    return SaleRecordModel(
-      id: orderId,
-      uiId: uiId,
-      date: DateTime.now(),
-      status: 'Completed',
-      origin: 'OFFLINE',
-      billingType: billingType.toUpperCase(),
-      customer: customer ?? CustomerModel.walkIn(),
-      items: saleItems,
-      calculationInfos: billTotals,
-      paymentInfos: paymentMap,
-      additionalInfos: {
-        'session_id': activeSid,
-        'billing_type': billingType.toUpperCase(),
-      },
-    );
+    throw StateError('Order Service checkout returned no order.');
   }
 }

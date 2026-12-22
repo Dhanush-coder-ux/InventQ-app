@@ -36,7 +36,7 @@ abstract class IOrderRepository {
     required String code,
   });
 
-  Future<OrderModel> verifyDeliveryPublic({
+  Future<OrderModel> verifyDeliveryFromLink({
     required String shopId,
     required String orderId,
     required String code,

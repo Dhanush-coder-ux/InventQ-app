@@ -9,7 +9,6 @@ import '../network/jwt_helper.dart';
 class AuthSessionTokens {
   final String? accessToken;
   final String? refreshToken;
-  final String? sessionId;
   final String? userId;
   final String? userEmail;
   final String? userName;
@@ -20,7 +19,6 @@ class AuthSessionTokens {
   const AuthSessionTokens({
     this.accessToken,
     this.refreshToken,
-    this.sessionId,
     this.userId,
     this.userEmail,
     this.userName,
@@ -39,7 +37,6 @@ class AuthSessionTokens {
   AuthSessionTokens copyWith({
     String? accessToken,
     String? refreshToken,
-    String? sessionId,
     String? userId,
     String? userEmail,
     String? userName,
@@ -51,7 +48,6 @@ class AuthSessionTokens {
     return AuthSessionTokens(
       accessToken: accessToken ?? this.accessToken,
       refreshToken: refreshToken ?? this.refreshToken,
-      sessionId: sessionId ?? this.sessionId,
       userId: userId ?? this.userId,
       userEmail: userEmail ?? this.userEmail,
       userName: userName ?? this.userName,
@@ -70,7 +66,6 @@ abstract class ITokenStorage {
   Future<void> saveTokens({
     required String accessToken,
     String? refreshToken,
-    String? sessionId,
     String? userId,
     String? email,
     String? name,
@@ -100,7 +95,6 @@ class SecureTokenStorage implements ITokenStorage {
     final values = await Future.wait([
       _storage.read(key: AppConstants.keyAuthToken),
       _storage.read(key: AppConstants.keyRefreshToken),
-      _storage.read(key: AppConstants.keySessionId),
       _storage.read(key: AppConstants.keyUserId),
       _storage.read(key: AppConstants.keyUserEmail),
       _storage.read(key: AppConstants.keyUserName),
@@ -112,13 +106,12 @@ class SecureTokenStorage implements ITokenStorage {
     return AuthSessionTokens(
       accessToken: _clean(values[0]),
       refreshToken: _clean(values[1]),
-      sessionId: _clean(values[2]),
-      userId: _clean(values[3]),
-      userEmail: _clean(values[4]),
-      userName: _clean(values[5]),
-      userRole: _clean(values[6]),
-      shopId: _cleanShopId(values[7]),
-      shopName: _clean(values[8]),
+      userId: _clean(values[2]),
+      userEmail: _clean(values[3]),
+      userName: _clean(values[4]),
+      userRole: _clean(values[5]),
+      shopId: _cleanShopId(values[6]),
+      shopName: _clean(values[7]),
     );
   }
 
@@ -126,7 +119,6 @@ class SecureTokenStorage implements ITokenStorage {
   Future<void> saveTokens({
     required String accessToken,
     String? refreshToken,
-    String? sessionId,
     String? userId,
     String? email,
     String? name,
@@ -142,8 +134,6 @@ class SecureTokenStorage implements ITokenStorage {
       _storage.write(key: AppConstants.keyAuthToken, value: accessToken),
       if (refreshToken != null && refreshToken.isNotEmpty)
         _storage.write(key: AppConstants.keyRefreshToken, value: refreshToken),
-      if (sessionId != null && sessionId.isNotEmpty)
-        _storage.write(key: AppConstants.keySessionId, value: sessionId),
       if (resolvedUserId != null)
         _storage.write(key: AppConstants.keyUserId, value: resolvedUserId),
       if (resolvedEmail != null)
@@ -189,7 +179,6 @@ class SecureTokenStorage implements ITokenStorage {
     await Future.wait([
       _storage.delete(key: AppConstants.keyAuthToken),
       _storage.delete(key: AppConstants.keyRefreshToken),
-      _storage.delete(key: AppConstants.keySessionId),
       _storage.delete(key: AppConstants.keyUserId),
       _storage.delete(key: AppConstants.keyUserEmail),
       _storage.delete(key: AppConstants.keyUserName),
@@ -225,7 +214,6 @@ class MemoryTokenStorage implements ITokenStorage {
   Future<void> saveTokens({
     required String accessToken,
     String? refreshToken,
-    String? sessionId,
     String? userId,
     String? email,
     String? name,
@@ -234,7 +222,6 @@ class MemoryTokenStorage implements ITokenStorage {
     _session = _session.copyWith(
       accessToken: accessToken,
       refreshToken: refreshToken ?? _session.refreshToken,
-      sessionId: sessionId ?? _session.sessionId,
       userId: userId ?? JwtHelper.extractUserId(accessToken) ?? _session.userId,
       userEmail: email ?? JwtHelper.extractEmail(accessToken) ?? _session.userEmail,
       userName: name ?? JwtHelper.extractName(accessToken) ?? _session.userName,

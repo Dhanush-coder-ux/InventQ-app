@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -184,21 +185,12 @@ class _CollectPaymentSheetState extends ConsumerState<CollectPaymentSheet> {
 
       if (mounted) {
         Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Collected ₹${amount.toStringAsFixed(2)} via $_paymentMethod',
-            ),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        ToastService.success('Collected ₹${amount.toStringAsFixed(2)} via $_paymentMethod');
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _submitting = false;
-          _errorText = e.toString().replaceFirst('Invalid argument(s): ', '');
-        });
+        setState(() => _submitting = false);
+        ToastService.error(e.toString().replaceFirst('Invalid argument(s): ', ''));
       }
     }
   }

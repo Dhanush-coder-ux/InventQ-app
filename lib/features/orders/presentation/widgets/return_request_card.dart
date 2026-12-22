@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -226,11 +227,7 @@ class ReturnRequestDecisions {
                         Navigator.of(ctx).pop();
                         onCompleted?.call();
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Return request rejected.'),
-                            ),
-                          );
+                          ToastService.info('Return request rejected.');
                         }
                       } catch (e) {
                         setLocalState(() {

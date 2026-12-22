@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/backend_export_sheet.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../data/models/order_filter_model.dart';
@@ -88,6 +89,18 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                             style: AppTypography.caption,
                           ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Export Orders',
+                      onPressed: () => BackendExportSheet.show(
+                        context,
+                        servicePath: '/orders',
+                        title: 'Export Orders',
+                      ),
+                      icon: const Icon(
+                        Icons.download_outlined,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                     IconButton(

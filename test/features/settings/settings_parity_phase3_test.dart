@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/core/network/interceptors/error_interceptor.dart';
 import 'package:mobile_app/features/auth/data/models/shop_model.dart';
 import 'package:mobile_app/features/employees/data/repositories/api_employee_repository.dart';
@@ -96,95 +97,74 @@ void main() {
       expect(shop.categories, isEmpty);
     });
 
-    test('saveGstConfig persists default_gst_rate and include_on_invoices (audit fix)', () async {
-      dynamic putPayload;
+    test('saveGstConfig PATCHes flat GST fields on the shop record', () async {
+      dynamic patchPayload;
       final repo = _buildApiRepo((req) async {
-        if (req.method == 'GET' && req.path == '/shops/by/shop_live_1') {
+        if (req.method == 'GET' && req.path == '/shops/shop_live_1') {
           return _jsonBody({
-            'data': {
-              'id': 'shop_live_1',
-              'name': 'Saravanas Stores',
-              'address': {'state': 'Tamil Nadu'},
-              'business_infos': {
-                'type': 'RETAIL',
-                'gst_infos': {
-                  'registered': true,
-                  'number': '33ABCDE1234F1Z5',
-                  'default_gst_rate': 12,
-                  'include_on_invoices': true,
-                },
-              },
-            },
+            'id': 'shop_live_1',
+            'name': 'Saravanas Stores',
+            'is_gst_registered': true,
+            'gst_number': '33ABCDE1234F1Z5',
           });
         }
-        if (req.method == 'PUT' && req.path == '/shops') {
-          putPayload = req.data;
-          return _jsonBody({'data': putPayload});
+        if (req.method == 'PATCH' && req.path == '/shops/shop_live_1') {
+          patchPayload = req.data;
+          return _jsonBody({'id': 'shop_live_1'});
         }
         return _jsonBody({'data': {}});
       });
 
       final loaded = await repo.getGstConfig();
-      expect(loaded.defaultGstRate, 12.0);
-      expect(loaded.includeGstOnInvoices, isTrue);
+      expect(loaded.isGstRegistered, isTrue);
+      expect(loaded.gstin, '33ABCDE1234F1Z5');
+      expect(loaded.defaultGstRate, 18.0);
 
       await repo.saveGstConfig(
-        loaded.copyWith(defaultGstRate: 5.0, includeGstOnInvoices: false),
+        loaded.copyWith(gstin: '29AAAAA0000A1Z5'),
       );
-      final sentGst = putPayload['business_infos']['gst_infos'] as Map;
-      expect(sentGst['default_gst_rate'], 5.0);
-      expect(sentGst['include_on_invoices'], isFalse);
+      expect(patchPayload['name'], 'Saravanas Stores');
+      expect(patchPayload['is_gst_registered'], isTrue);
+      expect(patchPayload['gst_number'], '29AAAAA0000A1Z5');
+      expect(patchPayload.containsKey('business_infos'), isFalse);
+      expect(patchPayload.containsKey('address'), isFalse);
     });
 
-    test('Shop Profile load, update, followers, and 2-step OTP deletion', () async {
+    test('Shop Profile load, flat PATCH update, followers map envelope & unsupported deletion', () async {
       final calls = <String>[];
-      dynamic deleteBody;
+      dynamic patchPayload;
       final repo = _buildApiRepo((req) async {
         calls.add('${req.method} ${req.path}');
-        if (req.method == 'GET' && req.path == '/shops/by/shop_live_1') {
+        if (req.method == 'GET' && req.path == '/shops/shop_live_1') {
           return _jsonBody({
-            'data': {
-              'id': 'shop_live_1',
-              'name': 'Saravanas Stores',
-              'categories': ['Groceries', 'Dairy'],
-              'address': {
-                'full_address': '10 Anna Salai',
-                'zip_code': '600002',
-                'landmark': 'Spencer Plaza',
-                'latitude': 13.0604,
-                'longitude': 80.2640,
-              },
-              'additional_infos': {
-                'tagline': 'Fresh Daily Goods',
-                'mobile_numbers': ['9876543210'],
-                'emails': ['care@saravanas.in'],
-              },
-              'business_infos': {
-                'gst_infos': {'registered': true, 'number': '33ABCDE1234F1Z5'},
-              },
-            },
+            'id': 'shop_live_1',
+            'name': 'Saravanas Stores',
+            'categories': ['Groceries', 'Dairy'],
+            'address': '10 Anna Salai',
+            'zip_code': '600002',
+            'landmark': 'Spencer Plaza',
+            'latitude': 13.0604,
+            'longitude': 80.2640,
+            'phone': '9876543210',
+            'tagline': 'Fresh Daily Goods',
+            'emails': ['care@saravanas.in'],
+            'is_gst_registered': true,
+            'gst_number': '33ABCDE1234F1Z5',
           });
+        }
+        if (req.method == 'PATCH' && req.path == '/shops/shop_live_1') {
+          patchPayload = req.data;
+          return _jsonBody({'id': 'shop_live_1'});
         }
         if (req.method == 'GET' &&
-            req.path == '/shops/followers/shop/shop_live_1') {
+            req.path == '/shops/shop_live_1/followers') {
           return _jsonBody({
-            'data': [
-              {
-                'id': 'f1',
-                'customer_name': 'Meera Nair',
-                'mobile': '9840011223',
-              },
+            'shop_id': 'shop_live_1',
+            'follower_count': 1,
+            'followers': [
+              {'customer_id': 'c1', 'followed_at': '2026-01-02T00:00:00Z'},
             ],
           });
-        }
-        if (req.method == 'POST' &&
-            req.path == '/shops/shop_live_1/request-deletion') {
-          return _jsonBody({'data': {'masked_email': 'c***@saravanas.in'}});
-        }
-        if (req.method == 'POST' &&
-            req.path == '/shops/shop_live_1/confirm-deletion') {
-          deleteBody = req.data;
-          return _jsonBody({'success': true});
         }
         return _jsonBody({'data': {}});
       });
@@ -199,52 +179,70 @@ void main() {
         profile.copyWith(tagline: 'Updated Tagline'),
         syncCategories: ['Groceries', 'Dairy'],
       );
-      expect(calls, contains('PUT /shops'));
-      expect(calls, contains('POST /utilities/shop-categories/shop_live_1'));
+      expect(calls, contains('PATCH /shops/shop_live_1'));
+      expect(calls, isNot(contains('PUT /shops')));
+      expect(calls, isNot(contains('POST /utilities/shop-categories/shop_live_1')));
+      expect(patchPayload['categories'], ['Groceries', 'Dairy']);
+      expect(patchPayload['category'], 'Groceries');
+      expect(patchPayload['address'], '10 Anna Salai');
 
       final followers = await repo.getShopFollowers();
-      expect(followers.single.name, 'Meera Nair');
+      expect(followers.single.id, 'c1');
+      expect(followers.single.followedAt, isNotNull);
 
-      final masked = await repo.requestShopDeletion();
-      expect(masked, 'c***@saravanas.in');
-
+      await expectLater(
+        repo.requestShopDeletion(),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+      );
       await expectLater(
         () => repo.confirmShopDeletion(otp: '123'),
         throwsArgumentError,
       );
-      await repo.confirmShopDeletion(otp: '654321', reason: 'Closing branch');
-      expect(deleteBody['otp'], '654321');
-      expect(deleteBody['reason'], 'Closing branch');
+      await expectLater(
+        repo.confirmShopDeletion(otp: '654321', reason: 'Closing branch'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+      );
     });
 
-    test('Dropdown Categories, Units + Sub-Units, Custom Fields & Printer Ping', () async {
+    test('Dropdown Categories, Units + Sub-Units, Custom Fields & Printer Ping follow utility contracts', () async {
       final paths = <String>[];
       dynamic createdUnitData;
       final repo = _buildApiRepo((req) async {
         paths.add('${req.method} ${req.path}');
-        if (req.method == 'POST' && req.path == '/utilities/shop-units') {
-          createdUnitData = req.data;
+        if (req.method == 'GET' && req.path == '/catalog/units') {
+          return _jsonBody([
+            {'code': 'box', 'name': 'Box', 'symbol': 'Box', 'sub_units': []},
+          ]);
         }
-        if (req.method == 'GET' && req.path == '/inventories/custom-fields/shop_live_1') {
+        if (req.method == 'POST' && req.path == '/catalog/units') {
+          createdUnitData = req.data;
           return _jsonBody({
-            'data': {
-              'items': [
-                {
-                  'id': 'cf1',
-                  'field_name': 'brand_warranty',
-                  'label_name': 'Brand Warranty',
-                  'type': 'number',
-                  'usage_count': 3,
-                  'has_values': true,
-                },
-              ],
-            },
+            'code': 'kg',
+            'name': 'Kilogram',
+            'symbol': 'Kg',
+            'sub_units': [],
           });
         }
-        if (req.method == 'POST' && req.path == '/printer/network-ping') {
-          return _jsonBody({'success': true, 'message': 'Printer online'});
+        if (req.method == 'GET' &&
+            req.path == '/custom-fields/definitions/shop/shop_live_1') {
+          return _jsonBody({
+            'shop_id': 'shop_live_1',
+            'count': 1,
+            'items': [
+              {
+                'id': 'cf1',
+                'field_name': 'Brand Warranty',
+                'field_key': 'brand_warranty',
+                'data_type': 'NUMBER',
+                'is_required': false,
+                'visible_online': false,
+                'options': [],
+                'is_active': true,
+              },
+            ],
+          });
         }
-        return _jsonBody({'data': []});
+        return _jsonBody([]);
       });
 
       await repo.createUnitItem(
@@ -252,26 +250,35 @@ void main() {
         shortName: 'Kg',
         subUnits: const [CatalogUnitSubUnit(name: '500g', factor: 0.5)],
       );
+      expect(createdUnitData['code'], 'kg');
+      expect(createdUnitData['symbol'], 'Kg');
       expect(createdUnitData['sub_units'], [
-        {'name': '500g', 'factor': 0.5},
+        {'sub_unit_code': '500g', 'conversion_factor': 0.5},
       ]);
 
       final fields = await repo.getCustomFields(CustomFieldScope.product);
-      expect(fields.single.isInUse, isTrue);
+      expect(fields.single.labelName, 'Brand Warranty');
+      expect(fields.single.fieldName, 'brand_warranty');
+      expect(fields.single.type, 'number');
 
-      await repo.createCustomField(
-        CustomFieldScope.purchase,
-        const CustomFieldDefinition(
-          id: '',
-          fieldName: '',
-          labelName: 'Vehicle Number',
+      await expectLater(
+        repo.createCustomField(
+          CustomFieldScope.purchase,
+          const CustomFieldDefinition(
+            id: '',
+            fieldName: '',
+            labelName: 'Vehicle Number',
+          ),
         ),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
       );
-      expect(paths, contains('POST /purchase-fields'));
+      expect(paths, isNot(contains('POST /purchase-fields')));
 
-      final ping = await repo.pingNetworkPrinter(host: '192.168.1.50', port: 9100);
-      expect(ping.success, isTrue);
-      expect(ping.message, 'Printer online');
+      await expectLater(
+        repo.pingNetworkPrinter(host: '192.168.1.50', port: 9100),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
+      );
+      expect(paths, isNot(contains('POST /printer/network-ping')));
     });
 
     test('Invoice Templates & Keyboard Shortcuts persist cleanly', () async {
@@ -299,79 +306,79 @@ void main() {
       );
     });
 
-    test('Activity Log sends exclude_system=true, resolves UUID names & Razorpay verify flow', () async {
+    test('Activity Log uses the shop activity endpoint & subscription mutations are unsupported', () async {
       final calls = <String>[];
       Map<String, dynamic>? logQuery;
       final repo = _buildApiRepo((req) async {
         calls.add('${req.method} ${req.path}');
-        if (req.path == '/utilities/shop-categories') {
-          return _jsonBody({
-            'data': [{'id': 'cat_uuid_1', 'name': 'Smartphones'}],
-          });
-        }
-        if (req.path == '/utilities/activity-logs/shop_live_1') {
+        if (req.path == '/activity-logs/shop/shop_live_1') {
           logQuery = Map<String, dynamic>.from(req.queryParameters);
           return _jsonBody({
-            'data': [
+            'shop_id': 'shop_live_1',
+            'count': 1,
+            'items': [
               {
                 'id': 'l1',
-                'user_name': 'Karthik',
-                'user_role': 'admin',
-                'service': 'ORDER',
-                'action': 'CREATED',
+                'actor_name': 'Karthik',
+                'actor_role': 'admin',
+                'service_name': 'order',
+                'action': 'CREATE',
                 'entity_type': 'SALES_ORDER',
-                'entity_name': 'BIL-0042',
-                'description': 'Completed bill',
+                'entity_ui_id': 'BIL-0042',
+                'summary': 'Completed bill',
                 'created_at': '2026-11-26T10:00:00Z',
-                'changes': [
-                  {
-                    'field': 'category_id',
-                    'old_value': 'cat_uuid_1',
-                    'new_value': 'Audio',
-                  },
-                ],
+                'details': {
+                  'entity_name': 'BIL-0042',
+                  'changes': [
+                    {
+                      'field': 'category',
+                      'old_value': 'cat_uuid_1',
+                      'new_value': 'Audio',
+                    },
+                  ],
+                },
               },
             ],
           });
-        }
-        if (req.path == '/shops/subscriptions/razorpay/create-order') {
-          return _jsonBody({
-            'order_id': 'order_rzp_99',
-            'key_id': 'rzp_test_1',
-            'amount_in_paise': 350000,
-            'mock_payment': true,
-          });
-        }
-        if (req.path == '/shops/subscriptions/razorpay/verify-payment') {
-          return _jsonBody({'status': 'active'});
         }
         return _jsonBody({'data': {}});
       });
 
       final logs = await repo.getAuditLogs(actionFilter: AuditActionFilter.sales);
-      expect(logQuery?['exclude_system'], 'true');
       expect(logQuery?['limit'], 200);
+      expect(logQuery?['offset'], 0);
+      expect(logQuery?.containsKey('exclude_system'), isFalse);
+      expect(logQuery?.containsKey('q'), isFalse);
       expect(logs.single.isSalesEvent, isTrue);
-      expect(logs.single.diffs.single.beforeValue, 'Smartphones');
+      expect(logs.single.diffs.single.beforeValue, 'cat_uuid_1');
+      expect(logs.single.diffs.single.afterValue, 'Audio');
 
-      final order = await repo.createRazorpayOrder(
-        planId: 'basic',
-        cycle: SubscriptionCycle.annual,
-        addons: {'extra_user': 1},
+      await expectLater(
+        repo.createRazorpayOrder(
+          planId: 'basic',
+          cycle: SubscriptionCycle.annual,
+          addons: {'extra_user': 1},
+        ),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
       );
-      expect(order.orderId, 'order_rzp_99');
-
-      await repo.verifyRazorpayPayment(
-        planId: 'basic',
-        cycle: SubscriptionCycle.annual,
-        addons: {'extra_user': 1},
-        orderId: order.orderId,
-        paymentId: 'pay_test_1',
-        signature: 'sig_test_1',
+      await expectLater(
+        repo.verifyRazorpayPayment(
+          planId: 'basic',
+          cycle: SubscriptionCycle.annual,
+          addons: {'extra_user': 1},
+          orderId: 'order_rzp_99',
+          paymentId: 'pay_test_1',
+          signature: 'sig_test_1',
+        ),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
       );
       expect(
         calls,
-        contains('POST /shops/subscriptions/razorpay/verify-payment'),
+        isNot(contains('POST /shops/subscriptions/razorpay/create-order')),
+      );
+      expect(
+        calls,
+        isNot(contains('POST /shops/subscriptions/razorpay/verify-payment')),
       );
     });
   });

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../dashboard/data/providers/list_analytics.dart';
 import '../../../customers/data/models/custom_field.dart';
 import '../../../settings/data/providers/settings_providers.dart';
 import '../models/supplier_ledger_model.dart';
@@ -18,22 +19,26 @@ final suppliersListProvider = FutureProvider<List<SupplierModel>>((ref) async {
 class SupplierDirectoryStats {
   final int totalCount;
   final int outstandingCount;
-  final double totalPayablesDue;
 
   const SupplierDirectoryStats({
     required this.totalCount,
     required this.outstandingCount,
-    required this.totalPayablesDue,
   });
 }
 
 final supplierDirectoryStatsProvider = FutureProvider<SupplierDirectoryStats>((ref) async {
   final repo = ref.watch(supplierRepositoryProvider);
+  final analytics = await loadListAnalytics(ref, 'supplier');
+  if (analytics != null) {
+    return SupplierDirectoryStats(
+      totalCount: analyticsMetric(analytics, 'total_suppliers').toInt(),
+      outstandingCount: analyticsMetric(analytics, 'suppliers_with_outstanding').toInt(),
+    );
+  }
   final all = await repo.getSuppliers();
   return SupplierDirectoryStats(
     totalCount: all.length,
     outstandingCount: all.where((s) => s.hasOutstanding).length,
-    totalPayablesDue: all.fold<double>(0.0, (sum, s) => sum + s.outstanding),
   );
 });
 

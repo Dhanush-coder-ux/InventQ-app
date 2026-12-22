@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -112,18 +113,14 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
 
     final lower = trimmed.toLowerCase();
     if (_newSerials.any((s) => s.toLowerCase() == lower)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Serial number already added')),
-      );
+      ToastService.info('Serial number already added');
       return;
     }
 
     final prod = _selectedProduct;
     if (prod != null &&
         prod.serials.any((s) => s.serialNumber.toLowerCase() == lower)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Serial "$trimmed" already exists in stock')),
-      );
+      ToastService.info('Serial "$trimmed" already exists in stock');
       return;
     }
 
@@ -133,9 +130,7 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
           q.serialNumbers.any((s) => s.toLowerCase() == lower),
     );
     if (inQueue) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Serial "$trimmed" is already in the adjustment batch')),
-      );
+      ToastService.info('Serial "$trimmed" is already in the adjustment batch');
       return;
     }
 
@@ -164,37 +159,23 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
 
   StockAdjustmentItem? _validateAndBuildCurrentItem() {
     if (_selectedProduct == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a product first')),
-      );
+      ToastService.warning('Please select a product first');
       return null;
     }
 
     if (_selectedProduct!.hasBatches && _selectedProduct!.batches.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Batch-tracked product has no batches available for adjustment'),
-        ),
-      );
+      ToastService.info('Batch-tracked product has no batches available for adjustment');
       return null;
     }
 
     if (_quantity <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Quantity must be greater than zero')),
-      );
+      ToastService.info('Quantity must be greater than zero');
       return null;
     }
 
     if (_adjustmentType == StockAdjustmentType.decrement &&
         _quantity > _currentEffectiveStock) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Cannot decrement more than current available stock (${_currentEffectiveStock.toInt()})',
-          ),
-        ),
-      );
+      ToastService.warning('Cannot decrement more than current available stock (${_currentEffectiveStock.toInt()})');
       return null;
     }
 
@@ -202,24 +183,12 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
       final targetCount = _quantity.toInt();
       if (_adjustmentType == StockAdjustmentType.increment) {
         if (_newSerials.length != targetCount) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Please enter exactly $targetCount serial numbers (currently ${_newSerials.length})',
-              ),
-            ),
-          );
+          ToastService.warning('Please enter exactly $targetCount serial numbers (currently ${_newSerials.length})');
           return null;
         }
       } else {
         if (_selectedExistingSerials.length != targetCount) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Please select exactly $targetCount serial numbers to remove (currently ${_selectedExistingSerials.length})',
-              ),
-            ),
-          );
+          ToastService.warning('Please select exactly $targetCount serial numbers to remove (currently ${_selectedExistingSerials.length})');
           return null;
         }
       }
@@ -302,14 +271,11 @@ class _StockAdjustmentScreenState extends ConsumerState<StockAdjustmentScreen> {
       final msg = items.length == 1
           ? 'Successfully adjusted stock for ${items.first.productName}!'
           : 'Successfully posted ${items.length} stock adjustments!';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ToastService.success(msg);
       context.pop();
+    } else if (mounted) {
+      final error = ref.read(stockAdjustmentControllerProvider).error;
+      ToastService.error(error?.toString() ?? 'Could not save the stock adjustment.');
     }
   }
 

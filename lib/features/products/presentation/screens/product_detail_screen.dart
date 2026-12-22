@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -69,16 +71,12 @@ class ProductDetailScreen extends ConsumerWidget {
         .deleteProduct(product.id);
     if (!context.mounted) return;
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Product deleted successfully')),
-      );
+      ToastService.success('Product deleted successfully');
       context.pop();
     } else {
       final err = ref.read(productActionControllerProvider).errorMessage ??
           'Failed to delete product';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err), backgroundColor: AppColors.error),
-      );
+      ToastService.error(err);
     }
   }
 
@@ -89,7 +87,7 @@ class ProductDetailScreen extends ConsumerWidget {
     CustomFieldDefinition def,
     String currentVal,
   ) async {
-    final ctrl = TextEditingController(text: currentVal);
+    var textValue = currentVal;
     var boolVal = currentVal.toLowerCase() == 'true';
     String dropdownVal = currentVal;
     try {
@@ -117,8 +115,9 @@ class ProductDetailScreen extends ConsumerWidget {
                     if (v != null) setModalState(() => dropdownVal = v);
                   },
                 ),
-              _ => TextField(
-                  controller: ctrl,
+              _ => TextFormField(
+                  initialValue: currentVal,
+                  onChanged: (value) => textValue = value,
                   keyboardType: def.type == 'number'
                       ? const TextInputType.numberWithOptions(decimal: true)
                       : TextInputType.text,
@@ -141,7 +140,7 @@ class ProductDetailScreen extends ConsumerWidget {
                       def.options.contains(dropdownVal)
                           ? dropdownVal
                           : def.options.first,
-                    _ => ctrl.text.trim(),
+                    _ => textValue.trim(),
                   };
                   Navigator.of(ctx).pop(out);
                 },
@@ -156,12 +155,12 @@ class ProductDetailScreen extends ConsumerWidget {
           .read(productActionControllerProvider.notifier)
           .saveCustomFieldValues(product.id, {def.id: savedVal});
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Updated ${def.labelName}')),
-        );
+        ToastService.success('Updated ${def.labelName}');
       }
-    } finally {
-      ctrl.dispose();
+    } catch (error) {
+      if (context.mounted) {
+        ToastService.error('Could not update ${def.labelName}: $error');
+      }
     }
   }
 
@@ -218,6 +217,7 @@ class ProductDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDemo = ref.watch(appDataModeProvider) == DataSourceMode.mock;
     final productAsync = ref.watch(productDetailProvider(productId));
 
     return productAsync.when(
@@ -265,7 +265,7 @@ class ProductDetailScreen extends ConsumerWidget {
                   tooltip: 'Edit Product',
                   onPressed: () => context.push('/products/${product.id}/edit'),
                 ),
-                IconButton(
+                if (isDemo) IconButton(
                   icon: const Icon(Icons.delete_outline, color: AppColors.error),
                   tooltip: 'Delete Product',
                   onPressed: () => _confirmDelete(context, ref, product),

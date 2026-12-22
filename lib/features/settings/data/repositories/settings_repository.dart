@@ -299,24 +299,25 @@ class MockSettingsRepository implements ISettingsRepository {
     final now = DateTime.now();
 
     _idPrefixes = const [
-      IdPrefixConfig(moduleId: 'purchase', label: 'Purchase', prefix: 'PUR', startFrom: 1),
-      IdPrefixConfig(
-        moduleId: 'stock_movement',
-        label: 'Stock Movement',
-        prefix: 'SMV',
-        startFrom: 1,
-      ),
+      IdPrefixConfig(moduleId: 'product', label: 'Product', prefix: 'PROD', startFrom: 1),
       IdPrefixConfig(
         moduleId: 'inventory',
         label: 'Inventory Adjustment',
         prefix: 'INV',
         startFrom: 1,
       ),
-      IdPrefixConfig(moduleId: 'customer', label: 'Customer', prefix: 'CUS', startFrom: 1),
+      IdPrefixConfig(
+        moduleId: 'stock_movement',
+        label: 'Stock Movement',
+        prefix: 'STK',
+        startFrom: 1,
+      ),
+      IdPrefixConfig(moduleId: 'purchase', label: 'Purchase', prefix: 'PUR', startFrom: 1),
+      IdPrefixConfig(moduleId: 'customer', label: 'Customer', prefix: 'CUST', startFrom: 1),
       IdPrefixConfig(moduleId: 'supplier', label: 'Supplier', prefix: 'SUP', startFrom: 1),
       IdPrefixConfig(moduleId: 'employee', label: 'Employee', prefix: 'EMP', startFrom: 1),
       IdPrefixConfig(moduleId: 'order', label: 'Order', prefix: 'ORD', startFrom: 1),
-      IdPrefixConfig(moduleId: 'billing', label: 'Billing', prefix: 'BIL', startFrom: 1),
+      IdPrefixConfig(moduleId: 'shop', label: 'Shop', prefix: 'SHOP', startFrom: 1),
     ];
 
     const plans = [

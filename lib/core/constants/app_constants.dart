@@ -8,7 +8,6 @@ class AppConstants {
   // Storage Keys
   static const String keyAuthToken = 'auth_token';
   static const String keyRefreshToken = 'refresh_token';
-  static const String keySessionId = 'session_id';
   static const String keyUserId = 'user_id';
   static const String keyUserEmail = 'user_email';
   static const String keyUserName = 'user_name';

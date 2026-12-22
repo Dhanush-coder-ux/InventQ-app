@@ -470,6 +470,9 @@ class MockProductRepository implements IProductRepository {
     List<ProductModel> list = List.from(_products);
 
     if (filter != null) {
+      if (filter.excludeNonTracking) {
+        list = list.where((p) => p.trackStock).toList();
+      }
       if (filter.query.isNotEmpty) {
         final q = filter.query.toLowerCase();
         list = list.where((p) {

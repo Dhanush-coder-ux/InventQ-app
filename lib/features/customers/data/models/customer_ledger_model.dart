@@ -1,5 +1,6 @@
 enum CustomerFilter {
   all('All'),
+  active('Active'),
   outstanding('Has Outstanding'),
   cleared('Cleared'),
   creditEnabled('Credit Enabled');

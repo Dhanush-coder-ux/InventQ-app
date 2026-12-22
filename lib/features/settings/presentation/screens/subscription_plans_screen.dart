@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -359,14 +360,7 @@ class _SubscriptionPlansScreenState
 
   void _adjustAddonQty(SubscriptionAddonItem addon, int delta) {
     if (!addon.isEligible) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            addon.eligibilityNote ??
-                '${addon.name} is not eligible on the current selection.',
-          ),
-        ),
-      );
+      ToastService.info(addon.eligibilityNote ?? '${addon.name} is not eligible on the current selection.');
       return;
     }
     setState(() {
@@ -427,20 +421,10 @@ class _SubscriptionPlansScreenState
       ref.read(settingsDataVersionProvider.notifier).state++;
       ref.read(employeeDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            currentlyCancelling
-                ? 'Auto-renewal resumed.'
-                : 'Auto-renewal turned off.',
-          ),
-        ),
-      );
+      ToastService.info(currentlyCancelling ? 'Auto-renewal resumed.' : 'Auto-renewal turned off.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
-      );
+      ToastService.error('$e');
     } finally {
       if (mounted) setState(() => _busyCancel = false);
     }
@@ -454,17 +438,10 @@ class _SubscriptionPlansScreenState
       ref.read(settingsDataVersionProvider.notifier).state++;
       ref.read(employeeDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('14-day Free Trial activated!'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('14-day Free Trial activated!');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
-      );
+      ToastService.error('$e');
     } finally {
       if (mounted) setState(() => _busyTrial = false);
     }
@@ -493,27 +470,12 @@ class _SubscriptionPlansScreenState
       });
       ref.read(settingsDataVersionProvider.notifier).state++;
       ref.read(employeeDataVersionProvider.notifier).state++;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${summary.targetPlan.name} verified & activated.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success('${summary.targetPlan.name} verified & activated.');
     } else if (outcome == 'cancelled') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Checkout cancelled. No charges were applied.'),
-        ),
-      );
+      ToastService.info('Checkout cancelled. No charges were applied.');
     } else if (outcome == 'pending') {
       ref.read(settingsDataVersionProvider.notifier).state++;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Payment order remains pending verification. Complete server confirmation once payment finishes.',
-          ),
-        ),
-      );
+      ToastService.info('Payment order remains pending verification. Complete server confirmation once payment finishes.');
     }
   }
 

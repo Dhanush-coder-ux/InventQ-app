@@ -266,6 +266,7 @@ class MockBillingRepository implements IBillingRepository {
   Future<CustomerModel> createCustomer({
     required String name,
     required String phone,
+    required String city,
     String? email,
     double creditLimit = 0.0,
   }) async {
@@ -276,6 +277,7 @@ class MockBillingRepository implements IBillingRepository {
         name: name.trim(),
         phone: phone.trim(),
         email: email,
+        address: cust.CustomerAddress(city: city.trim()),
         creditInfo: cust.CreditInfo(
           enabled: creditLimit > 0,
           limit: creditLimit,

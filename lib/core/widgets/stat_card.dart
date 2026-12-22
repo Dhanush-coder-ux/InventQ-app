@@ -14,6 +14,8 @@ class StatCard extends StatelessWidget {
   final String? trendText;
   final bool isTrendPositive;
   final VoidCallback? onTap;
+  final bool isSelected;
+  final int titleMaxLines;
 
   const StatCard({
     super.key,
@@ -26,6 +28,8 @@ class StatCard extends StatelessWidget {
     this.trendText,
     this.isTrendPositive = true,
     this.onTap,
+    this.isSelected = false,
+    this.titleMaxLines = 1,
   });
 
   @override
@@ -35,6 +39,7 @@ class StatCard extends StatelessWidget {
 
     return AppCard(
       onTap: onTap,
+      borderColor: isSelected ? effectiveIconColor : AppColors.border,
       padding: AppSpacing.cardPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -49,7 +54,7 @@ class StatCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.2,
                   ),
-                  maxLines: 1,
+                  maxLines: titleMaxLines,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

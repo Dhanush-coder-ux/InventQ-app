@@ -232,7 +232,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       if (userId.isNotEmpty) 'user_id': userId,
     });
     final res = await _apiClient.postMultipart(
-      ApiEndpoints.shopsUploadImages,
+      ApiEndpoints.shopImages(shopId),
       formData: formData,
     );
     final map = ApiResponseParser.extractMap(res);
@@ -639,7 +639,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       );
     }
     await _apiClient.put(
-      ApiEndpoints.inventories,
+      ApiEndpoints.inventory,
       data: <String, dynamic>{
         'id': productId,
         'shop_id': shopId,
@@ -664,7 +664,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
         continue;
       }
       await _apiClient.put(
-        ApiEndpoints.inventories,
+        ApiEndpoints.inventory,
         data: <String, dynamic>{
           'id': pid,
           'shop_id': shopId,
@@ -716,7 +716,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
           };
 
     await _apiClient.put(
-      ApiEndpoints.inventories,
+      ApiEndpoints.inventory,
       data: <String, dynamic>{
         'id': productId,
         'shop_id': shopId,
@@ -740,7 +740,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
   }) async {
     final shopId = _requireShopId();
     final res = await _apiClient.get(
-      '${ApiEndpoints.digitalStore}/shops/$shopId/reviews',
+      ApiEndpoints.shopReviews(shopId),
       queryParameters: const <String, dynamic>{'limit': 100, 'offset': 0},
     );
     final q = query.trim().toLowerCase();
@@ -763,7 +763,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     final shopId = _requireShopId();
     try {
       final res = await _apiClient.get(
-        '${ApiEndpoints.digitalStore}/shops/$shopId/reviews/summary',
+        '${ApiEndpoints.shopReviews(shopId)}/summary',
       );
       final map = ApiResponseParser.extractMap(res);
       if (map != null) {

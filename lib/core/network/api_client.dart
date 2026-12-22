@@ -17,7 +17,7 @@ class ApiClient {
 
   Dio get rawDio => _dio;
 
-  /// Resolves an image MIME type accepted by `Hyperlocal-Utility-Service`
+  /// Resolves an image MIME type accepted by `inventq-utility-service`
   /// (`image/jpeg`, `image/png`, `image/webp`) from a local file path.
   static DioMediaType imageMediaTypeForPath(String path) {
     final lower = path.trim().toLowerCase();
@@ -155,10 +155,7 @@ class ApiClient {
         data: data,
         queryParameters: _cleanQuery(queryParameters),
         cancelToken: cancelToken,
-        options: Options(
-          method: method,
-          responseType: ResponseType.bytes,
-        ),
+        options: Options(method: method, responseType: ResponseType.bytes),
       );
       return Uint8List.fromList(response.data ?? const <int>[]);
     } on DioException catch (e) {
@@ -203,7 +200,9 @@ final refreshDioProvider = Provider<Dio>((ref) {
 
 /// Broadcasts an event whenever token refresh fails permanently and the local
 /// session is cleared, allowing [AuthController] to react without circular deps.
-final sessionExpiredControllerProvider = Provider<StreamController<void>>((ref) {
+final sessionExpiredControllerProvider = Provider<StreamController<void>>((
+  ref,
+) {
   final controller = StreamController<void>.broadcast();
   ref.onDispose(controller.close);
   return controller;
@@ -242,21 +241,27 @@ final dioProvider = Provider<Dio>((ref) {
     AuthContextInterceptor(
       storage: storage,
       refreshDio: refreshDio,
-      config: config,
       retryClientProvider: () => dio,
       onSessionExpired: onExpired,
     ),
     ErrorInterceptor(),
     if (config.enableHttpLogging)
-      LogInterceptor(
-        requestHeader: false,
-        requestBody: false,
-        responseHeader: false,
-        responseBody: false,
-        error: true,
-        logPrint: (obj) => debugPrint(obj.toString()),
+      InterceptorsWrapper(
+        onResponse: (response, handler) {
+          debugPrint(
+            'Gateway ${response.requestOptions.method}: ${response.statusCode}',
+          );
+          handler.next(response);
+        },
+        onError: (error, handler) {
+          debugPrint(
+            'Gateway ${error.requestOptions.method}: ${error.response?.statusCode ?? error.type.name}',
+          );
+          handler.next(error);
+        },
       ),
   ]);
+  ref.onDispose(() => dio.close(force: true));
 
   return dio;
 });

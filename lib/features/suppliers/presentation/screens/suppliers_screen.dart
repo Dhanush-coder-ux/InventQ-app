@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/backend_export_sheet.dart';
 import '../../../../core/widgets/bulk_selection_bar.dart';
 import '../../../../core/widgets/excel_import_sheet.dart';
 import '../../../../core/widgets/stat_card.dart';
@@ -28,9 +30,6 @@ class SuppliersScreen extends ConsumerStatefulWidget {
 }
 
 class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
-  static final _inr =
-      NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
-
   bool _selectionMode = false;
   bool _bulkDeleting = false;
   final Set<String> _selectedIds = {};
@@ -58,18 +57,11 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
           _selectedIds.clear();
           _selectionMode = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Deleted $count supplier(s).')),
-        );
+        ToastService.success('Deleted $count supplier(s).');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Bulk delete failed: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error('Bulk delete failed: $e');
       }
     } finally {
       if (mounted) setState(() => _bulkDeleting = false);
@@ -88,6 +80,15 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
       appBar: AppBar(
         title: const Text('Suppliers & Vendors'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.download_outlined),
+            tooltip: 'Export Suppliers',
+            onPressed: () => BackendExportSheet.show(
+              context,
+              servicePath: '/suppliers',
+              title: 'Export Suppliers',
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.upload_file_outlined),
             tooltip: 'Bulk Import',
@@ -168,12 +169,12 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: StatCard(
-                      title: 'Payables Due',
-                      value: _inr.format(stats.totalPayablesDue),
+                      title: 'Outstanding Due',
+                      value: '${stats.outstandingCount}',
                       icon: Icons.account_balance_wallet_outlined,
                       iconColor: AppColors.error,
                       iconBgColor: AppColors.errorBg,
-                      subtitle: '${stats.outstandingCount} with balance',
+                      subtitle: 'Suppliers with unpaid balances',
                       onTap: () => ref.read(supplierFilterProvider.notifier).state =
                           filter.copyWith(
                         status: filter.status == SupplierStatusFilter.outstanding

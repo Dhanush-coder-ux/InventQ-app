@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -47,7 +48,10 @@ class DashboardHeader extends ConsumerWidget {
                   onTap: () => ShopSwitcherSheet.show(context),
                   borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceSubtle,
                       borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
@@ -85,33 +89,12 @@ class DashboardHeader extends ConsumerWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
 
-              // Sync Analytics button (React Analytics Sync parity)
               IconButton(
                 icon: const Icon(Icons.sync_rounded, size: 20),
                 color: AppColors.primary,
-                tooltip: 'Sync Analytics',
-                onPressed: () async {
-                  try {
-                    await ref.read(dashboardControllerProvider.notifier).sync();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Sync started in background. You will receive a notification when finished.',
-                        ),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  } catch (e) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Sync failed: $e'),
-                        backgroundColor: AppColors.error,
-                      ),
-                    );
-                  }
-                },
+                tooltip: 'Refresh analytics',
+                onPressed: () =>
+                    ref.read(dashboardControllerProvider.notifier).refresh(),
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.surfaceSubtle,
                   shape: RoundedRectangleBorder(
@@ -129,12 +112,7 @@ class DashboardHeader extends ConsumerWidget {
                 tooltip: 'Refresh Dashboard',
                 onPressed: () {
                   ref.read(dashboardControllerProvider.notifier).refresh();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Dashboard data refreshed'),
-                      duration: Duration(seconds: 1),
-                    ),
-                  );
+                  ToastService.info('Dashboard data refreshed', duration: Duration(seconds: 1));
                 },
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.surfaceSubtle,
@@ -151,14 +129,19 @@ class DashboardHeader extends ConsumerWidget {
                 clipBehavior: Clip.none,
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.notifications_none_rounded, size: 20),
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 20,
+                    ),
                     color: AppColors.textPrimary,
                     tooltip: 'Notifications',
                     onPressed: () => context.push('/notifications'),
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceSubtle,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                        borderRadius: BorderRadius.circular(
+                          AppSpacing.radiusSm,
+                        ),
                         side: BorderSide(color: AppColors.borderLight),
                       ),
                     ),
@@ -206,7 +189,9 @@ class DashboardHeader extends ConsumerWidget {
                   children: [
                     Text(
                       '${_getGreeting()}, $userName',
-                      style: AppTypography.h2.copyWith(color: AppColors.textPrimary),
+                      style: AppTypography.h2.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

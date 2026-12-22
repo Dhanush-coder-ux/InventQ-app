@@ -1,9 +1,10 @@
+import 'dart:math';
+import 'package:dio/dio.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../../../products/data/models/product_filter.dart';
-import '../../../products/data/models/product_model.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../../utils/stock_calculator.dart';
 import '../mappers/inventory_dto_mapper.dart';
@@ -13,9 +14,9 @@ import '../models/stock_item_model.dart';
 import '../models/stock_movement_model.dart';
 import 'inventory_repository.dart';
 
-/// Live HTTP implementation of [IInventoryRepository] wired to
-/// `Hyperlocal-Inventory-Service` (via [IProductRepository]) and
-/// `Hyperlocal-StockAdjMov-Service` (`/stockmovadj/*` & `/stockmovadj/cart/*`).
+/// Live HTTP implementation of [IInventoryRepository] backed by
+/// `inventq-inventory-service` (stock via [IProductRepository]) and
+/// `inventq-stockmovement-service` (`/stock-movements/*` ledger & adjustments).
 class ApiInventoryRepository implements IInventoryRepository {
   final ApiClient _apiClient;
   final IProductRepository _productRepository;
@@ -66,7 +67,8 @@ class ApiInventoryRepository implements IInventoryRepository {
             item.category.toLowerCase() != filter.category.toLowerCase()) {
           return false;
         }
-        if (filter.stockStatus != null && item.stockStatus != filter.stockStatus) {
+        if (filter.stockStatus != null && item.stockStatus != filter.stockStatus &&
+            !(filter.stockStatus == StockStatusType.outOfStock && item.stockStatus == StockStatusType.neverStocked)) {
           return false;
         }
         if (filter.location != 'All Locations' &&
@@ -113,35 +115,11 @@ class ApiInventoryRepository implements IInventoryRepository {
     return product == null ? null : InventoryDtoMapper.stockItemFromProduct(product);
   }
 
-  String _movementTypeToApi(MovementType type) {
-    switch (type) {
-      case MovementType.opening:
-        return 'OPENING';
-      case MovementType.purchase:
-        return 'PURCHASE';
-      case MovementType.poPurchase:
-        return 'PO_PURCHASE';
-      case MovementType.purchaseUpdate:
-        return 'PURCHASE_UPDATE';
-      case MovementType.purchaseCancel:
-        return 'PURCHASE_CANCEL';
-      case MovementType.sales:
-        return 'SALES';
-      case MovementType.saleReturn:
-        return 'SALE_RETURN';
-      case MovementType.transfer:
-        return 'TRANSFER';
-      case MovementType.stockAdjustment:
-        return 'ADJUSTMENT';
-      case MovementType.production:
-        return 'PRODUCTION';
-    }
-  }
-
-  String _formatYmd(DateTime d) {
-    final m = d.month.toString().padLeft(2, '0');
-    final day = d.day.toString().padLeft(2, '0');
-    return '${d.year}-$m-$day';
+  String _newIdempotencyKey() {
+    final rand = Random.secure();
+    final suffix =
+        List.generate(8, (_) => rand.nextInt(36).toRadixString(36)).join();
+    return 'mob-${DateTime.now().microsecondsSinceEpoch}-$suffix';
   }
 
   @override
@@ -149,25 +127,28 @@ class ApiInventoryRepository implements IInventoryRepository {
     MovementFilterModel? filter,
   }) async {
     final shopId = _requireShopId();
-    final q = (filter?.searchQuery ?? '').trim();
 
     final raw = await _apiClient.get(
-      '${ApiEndpoints.stockMovAdj}/by/shop/$shopId',
-      queryParameters: {
-        'limit': '100',
-        'offset': '1',
-        if (q.isNotEmpty) 'q': q,
-        if (filter?.movementType != null)
-          'type': _movementTypeToApi(filter!.movementType!),
-        if (filter?.fromDate != null)
-          'from_date': _formatYmd(filter!.fromDate!),
-        if (filter?.toDate != null) 'to_date': _formatYmd(filter!.toDate!),
-      },
+      ApiEndpoints.stockMovementsByShop(shopId),
+      queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
     );
 
-    final rawDocs = ApiResponseParser.extractList(raw);
-    final records = rawDocs
-        .expand(InventoryDtoMapper.stockMovementsFromBackendJson)
+    final productLookup = <String, ({String name, String sku})>{};
+    try {
+      for (final p in await _productRepository.getProducts()) {
+        productLookup[p.id] = (name: p.name, sku: p.sku);
+      }
+    } catch (_) {
+      // Name/SKU enrichment only; the ledger record itself is still returned.
+    }
+
+    final records = ApiResponseParser.extractList(raw)
+        .expand(
+          (doc) => InventoryDtoMapper.stockMovementsFromBackendJson(
+            doc,
+            productLookup: productLookup,
+          ),
+        )
         .toList();
 
     return _applyMovementFilter(records, filter);
@@ -176,27 +157,19 @@ class ApiInventoryRepository implements IInventoryRepository {
   @override
   Future<StockMovementRecord?> getStockMovementById(String id) async {
     final shopId = _requireShopId();
-    final parts = id.split('_');
-    final baseId = parts.first;
+    final baseId = id.split('_').first;
     try {
       final raw = await _apiClient.get(
-        '${ApiEndpoints.stockMovAdj}/by/id/$shopId/$baseId',
+        ApiEndpoints.stockMovementById(baseId),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
       );
       final map = ApiResponseParser.extractMap(raw);
       if (map != null) {
         final expanded = InventoryDtoMapper.stockMovementsFromBackendJson(map);
-        for (final record in expanded) {
-          if (record.id == id || record.id == baseId) return record;
-        }
         if (expanded.isNotEmpty) return expanded.first;
       }
     } on ApiException catch (e) {
       if (e.statusCode != 404) rethrow;
-    }
-
-    final list = await getStockMovements();
-    for (final record in list) {
-      if (record.id == id || record.id == baseId) return record;
     }
     return null;
   }
@@ -246,100 +219,33 @@ class ApiInventoryRepository implements IInventoryRepository {
       );
     }
 
-    // Step 1: Initialize adjustment cart session (GET /stockmovadj/cart/init).
-    final initRaw = await _apiClient.get('${ApiEndpoints.stockMovAdjCart}/init');
-    final initMap = ApiResponseParser.extractMap(initRaw) ??
-        (initRaw is Map ? Map<String, dynamic>.from(initRaw) : const <String, dynamic>{});
-    final sessionId = initMap['session_id']?.toString().trim() ?? '';
-    if (sessionId.isEmpty) {
-      throw const ApiException(
-        statusCode: 502,
-        title: 'Stock Adjustment Error',
-        message: 'Failed to initialize stock adjustment cart session.',
-      );
-    }
+    for (final item in adjustment.items) {
+      final delta = (item.type == StockAdjustmentType.increment
+              ? item.quantity
+              : -item.quantity)
+          .round();
+      if (delta == 0) continue;
 
-    // Step 2: Reserve each line item, cancelling session cleanly on failure.
-    try {
-      for (final item in adjustment.items) {
-        List<Map<String, dynamic>>? serialInfos;
-        if (item.serialNumbers.isNotEmpty) {
-          if (item.type == StockAdjustmentType.increment) {
-            serialInfos = item.serialNumbers
-                .map((sn) => <String, dynamic>{'name': sn})
-                .toList();
-          } else {
-            final product = await _productRepository.getProductById(item.productId);
-            serialInfos = item.serialNumbers.map((sn) {
-              final scopedMatch = product?.serials
-                  .cast<ProductSerialModel?>()
-                  .firstWhere(
-                    (s) =>
-                        s?.serialNumber == sn &&
-                        (item.variantId == null || s?.variantId == item.variantId) &&
-                        (item.batchId == null || s?.batchId == item.batchId),
-                    orElse: () => null,
-                  );
-              final match = scopedMatch ??
-                  product?.serials.cast<ProductSerialModel?>().firstWhere(
-                        (s) => s?.serialNumber == sn,
-                        orElse: () => null,
-                      );
-              return <String, dynamic>{
-                if (match != null && match.id.isNotEmpty) 'id': match.id,
-                'name': sn,
-              };
-            }).toList();
-          }
-        }
-
-        await _apiClient.post(
-          '${ApiEndpoints.stockMovAdjCart}/reserve',
-          data: {
-            'session_id': sessionId,
-            'shop_id': shopId,
-            'product_id': item.productId,
-            'variant_id': item.variantId,
-            'batch_id': item.batchId,
-            'serialno_infos': ?serialInfos,
-            'qty': item.quantity,
-            'type': item.type == StockAdjustmentType.increment
-                ? 'INCREMENT'
-                : 'DECREMENT',
-          },
-        );
-      }
-
-      // Step 3: Commit adjustment ledger & inventory reservations.
-      final itemReasons = adjustment.items
-          .map(
-            (i) =>
-                '${i.productName}: ${i.reason.label}${(i.notes ?? '').trim().isNotEmpty ? ' (${i.notes!.trim()})' : ''}',
-          )
-          .join(' | ');
-      final notes = adjustment.notes?.trim() ?? '';
-      final description = notes.isNotEmpty
-          ? '$notes\n\nReasons: $itemReasons'
-          : 'Reasons: $itemReasons';
+      final reasonParts = <String>[
+        item.reason.label,
+        if ((item.notes ?? '').trim().isNotEmpty) item.notes!.trim(),
+      ];
+      var reason = reasonParts.join(' - ');
+      if (reason.trim().length < 2) reason = 'Stock adjustment';
+      if (reason.length > 300) reason = reason.substring(0, 300);
 
       await _apiClient.post(
-        ApiEndpoints.stockMovAdj,
-        data: {
+        ApiEndpoints.stockMovementsAdjust,
+        data: <String, dynamic>{
           'shop_id': shopId,
-          'type': 'ADJUSTMENT',
-          'description': description,
-          'session_id': sessionId,
-          'date': adjustment.date.toIso8601String().split('T').first,
+          'product_id': item.productId,
+          if ((item.variantId ?? '').trim().isNotEmpty)
+            'variant_id': item.variantId,
+          'delta_qty': delta,
+          'reason': reason,
         },
+        options: Options(headers: {'X-Idempotency-Key': _newIdempotencyKey()}),
       );
-    } catch (_) {
-      try {
-        await _apiClient.post(
-          '${ApiEndpoints.stockMovAdjCart}/cancel',
-          data: {'session_id': sessionId},
-        );
-      } catch (_) {}
-      rethrow;
     }
   }
 
@@ -364,8 +270,8 @@ class ApiInventoryRepository implements IInventoryRepository {
     double? sellPrice,
     double? mrp,
   }) async {
-    // Intentional no-op in live mode: Hyperlocal-Purchase-Service and
-    // Hyperlocal-Order-Service mutate inventory and StockAdjMov server-side.
+    // Intentional no-op in live mode: `inventq-purchase-service` and
+    // `inventq-order-service` mutate inventory and stock movements server-side.
   }
 
   List<StockMovementRecord> _applyMovementFilter(
@@ -416,5 +322,65 @@ class ApiInventoryRepository implements IInventoryRepository {
       }
       return true;
     }).toList();
+  }
+
+  @override
+  Future<int> bulkImportInventory(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return 0;
+    final shopId = _requireShopId();
+    final items = <Map<String, dynamic>>[];
+
+    double parseNum(dynamic raw, [double fallback = 0.0]) {
+      if (raw == null) return fallback;
+      if (raw is num) return raw.toDouble();
+      final cleaned = '$raw'.replaceAll(',', '').trim();
+      return double.tryParse(cleaned) ?? fallback;
+    }
+
+    for (final row in rows) {
+      final name = '${row['name'] ?? row['Name'] ?? row['product_name'] ?? ''}'.trim();
+      final productId = '${row['product_id'] ?? ''}'.trim();
+      if (name.isEmpty && productId.isEmpty) continue;
+
+      final category = '${row['category'] ?? row['Category'] ?? 'general'}'.trim();
+      final brand = '${row['brand'] ?? row['Brand'] ?? 'GEN'}'.trim();
+      final unit = '${row['unit'] ?? row['Unit'] ?? 'pcs'}'.trim();
+      final storage = '${row['storage_location'] ?? row['location'] ?? ''}'.trim();
+      final mrpRaw = row['mrp'] ?? row['MRP'];
+      final qtyRaw = row['qty'] ?? row['opening_stock'] ?? row['stock_qty'] ?? 0;
+
+      items.add(<String, dynamic>{
+        if (productId.isNotEmpty) 'product_id': productId,
+        if (name.isNotEmpty) 'name': name,
+        'brand': brand.isEmpty ? 'GEN' : brand,
+        'category': category.isEmpty ? 'general' : category,
+        'unit': unit.isEmpty ? 'pcs' : unit,
+        if (mrpRaw != null && '$mrpRaw'.trim().isNotEmpty) 'mrp': parseNum(mrpRaw),
+        'product_type': 'SIMPLE',
+        'have_tracking': true,
+        'gst_percent': parseNum(row['gst_percent'] ?? row['gst'] ?? row['tax_rate']),
+        'qty': parseNum(qtyRaw),
+        'buy_price': parseNum(row['buy_price'] ?? row['cost_price']),
+        'offline_sell_price': parseNum(row['offline_sell_price'] ?? row['sell_price']),
+        'offline_rop': parseNum(row['offline_rop'] ?? row['reorder_point']).round(),
+        if (storage.isNotEmpty) 'storage_location': storage,
+      });
+    }
+
+    if (items.isEmpty) return 0;
+
+    final raw = await _apiClient.post(
+      ApiEndpoints.inventoryBulkImport,
+      data: <String, dynamic>{
+        'shop_id': shopId,
+        'completed': false,
+        'items': items,
+      },
+      options: Options(headers: {'X-Idempotency-Key': _newIdempotencyKey()}),
+    );
+    final map = ApiResponseParser.extractMap(raw);
+    final imported = map?['imported_count'] ?? map?['count'];
+    if (imported is num) return imported.toInt();
+    return items.length;
   }
 }

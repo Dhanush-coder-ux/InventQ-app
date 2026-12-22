@@ -106,7 +106,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
                     SizedBox(
                       width: 155,
                       child: StatCard(
-                        title: 'TOTAL REQUESTS',
+                        title: 'Total Requests',
                         value: '${kpis.total}',
                         subtitle: kpis.totalRefundSum > 0
                             ? formatOrderCurrency(kpis.totalRefundSum)
@@ -121,7 +121,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
                     SizedBox(
                       width: 145,
                       child: StatCard(
-                        title: 'PENDING REVIEW',
+                        title: 'Pending Review',
                         value: '${kpis.pending}',
                         icon: Icons.pending_actions_outlined,
                         iconColor: const Color(0xFFB45309),
@@ -135,7 +135,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
                     SizedBox(
                       width: 140,
                       child: StatCard(
-                        title: 'ACCEPTED',
+                        title: 'Accepted',
                         value: '${kpis.accepted}',
                         icon: Icons.check_circle_outline_rounded,
                         iconColor: AppColors.success,
@@ -149,7 +149,7 @@ class _ReturnRequestsScreenState extends ConsumerState<ReturnRequestsScreen> {
                     SizedBox(
                       width: 140,
                       child: StatCard(
-                        title: 'REJECTED',
+                        title: 'Rejected',
                         value: '${kpis.rejected}',
                         icon: Icons.cancel_outlined,
                         iconColor: AppColors.error,

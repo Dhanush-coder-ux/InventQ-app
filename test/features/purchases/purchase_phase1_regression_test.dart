@@ -4,10 +4,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile_app/core/notifications/app_toast.dart';
 import 'package:mobile_app/core/config/api_config.dart';
-import 'package:mobile_app/core/constants/api_endpoints.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
+import 'package:mobile_app/core/widgets/app_text_field.dart';
 import 'package:mobile_app/features/customers/data/models/custom_field.dart';
+import 'package:mobile_app/features/products/data/mappers/product_dto_mapper.dart';
 import 'package:mobile_app/features/products/data/models/product_model.dart';
 import 'package:mobile_app/features/products/data/repositories/mock_product_repository.dart';
 import 'package:mobile_app/features/products/data/repositories/product_repository.dart';
@@ -17,6 +21,7 @@ import 'package:mobile_app/features/purchases/data/providers/purchase_providers.
 import 'package:mobile_app/features/purchases/data/repositories/api_purchase_repository.dart';
 import 'package:mobile_app/features/purchases/data/repositories/purchase_repository.dart';
 import 'package:mobile_app/features/purchases/presentation/screens/purchase_form_screen.dart';
+import 'package:mobile_app/features/purchases/presentation/widgets/purchase_item_picker_sheet.dart';
 import 'package:mobile_app/features/purchases/presentation/widgets/purchase_return_sheet.dart';
 import 'package:mobile_app/features/suppliers/data/models/supplier_model.dart';
 import 'package:mobile_app/features/suppliers/data/repositories/supplier_repository.dart';
@@ -61,7 +66,8 @@ class _StubProductRepo extends MockProductRepository {
 class _StubPurchaseRepo extends MockPurchaseRepository {
   final PurchaseModel? purchaseToLoad;
   List<PurchaseReturnItemModel>? submittedReturnItems;
-  bool updateCalled = false;
+  PurchaseModel? updatedPurchase;
+  bool get updateCalled => updatedPurchase != null;
 
   _StubPurchaseRepo(super.ref, {this.purchaseToLoad});
 
@@ -103,7 +109,7 @@ class _StubPurchaseRepo extends MockPurchaseRepository {
 
   @override
   Future<PurchaseModel> updateDirectPurchase(PurchaseModel purchase) async {
-    updateCalled = true;
+    updatedPurchase = purchase;
     return purchase;
   }
 }
@@ -181,8 +187,7 @@ void main() {
         typeOverride: 'DIRECT',
       );
       final createItem = (createPayload['items'] as List).single as Map;
-      final createPricing = createItem['pricing_infos'] as Map;
-      expect((createPricing['buy_price'] as num).toDouble(), closeTo(100.0, 0.001));
+      expect((createItem['buy_price'] as num).toDouble(), closeTo(100.0, 0.001));
 
       final updatePayload = PurchaseDtoMapper.toUpdatePayload(
         inclPurchase,
@@ -190,35 +195,20 @@ void main() {
         typeOverride: 'DIRECT',
       );
       final updateItem = (updatePayload['items'] as List).single as Map;
-      final updatePricing = updateItem['pricing_infos'] as Map;
-      expect((updatePricing['buy_price'] as num).toDouble(), closeTo(100.0, 0.001));
+      expect((updateItem['buy_price'] as num).toDouble(), closeTo(100.0, 0.001));
 
       // Exclusive mode preserves entered buy_price directly
       final exclPurchase = inclPurchase.copyWith(gstMode: GstPricingMode.exclusive);
       final exclPayload = PurchaseDtoMapper.toCreatePayload(exclPurchase, shopId: 'shop_1');
-      final exclPricing = ((exclPayload['items'] as List).single as Map)['pricing_infos'] as Map;
-      expect((exclPricing['buy_price'] as num).toDouble(), closeTo(118.0, 0.001));
+      final exclItem = (exclPayload['items'] as List).single as Map;
+      expect((exclItem['buy_price'] as num).toDouble(), closeTo(118.0, 0.001));
     });
 
-    test('ApiEndpoints.purchaseCustomFields targets /purchase-fields', () async {
-      expect(ApiEndpoints.purchaseCustomFields, '/purchase-fields');
-
+    test('purchase custom fields are unsupported and make no HTTP call', () async {
       final requestedPaths = <String>[];
-      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'));
+      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8080/api/v1'));
       dio.httpClientAdapter = _FakeAdapter((options) async {
         requestedPaths.add('${options.method} ${options.path}');
-        if (options.method == 'GET' && options.path == '/purchase-fields/shop_1') {
-          return _jsonResponse({
-            'data': [
-              {
-                'id': 'cf_1',
-                'field_name': 'vehicle_no',
-                'label_name': 'Vehicle No',
-                'type': 'text',
-              },
-            ],
-          });
-        }
         return _jsonResponse({}, status: 404);
       });
 
@@ -227,9 +217,24 @@ void main() {
         shopIdGetter: () => 'shop_1',
       );
       final fields = await repo.getPurchaseCustomFields();
-      expect(fields.length, 1);
-      expect(fields.single.fieldName, 'vehicle_no');
-      expect(requestedPaths, ['GET /purchase-fields/shop_1']);
+      expect(fields, isEmpty);
+      expect(requestedPaths, isEmpty);
+
+      await expectLater(
+        repo.upsertPurchaseCustomField(
+          const CustomFieldDefinition(
+            id: '',
+            fieldName: 'vehicle_no',
+            labelName: 'Vehicle No',
+          ),
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      await expectLater(
+        repo.deletePurchaseCustomField('cf_1'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(requestedPaths, isEmpty);
     });
   });
 
@@ -358,6 +363,55 @@ void main() {
   });
 
   group('PurchaseFormScreen Validation Parity', () {
+    final buyPriceField = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is AppTextField && widget.label == 'Buy Price *',
+      ),
+      matching: find.byType(EditableText),
+    );
+    test('distinguishes a missing catalog cost from an explicit zero', () {
+      final product = {'id': 'p-1', 'name': 'Tea'};
+      expect(ProductDtoMapper.fromBackendJson(product).costPriceIsDefault, isTrue);
+      expect(
+        ProductDtoMapper.fromBackendJson({...product, 'buy_price': 0}).costPriceIsDefault,
+        isFalse,
+      );
+    });
+
+    testWidgets('Buy Price replaces the default and saves decimals without changing other inputs', (tester) async {
+      PurchaseItemModel? saved;
+      late BuildContext screenContext;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) {
+          screenContext = context;
+          return const Scaffold();
+        }),
+      ));
+      const item = PurchaseItemModel(
+        id: 'item-1', productId: 'p-1', name: 'Tea', quantity: 2,
+      );
+      editPurchaseLineSheet(screenContext, item: item, clearDefaultBuyPrice: true)
+          .then((result) => saved = result);
+      await tester.pumpAndSettle();
+      final price = buyPriceField;
+      expect(tester.widget<EditableText>(price).controller.text, '0.00');
+      await tester.tap(price);
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(price).controller.text, isEmpty);
+      expect(tester.widget<EditableText>(find.byType(EditableText).first).controller.text, '2');
+      await tester.enterText(price, '12.75');
+      await tester.ensureVisible(find.text('Save Item'));
+      await tester.tap(find.text('Save Item'));
+      await tester.pumpAndSettle();
+      expect(saved?.buyPrice, 12.75);
+
+      editPurchaseLineSheet(screenContext, item: item);
+      await tester.pumpAndSettle();
+      await tester.tap(price);
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(price).controller.text, '0.00');
+    });
+
     Future<void> pumpDraftForm(
       WidgetTester tester,
       PurchaseModel draft,
@@ -369,6 +423,22 @@ void main() {
         phone: '9876543210',
         createdAt: DateTime(2026, 11, 27),
       );
+      final router = GoRouter(
+        initialLocation: '/edit',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('Purchase list')),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, _) => const PurchaseFormScreen(purchaseId: 'pur-draft-1'),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -382,13 +452,44 @@ void main() {
               return r;
             }),
           ],
-          child: const MaterialApp(
-            home: PurchaseFormScreen(purchaseId: 'pur-draft-1'),
+          child: MaterialApp.router(
+            builder: (_, child) => AppToastHost(child: child!),
+            routerConfig: router,
           ),
         ),
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets('editing a purchase preserves its stored price and submits the revised totals', (tester) async {
+      late _StubPurchaseRepo repo;
+      final draft = _draftPurchaseWithItems(const [
+        PurchaseItemModel(
+          id: 'line-1', productId: 'product-1', name: 'Tea',
+          quantity: 2, buyPrice: 100, sellingPrice: 140,
+        ),
+      ]);
+      await pumpDraftForm(tester, draft, (value) => repo = value);
+      final edit = find.byIcon(Icons.edit_outlined);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+
+      final price = buyPriceField;
+      await tester.tap(price);
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(price).controller.text, '100.00');
+      await tester.enterText(price, '105.25');
+      await tester.ensureVisible(find.text('Save Item'));
+      await tester.tap(find.text('Save Item'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update Purchase'));
+      await tester.pumpAndSettle();
+      expect(repo.updatedPurchase?.items.single.buyPrice, 105.25);
+      expect(repo.updatedPurchase?.grandTotal, 210.50);
+      expect(find.text('Purchase list'), findsOneWidget);
+    });
 
     testWidgets('blocks non-NONE payment method with zero paid amount', (tester) async {
       late _StubPurchaseRepo repo;
@@ -408,8 +509,12 @@ void main() {
       );
 
       await pumpDraftForm(tester, draft, (r) => repo = r);
+      expect(
+        tester.getTopLeft(find.text('Additional Charges & Allocation')).dy,
+        lessThan(tester.getTopLeft(find.text('Inventory Items (1)')).dy),
+      );
       await tester.tap(find.text('Update Purchase'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('Paid amount is mandatory'), findsOneWidget);
       expect(repo.updateCalled, isFalse);
@@ -434,7 +539,7 @@ void main() {
 
       await pumpDraftForm(tester, missingBatchDraft, (r) => repo1 = r);
       await tester.tap(find.text('Update Purchase'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.textContaining('Batch number is required'), findsOneWidget);
       expect(repo1.updateCalled, isFalse);
     });
@@ -460,7 +565,7 @@ void main() {
 
       await pumpDraftForm(tester, badDatesDraft, (r) => repo2 = r);
       await tester.tap(find.text('Update Purchase'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.textContaining('Expiry date cannot be earlier'), findsOneWidget);
       expect(repo2.updateCalled, isFalse);
     });
@@ -484,7 +589,7 @@ void main() {
 
       await pumpDraftForm(tester, serialDraft, (r) => repo = r);
       await tester.tap(find.text('Update Purchase'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('requires 3 serial numbers'), findsOneWidget);
       expect(repo.updateCalled, isFalse);

@@ -27,8 +27,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Staff & Roles'), findsOneWidget);
-    expect(find.text('Team Members'), findsOneWidget);
-    expect(find.text('4 / 5'), findsOneWidget);
+    expect(find.text('Total Members'), findsOneWidget);
+    expect(find.text('Active Members'), findsOneWidget);
+    expect(find.text('Plan Seats'), findsNothing);
     expect(find.text('Rajesh Sharma'), findsOneWidget);
     expect(find.text('Sneha Kulkarni'), findsOneWidget);
     expect(find.text('Roles & Access'), findsNothing);

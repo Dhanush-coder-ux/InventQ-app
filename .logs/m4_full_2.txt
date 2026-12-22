@@ -1,0 +1,524 @@
+﻿Resolving dependencies...
+Downloading packages...
+  archive 4.0.9 (4.7.1 available)
+  bidi 2.0.13 (3.0.0 available)
+  clock 1.1.2 (1.1.3 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_selector_macos 0.9.5+1 (0.9.5+2 available)
+  fl_chart 1.3.1 (1.3.2 available)
+  flutter_riverpod 2.6.1 (3.5.0 available)
+  go_router 17.5.0 (18.2.1 available)
+  google_fonts 8.2.1 (9.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+! image 4.9.2 (overridden) (4.13.1 available)
+  image_picker_android 0.8.13+17 (0.8.13+25 available)
+  image_picker_ios 0.8.13+10 (0.8.13+16 available)
+  jni 1.2.1 (1.3.0 available)
+  jni_flutter 1.1.0 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.17.0 (1.19.0 available)
+  mobile_scanner 6.0.11 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  pdf 3.12.0 (3.13.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  printing 5.14.3 (5.15.1 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  riverpod 2.6.1 (3.5.0 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.7 (2.6.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.10 (0.7.16 available)
+  url_launcher_android 6.3.30 (6.3.35 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_math 2.2.0 (2.4.4 available)
+  web 1.1.1 (1.1.2 available)
+  xml 6.6.1 (7.2.0 available)
+Got dependencies!
+41 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/InventQ/mobile_app/test/core/network/api_config_test.dart
+00:00 +0: D:/InventQ/mobile_app/test/core/network/api_config_test.dart: ApiConfig resolves local and deployed gateway URLs ending in /api/v1
+00:00 +1: D:/InventQ/mobile_app/test/core/network/api_config_test.dart: ApiConfig normalizes base URLs the same way React normalizeGatewayBaseUrl does
+00:00 +2: D:/InventQ/mobile_app/test/core/network/api_config_test.dart: ApiConfig normalizes endpoint paths by stripping accidental /api/v1 or /api prefixes
+00:00 +3: D:/InventQ/mobile_app/test/core/network/api_config_test.dart: ApiConfig builds ws and wss URIs for the gateway notification proxy
+00:00 +4: D:/InventQ/mobile_app/test/core/network/api_config_test.dart: ApiConfig defaults appDataModeProvider to mock safely
+00:00 +5: D:/InventQ/mobile_app/test/core/network/api_error_and_parser_test.dart: ApiErrorParser parses FastAPI Pydantic 422 validation arrays
+00:00 +6: D:/InventQ/mobile_app/test/core/network/api_error_and_parser_test.dart: ApiErrorParser distinguishes 403 Subscription Expired from RBAC Access Denied
+00:00 +7: D:/InventQ/mobile_app/test/core/network/api_error_and_parser_test.dart: ApiErrorParser prioritizes gateway ui_msg and nested detail ui_msg from inventq services
+00:00 +8: D:/InventQ/mobile_app/test/core/network/api_error_and_parser_test.dart: ApiErrorParser maps timeout DioException to NetworkUnavailableException
+00:00 +9: D:/InventQ/mobile_app/test/core/network/api_error_and_parser_test.dart: ApiResponseParser unwraps nested list envelopes consistently
+00:00 +10: D:/InventQ/mobile_app/test/core/network/api_error_and_parser_test.dart: ApiResponseParser unwraps single-entity maps cleanly
+00:00 +11: D:/InventQ/mobile_app/test/core/network/auth_interceptor_and_client_test.dart: injects only Authorization on protected routes and omits it on public auth routes
+00:01 +12: D:/InventQ/mobile_app/test/core/network/auth_interceptor_and_client_test.dart: proactively refreshes expired JWT once across concurrent calls (single-flight) with body {refresh_token} only
+00:01 +13: D:/InventQ/mobile_app/test/core/network/auth_interceptor_and_client_test.dart: skips proactive refresh and never retries 401 on public auth routes
+00:01 +14: D:/InventQ/mobile_app/test/core/network/auth_interceptor_and_client_test.dart: retries once on reactive 401 and succeeds after refresh
+00:01 +15: D:/InventQ/mobile_app/test/core/network/auth_interceptor_and_client_test.dart: clears storage and invokes onSessionExpired when refresh fails on 401
+00:01 +16: D:/InventQ/mobile_app/test/core/network/jwt_helper_test.dart: JwtHelper extracts user, shop, role, and email claims from inventq access tokens
+00:01 +17: D:/InventQ/mobile_app/test/core/network/jwt_helper_test.dart: JwtHelper ignores placeholder shop_id == "string" and falls back name to email prefix
+00:01 +18: D:/InventQ/mobile_app/test/core/network/jwt_helper_test.dart: JwtHelper enforces 30-second expiry safety margin
+00:02 +19: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö requiredModuleForPath maps all guarded routes and leaves open/shared routes unguarded
+00:02 +20: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:02 +21: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:02 +21: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme AppTheme.lightTheme defines exact high-contrast Antaris chip tokens
+Error: google_fonts was unable to load font Inter-Regular because the following exception occurred:
+Exception: Failed to load font with url: https://fonts.gstatic.com/s/a/15b294b67f2f8bbc04d990023ef4aec66502b87dc9040d84abe5f896ccb693de.ttf
+
+There is likely something wrong with your test. Please see https://github.com/flutter/packages/blob/main/packages/google_fonts/example/test for examples of how to test with google_fonts.
+00:03 +22: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +23: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +24: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +25: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +26: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +27: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +28: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +29: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +30: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:03 +31: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:04 +32: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:04 +32: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme AppTheme.lightTheme defines exact high-contrast Antaris chip tokens
+If troubleshooting doesn't solve the problem, please file an issue at https://github.com/flutter/flutter/issues/new/choose.
+
+Error: google_fonts was unable to load font Outfit-SemiBold because the following exception occurred:
+Exception: Failed to load font with url: https://fonts.gstatic.com/s/a/9f897e407e3027fe1022db28d78d19851195331567fb477801cf3d12edc3e3af.ttf
+
+There is likely something wrong with your test. Please see https://github.com/flutter/packages/blob/main/packages/google_fonts/example/test for examples of how to test with google_fonts.
+If troubleshooting doesn't solve the problem, please file an issue at https://github.com/flutter/flutter/issues/new/choose.
+
+Error: google_fonts was unable to load font Inter-SemiBold because the following exception occurred:
+Exception: Failed to load font with url: https://fonts.gstatic.com/s/a/334bb2c51aeba5f566abac8d03a7e75ab3234d6926b52e92a85dc704129258b5.ttf
+
+There is likely something wrong with your test. Please see https://github.com/flutter/packages/blob/main/packages/google_fonts/example/test for examples of how to test with google_fonts.
+If troubleshooting doesn't solve the problem, please file an issue at https://github.com/flutter/flutter/issues/new/choose.
+
+Error: google_fonts was unable to load font Inter-Medium because the following exception occurred:
+Exception: Failed to load font with url: https://fonts.gstatic.com/s/a/36a36ff7ac46dc2aeceac3a80a87a67e7b844b8fc936699259aac8fba9bcf734.ttf
+
+There is likely something wrong with your test. Please see https://github.com/flutter/packages/blob/main/packages/google_fonts/example/test for examples of how to test with google_fonts.
+If troubleshooting doesn't solve the problem, please file an issue at https://github.com/flutter/flutter/issues/new/choose.
+
+00:04 +33: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:05 +34: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:05 +35: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:05 +36: D:/InventQ/mobile_app/test/core/router/router_rbac_test.dart: Router RBAC ΓÇö live redirects redirects unauthenticated live users (including removed /callback alias) to /login
+00:05 +37: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +38: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +39: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +40: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +41: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +42: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +43: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +44: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +45: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +46: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +47: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +48: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +49: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:05 +50: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:06 +51: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:06 +52: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme PurchasesScreen KPI chips render crisp readable text across selected and unselected tabs
+00:06 +53: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: ApiAuthRepository (new inventq auth contract) getUserShops, selectShop, createShop and signOut follow new shop-service contract
+00:06 +54: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme ChoiceChip & FilterChip render cleanly across target widths without overflow
+00:06 +55: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme ChoiceChip & FilterChip render cleanly across target widths without overflow
+00:06 +56: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme ChoiceChip & FilterChip render cleanly across target widths without overflow
+00:06 +57: D:/InventQ/mobile_app/test/core/theme/chip_theme_test.dart: Global High-Contrast Filter & Choice ChipTheme ChoiceChip & FilterChip render cleanly across target widths without overflow
+00:06 +58: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +59: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +60: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +61: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +62: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +63: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +64: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +65: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +66: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +67: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +68: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +69: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +70: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:07 +71: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:08 +72: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:08 +73: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:08 +74: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:08 +75: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +76: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +77: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +78: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +79: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +80: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +81: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +82: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +83: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +84: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +85: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +85: D:/InventQ/mobile_app/test/features/billing/receipt_print_phase2_test.dart: ReceiptPrintService buildSalePdfBytes generates non-empty bytes
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+00:09 +86: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +87: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +88: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +89: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +90: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +91: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +92: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +93: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +94: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +95: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +96: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:09 +97: D:/InventQ/mobile_app/test/features/auth/api_auth_repository_test.dart: LoginScreen (live mode) supports email OTP request and forgot-password reset flow
+00:10 +98: D:/InventQ/mobile_app/test/features/auth/auth_onboarding_test.dart: Auth & Onboarding Screens Widget Tests LoginScreen toggles Sign In / Create Account, starts OTP cooldown, and opens Support sheet
+00:10 +99: D:/InventQ/mobile_app/test/features/billing/receipt_print_phase2_test.dart: PrintOutcome honesty & transports ThermalReceiptView renders active shop metadata with zero hardcoded fake strings
+00:11 +100: D:/InventQ/mobile_app/test/features/auth/auth_onboarding_test.dart: Auth & Onboarding Screens Widget Tests ShopSelectScreen searches branches and shows Open a New Store CTA cleanly on 360x820
+00:11 +101: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +102: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +103: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +104: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +105: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +106: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +107: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +108: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:12 +109: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +110: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +110 -1: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +110 -1: D:/InventQ/mobile_app/test/features/dashboard/api_dashboard_repository_test.dart: ApiDashboardRepository & DashboardDtoMapper getDashboardData aggregates /analytics-dashboard/ with enrichment lists [E]
+  Expected: 'shop_1'
+    Actual: <null>
+     Which: not an <Instance of 'String'>
+  
+  package:matcher                                                   expect
+  package:flutter_test/src/widget_tester.dart 473:18                expect
+  test\features\dashboard\api_dashboard_repository_test.dart 243:7  main.<fn>.<fn>
+  
+00:13 +111 -1: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +111 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +111 -2: D:/InventQ/mobile_app/test/features/dashboard/api_dashboard_repository_test.dart: ApiDashboardRepository & DashboardDtoMapper getDashboardData tolerates enrichment failures and syncDashboard posts params [E]
+  ApiException(500, Unavailable): Unavailable
+  package:mobile_app/core/network/api_client.dart 174:7  ApiClient._execute
+  
+00:13 +112 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +113 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:13 +114 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:14 +115 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:14 +116 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:14 +117 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:15 +118 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:15 +119 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:15 +120 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:15 +121 -2: D:/InventQ/mobile_app/test/features/customers/customers_screen_test.dart: CustomersScreen renders KPI cards, search, filters, and seeded customers
+00:15 +122 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:15 +123 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:15 +124 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:15 +125 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:15 +126 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:15 +127 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:16 +128 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:16 +129 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:16 +130 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +131 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +132 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +133 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +134 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +135 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +136 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +137 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:17 +138 -2: D:/InventQ/mobile_app/test/features/dashboard/dashboard_test.dart: DashboardScreen Widget Tests Dashboard renders all sections and handles tab switching
+00:18 +139 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:18 +140 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +141 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +142 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +143 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +144 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +145 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +146 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +147 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +148 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +149 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:19 +150 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:20 +151 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:20 +152 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:20 +153 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:20 +154 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:21 +155 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:21 +156 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: DigitalStoreScreen renders header, Posts, Products, and Settings tabs without overflow on 360x820
+00:21 +157 -2: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820
+00:21 +158 -2: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820
+00:21 +159 -2: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeesScreen renders KPIs, search, Pending filter, and hides Roles & Access tab on 360x820
+00:22 +160 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:22 +161 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:22 +162 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:22 +163 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:22 +164 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:23 +165 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:23 +166 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:23 +167 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: Tapping LIVE badge prompts Turn Off Digital Store confirmation and transitions to OFFLINE
+00:23 +168 -2: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeeFormScreen shows seat limit banner when quota is full
+00:23 +169 -2: D:/InventQ/mobile_app/test/features/employees/employees_screen_test.dart: EmployeeFormScreen shows seat limit banner when quota is full
+00:23 +170 -2: D:/InventQ/mobile_app/test/features/digital_store/digital_store_screen_test.dart: OperatingHoursScreen updates weekday preset and DeliveryPreferencesScreen shows live fee calculator
+00:24 +171 -2: D:/InventQ/mobile_app/test/features/orders/mock_order_repository_test.dart: MockOrderRepository enforces serial assignment on accepting serial-tracked order ORD-9822
+00:24 +172 -2: D:/InventQ/mobile_app/test/features/orders/mock_order_repository_test.dart: MockOrderRepository enforces serial assignment on accepting serial-tracked order ORD-9822
+00:24 +173 -2: D:/InventQ/mobile_app/test/features/orders/mock_order_repository_test.dart: MockOrderRepository enforces serial assignment on accepting serial-tracked order ORD-9822
+00:24 +174 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:24 +175 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:24 +176 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +177 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +178 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +179 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +180 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +181 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +182 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +183 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +184 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:25 +185 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:26 +186 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:26 +187 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:26 +188 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:26 +189 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:27 +190 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:27 +191 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:27 +192 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:27 +193 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:27 +194 -2: D:/InventQ/mobile_app/test/features/orders/orders_screen_test.dart: OrdersScreen renders pipeline tabs, search, and filters
+00:27 +195 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:27 +196 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +197 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +198 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +199 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +200 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +201 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +202 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +203 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +204 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +205 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +206 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:28 +207 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:29 +208 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:29 +209 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +210 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +211 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +212 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +213 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +214 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +215 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:30 +216 -2: D:/InventQ/mobile_app/test/features/products/products_screen_test.dart: ProductsScreen displays search bar, category chips, and product cards
+00:31 +217 -2: D:/InventQ/mobile_app/test/features/purchases/purchases_suppliers_widget_test.dart: SuppliersScreen shows KPIs, search, and Cleared filter chip
+00:31 +218 -2: D:/InventQ/mobile_app/test/features/purchases/purchases_suppliers_widget_test.dart: SuppliersScreen shows KPIs, search, and Cleared filter chip
+00:32 +219 -2: D:/InventQ/mobile_app/test/features/purchases/purchases_suppliers_widget_test.dart: SuppliersScreen shows KPIs, search, and Cleared filter chip
+00:32 +220 -2: D:/InventQ/mobile_app/test/features/purchases/purchases_suppliers_widget_test.dart: SuppliersScreen shows KPIs, search, and Cleared filter chip
+00:32 +221 -2: D:/InventQ/mobile_app/test/features/purchases/purchases_suppliers_widget_test.dart: SuppliersScreen shows KPIs, search, and Cleared filter chip
+00:33 +222 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:34 +223 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:34 +224 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:34 +225 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:34 +226 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:34 +227 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:35 +228 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseReturnSheet Batch Cap & Inclusive Valuation caps return qty by batch stock and values pre-GST inclusive buyPrice accurately
+00:35 +229 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Direct purchase updates product stock, stock movements, and supplier payables
+00:35 +230 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Direct purchase updates product stock, stock movements, and supplier payables
+00:35 +231 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +232 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +233 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +234 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +235 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +236 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +237 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +238 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +239 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:35 +240 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:36 +241 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:36 +242 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:36 +243 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_phase1_regression_test.dart: PurchaseFormScreen Validation Parity blocks non-NONE payment method with zero paid amount
+00:36 +244 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:36 +245 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:36 +246 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:36 +247 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +248 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +249 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +250 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +251 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +252 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +253 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +254 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +255 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +256 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: Purchase with returns cannot be edited; cancel reverses stock
+00:37 +257 -2: D:/InventQ/mobile_app/test/features/purchases/purchase_repository_test.dart: PO partial & final GRN receipt updates PO status and inventory stock
+00:39 +258 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields Utility API Integration lists definitions from /custom-fields/definitions/shop/{id} and maps backend fields
+00:39 +259 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields Utility API Integration forwards category, filters type/search client-side, and rejects purchase scope
+00:39 +260 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: Custom Fields Utility API Integration creates definitions with the backend payload and maps the response
+00:39 +261 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:39 +262 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +263 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +264 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +265 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +265 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Phase 2ΓÇô5 Settings Parity & Cross-Module Integration Invoice & Bill PDF generation honors InvoiceTemplateSettingsData, custom fields, QR & GST
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Courier has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Courier has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+00:40 +266 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +267 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +268 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +269 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +270 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +271 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +272 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +273 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:40 +274 -2: D:/InventQ/mobile_app/test/features/settings/custom_fields_pagination_test.dart: CustomFieldsSettingsScreen Error, Loading & Filter Resilience shows friendly error message on 422 without leaking raw API trace and retries cleanly
+00:42 +275 -2: D:/InventQ/mobile_app/test/features/settings/plans_billing_parity_test.dart: Settings Cleanup Parity SettingsScreen exposes exact 9 sections without removed pages
+00:42 +276 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:43 +277 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:43 +278 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:43 +279 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:43 +280 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification PurchaseFormScreen renders Purchase Custom Fields configured in Settings
+00:44 +281 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:44 +282 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:44 +283 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:44 +284 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +285 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +286 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +287 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +288 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +289 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +290 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +291 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +292 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:45 +293 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:46 +294 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 320px
+00:46 +295 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification InvoicePreviewScreen & ThermalReceiptView reflect template settings and ActivityLogScreen expands diffs
+00:47 +296 -2: D:/InventQ/mobile_app/test/features/settings/settings_full_parity_test.dart: Widget Integration Verification InvoicePreviewScreen & ThermalReceiptView reflect template settings and ActivityLogScreen expands diffs
+00:47 +297 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:48 +298 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:48 +299 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +300 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +301 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +302 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +303 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +304 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +305 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +306 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +307 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 360px
+00:49 +308 -2: D:/InventQ/mobile_app/test/features/settings/settings_screen_test.dart: SettingsScreen renders groups and active shop summary without overflow on 360x820
+00:50 +309 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:51 +310 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:51 +311 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:51 +312 -2: D:/InventQ/mobile_app/test/features/settings/settings_parity_phase3_test.dart: Multi-Viewport Layout Verification (320px, 360px, 393px, 412px) Settings screens render without overflow at 393px
+00:52 +313 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:52 +314 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:52 +315 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:53 +316 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:53 +317 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:54 +318 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:54 +319 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:54 +320 -2: D:/InventQ/mobile_app/test/inventory_screen_test.dart: InventoryScreen renders KPI cards, tabs, and live stock list
+00:54 +321 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task A & B ΓÇö Subscription States, Proration, Security & Access Control SubscriptionPlansScreen blocks downgrade, shows proration & checkout cancel/pending
+00:55 +322 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task A & B ΓÇö Subscription States, Proration, Security & Access Control SubscriptionExpiredLockScreen renders lock state for expired shops
+00:55 +323 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Dashboard UI Fix & Multi-Shop Isolation GSTIN validator enforces React Indian GSTIN state codes & Z check
+00:55 +324 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Dashboard UI Fix & Multi-Shop Isolation ShopModel.toCreatePayload matches inventq-shop-service ShopCreateRequest
+00:55 +325 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Dashboard UI Fix & Multi-Shop Isolation switchShop increments shopScopeEpochProvider and ApiAuthRepository prevents empty ID
+00:55 +326 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Dashboard UI Fix & Multi-Shop Isolation DashboardHeader has no hamburger drawer icon and ShopSwitcherSheet hides null city
+00:55 +327 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins RolePermissionMatrix enforces read-only modules for BILLER and USER
+00:55 +328 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins ApiEmployeeRepository protects OWNER and last SUPER_ADMIN from delete or demotion
+00:55 +329 -2: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:56 +329 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:56 +329 -3: D:/InventQ/mobile_app/test/phase4_dashboard_analytics_test.dart: Phase 4 ΓÇö React Dashboard & Analytics Math & API Parity All Time omits date range and Custom + Supplier passes explicit query params [E]
+  Bad state: No element
+  dart:collection                                  ListBase.firstWhere
+  test\phase4_dashboard_analytics_test.dart 66:39  main.<fn>.<fn>
+  
+00:56 +330 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:56 +331 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:56 +332 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +333 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +334 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +335 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +336 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +337 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +338 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +339 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +340 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +341 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +342 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +343 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +344 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:57 +345 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:58 +346 -3: D:/InventQ/mobile_app/test/phase3_parity_regression_test.dart: Task E ΓÇö RBAC, Read-Only Restrictions & Protected Admins Router blocks manual restricted & read-only write routes for BILLER preview
+00:58 +347 -3: D:/InventQ/mobile_app/test/phase4_dashboard_analytics_test.dart: Phase 4 ΓÇö React Dashboard & Analytics Math & API Parity ProfitBreakdownSheet & Non-GST mode KPI cards behave accurately
+00:58 +348 -3: D:/InventQ/mobile_app/test/phase4_dashboard_analytics_test.dart: Phase 4 ΓÇö React Dashboard & Analytics Math & API Parity ProfitBreakdownSheet & Non-GST mode KPI cards behave accurately
+00:58 +349 -3: D:/InventQ/mobile_app/test/phase4_dashboard_analytics_test.dart: Phase 4 ΓÇö React Dashboard & Analytics Math & API Parity ProfitBreakdownSheet & Non-GST mode KPI cards behave accurately
+00:58 +350 -3: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Suppliers parity SupplierRecordPaymentSheet clears the invoice outstanding via the Purchase Service
+01:00 +351 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +352 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +353 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +354 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +355 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +356 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +357 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +358 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +359 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +360 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +361 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:00 +362 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:01 +363 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests PurchaseOrderFormScreen, ReceiveGoodsScreen, and ProductionFormScreen render new Phase 6 controls cleanly
+01:02 +364 -3: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity SetupDigitalStoreScreen walks 5 steps cleanly
+01:02 +365 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests CustomerBalanceSummaryScreen renders all 4 KPIs and date filters
+01:02 +366 -3: D:/InventQ/mobile_app/test/phase5_inventory_products_suppliers_digital_store_test.dart: Phase 5 Digital Store parity DigitalStoreScreen shows needsSetup banner when profile needs setup
+01:03 +367 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests SuppliersScreen supports Bulk Select toggle cleanly
+01:03 +368 -3: D:/InventQ/mobile_app/test/pos_screen_test.dart: POS Terminal Screen Widget Tests Renders POS screen with tabs and empty cart prompt
+01:04 +369 -3: D:/InventQ/mobile_app/test/pos_screen_test.dart: POS Terminal Screen Widget Tests Renders POS screen with tabs and empty cart prompt
+01:05 +369 -3: D:/InventQ/mobile_app/test/phase6_secondary_pages_exports_bulk_ops_test.dart: Phase 6 UI & Widget Smoke Tests ProductExportSheet, SalesExportSheet, and ExcelImportSheet share/import cleanly
+Helvetica-Bold has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+Unable to find a font to draw "Γé╣" (U+20b9) try to provide a TextStyle.fontFallback
+01:05 +370 -3: D:/InventQ/mobile_app/test/pos_screen_test.dart: POS Terminal Screen Widget Tests Renders POS screen with tabs and empty cart prompt
+01:05 +371 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:05 +372 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:05 +373 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +374 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +375 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +376 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +377 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +378 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +379 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:06 +380 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 320x568
+01:07 +381 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 320x568
+01:07 +382 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 320x568
+01:07 +383 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 320x568
+01:07 +384 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 320x568
+01:08 +385 -3: D:/InventQ/mobile_app/test/stock_adjustment_screen_test.dart: StockAdjustmentScreen renders direction, reasons, and impact banner
+01:08 +386 -3: D:/InventQ/mobile_app/test/stock_adjustment_screen_test.dart: StockAdjustmentScreen renders direction, reasons, and impact banner
+01:10 +387 -3: D:/InventQ/mobile_app/test/stock_adjustment_screen_test.dart: StockAdjustmentScreen renders direction, reasons, and impact banner
+01:10 +388 -3: D:/InventQ/mobile_app/test/widget_test.dart: App initialization smoke test
+01:11 +389 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DigitalStore, Employees, Notifications & Settings render cleanly at 320x568
+01:11 +390 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 360x800
+01:12 +391 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 360x800
+01:12 +392 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Products, Inventory & PricingCalculatorCard render cleanly at 360x800
+01:13 +393 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Customers, Suppliers & Purchases render cleanly at 360x800
+01:13 +394 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DigitalStore, Employees, Notifications & Settings render cleanly at 360x800
+01:14 +395 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 393x873
+01:14 +396 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 393x873
+01:15 +397 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Products, Inventory & PricingCalculatorCard render cleanly at 393x873
+01:15 +398 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Customers, Suppliers & Purchases render cleanly at 393x873
+01:16 +399 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DigitalStore, Employees, Notifications & Settings render cleanly at 393x873
+01:16 +400 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 412x915
+01:17 +401 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 412x915
+01:17 +402 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Products, Inventory & PricingCalculatorCard render cleanly at 412x915
+01:18 +403 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Customers, Suppliers & Purchases render cleanly at 412x915
+01:18 +404 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DigitalStore, Employees, Notifications & Settings render cleanly at 412x915
+01:18 +405 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DashboardScreen & PosScreen render cleanly at 720x1600
+01:19 +406 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Orders, ReturnRequests & Sales render cleanly at 720x1600
+01:19 +407 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Products, Inventory & PricingCalculatorCard render cleanly at 720x1600
+01:20 +408 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Customers, Suppliers & Purchases render cleanly at 720x1600
+01:20 +409 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit DigitalStore, Employees, Notifications & Settings render cleanly at 720x1600
+01:21 +410 -3: D:/InventQ/mobile_app/test/responsive_ui_audit_test.dart: Multi-Viewport Responsive UI Audit Dialogs, sheets, and empty state handle 320x568 + soft keyboard cleanly
+01:21 +411 -3: Some tests failed.

@@ -57,6 +57,7 @@ class CustomerDtoMapper {
   static CustomerModel fromBackendJson(
     Map<String, dynamic> json, {
     List<CustomFieldValue>? customFields,
+    Map<String, dynamic>? statsJson,
   }) {
     final contactInfos = _asMap(json['contact_infos']);
     final locationInfos = _asMap(json['location_infos']);
@@ -70,35 +71,42 @@ class CustomerDtoMapper {
         ? _asMap(rawAddress)
         : (locationInfos.isNotEmpty ? locationInfos : datasAddress);
 
-    final parsedAddress = addressMap.isNotEmpty
-        ? CustomerAddress(
-            fullAddress: _str(
-                  addressMap['full_address'] ??
-                      addressMap['fullAddress'] ??
-                      addressMap['line1'],
-                ) ??
-                '',
-            city: _str(addressMap['city'] ?? datas['city']) ?? '',
-            state: _str(addressMap['state']) ?? '',
-            country: _str(addressMap['country']) ?? 'India',
-            zipcode: _str(
-                  addressMap['zipcode'] ??
-                      addressMap['zip_code'] ??
-                      addressMap['postalCode'],
-                ) ??
-                '',
-          )
-        : CustomerAddress(fullAddress: rawAddress is String ? rawAddress : '');
+    final parsedAddress = CustomerAddress(
+      fullAddress: addressMap.isNotEmpty
+          ? (_str(
+                addressMap['full_address'] ??
+                    addressMap['fullAddress'] ??
+                    addressMap['line1'],
+              ) ??
+              '')
+          : (rawAddress is String ? rawAddress : ''),
+      city: _str(addressMap['city'] ?? datas['city'] ?? json['city']) ?? '',
+      state: _str(addressMap['state'] ?? json['state']) ?? '',
+      country: _str(addressMap['country'] ?? json['country']) ?? 'India',
+      zipcode: _str(
+            addressMap['zipcode'] ??
+                addressMap['zip_code'] ??
+                addressMap['postalCode'] ??
+                json['pincode'],
+          ) ??
+          '',
+    );
 
     final creditLimit = _toDouble(
-          creditInfos['limit'] ?? json['credit_limit'] ?? json['creditLimit'],
+          creditInfos['limit'] ??
+              json['credit_limit'] ??
+              json['creditLimit'],
         ) ??
         0.0;
-    final canHaveCredit = (json['can_have_credit'] as bool?) ??
+    final canHaveCredit = (json['credit_enabled'] as bool?) ??
+        (json['can_have_credit'] as bool?) ??
         (creditInfos['enabled'] as bool?) ??
         creditLimit > 0;
     final creditTerms = _str(
-          creditInfos['terms'] ?? datas['payment_cycle'] ?? json['credit_terms'],
+          creditInfos['terms'] ??
+              json['payment_terms'] ??
+              datas['payment_cycle'] ??
+              json['credit_terms'],
         ) ??
         '7_DAYS';
     final creditNotes = _str(creditInfos['notes']);
@@ -107,6 +115,7 @@ class CustomerDtoMapper {
           outstandingInfos['amount'] ??
               json['outstanding'] ??
               creditInfos['outstanding'] ??
+              statsJson?['total_outstanding'] ??
               datas['outstanding_balance'] ??
               datas['outstanding'],
         ) ??
@@ -114,7 +123,8 @@ class CustomerDtoMapper {
 
     final id = _str(json['id']) ?? '';
     final name = _str(
-          json['name'] ??
+          json['full_name'] ??
+              json['name'] ??
               json['customer_name'] ??
               datas['name'] ??
               datas['full_name'] ??
@@ -150,18 +160,11 @@ class CustomerDtoMapper {
       id: id,
       uiId: _str(json['ui_id'] ?? json['uiId'] ?? json['customer_ui_id']) ?? '',
       name: name,
-      email: _str(contactInfos['email'] ?? json['email']),
-      phone: _str(
-        contactInfos['mobile_number'] ?? json['mobile_number'] ?? json['phone'],
-      ),
-      company: _str(datas['company'] ?? json['company']),
-      customerType: _str(
-            datas['customer_type'] ?? json['customer_type'] ?? json['customerType'],
-          ) ??
-          'Normal',
-      gstNumber: _str(
-        datas['gst_number'] ?? json['gst_number'] ?? json['gstNumber'],
-      ),
+      email: _str(json['email'] ?? contactInfos['email']),
+      phone: _str(json['phone'] ?? contactInfos['mobile_number'] ?? json['mobile_number']),
+      company: _str(json['company'] ?? datas['company']),
+      customerType: _str(json['customer_type'] ?? datas['customer_type']) ?? 'Normal',
+      gstNumber: _str(json['gst_number'] ?? datas['gst_number']),
       address: parsedAddress,
       creditInfo: CreditInfo(
         enabled: canHaveCredit,
@@ -171,14 +174,12 @@ class CustomerDtoMapper {
       ),
       outstanding: outstanding,
       totalSpent: _toDouble(
-            json['total_spent'] ?? json['totalSpent'] ?? datas['total_spent'],
+            json['total_spent'] ?? statsJson?['total_spent'] ?? datas['total_spent'],
           ) ??
           0.0,
       isActive: (json['is_active'] ?? json['isActive']) as bool? ?? true,
       isWalkIn: isWalkIn,
-      notes: _str(
-        creditNotes ?? datas['additional_notes'] ?? json['notes'],
-      ),
+      notes: _str(creditNotes ?? json['notes']),
       createdAt: _parseDate(json['created_at'] ?? json['createdAt']),
       customFields: resolvedCustomFields,
     );
@@ -218,63 +219,48 @@ class CustomerDtoMapper {
   }) {
     final canHaveCredit =
         customer.creditInfo.enabled || customer.creditInfo.limit > 0;
-    final contactInfos = <String, dynamic>{
-      if (customer.email != null && customer.email!.trim().isNotEmpty)
-        'email': customer.email!.trim(),
-      if (customer.phone != null && customer.phone!.trim().isNotEmpty)
-        'mobile_number': customer.phone!.trim(),
-    };
+    final city = customer.address.city.trim();
 
-    final defNameById = <String, String>{
-      for (final d in definitions) d.id: d.fieldName,
-    };
-    final customFieldsPayload = <String, dynamic>{};
-    for (final cf in customer.customFields) {
-      if (cf.value.trim().isEmpty) continue;
-      final key = defNameById[cf.fieldId] ?? cf.fieldId;
-      customFieldsPayload[key] = cf.value.trim();
+    if (!isUpdate && city.isEmpty) {
+      throw ArgumentError('Customer city is required.');
+    }
+    if (customer.name.trim().isEmpty) {
+      throw ArgumentError('Customer name is required.');
+    }
+    final email = customer.email?.trim() ?? '';
+    final phone = customer.phone?.trim() ?? '';
+    if (!isUpdate && email.isEmpty && phone.isEmpty) {
+      throw ArgumentError('Provide at least a customer email or phone number.');
+    }
+    if (canHaveCredit && customer.creditInfo.limit <= 0) {
+      throw ArgumentError(
+        'Credit limit must be greater than 0 when credit is enabled.',
+      );
     }
 
-    // Backend CustomerPaymentTermsEnums only accepts "7_DAYS" currently.
-    const validTerms = '7_DAYS';
-    final effectiveNotes = normalizeOptionalString(
+    const validTerms = {'7_DAYS', '15_DAYS', '30_DAYS', '45_DAYS', '90_DAYS'};
+    var terms = customer.creditInfo.terms.trim().toUpperCase().replaceAll(' ', '_');
+    if (!validTerms.contains(terms)) terms = '7_DAYS';
+
+    final notes = normalizeOptionalString(
       customer.creditInfo.notes ?? customer.notes,
     );
-    final company = normalizeOptionalString(customer.company);
-    final gstNumber = normalizeOptionalString(customer.gstNumber)?.toUpperCase();
-    final customerType = customer.customerType.trim().isNotEmpty
-        ? customer.customerType.trim()
-        : 'Normal';
+    final address = customer.address.fullAddress.trim();
+    final pincode = customer.address.zipcode.trim();
 
     return <String, dynamic>{
-      if (isUpdate) 'id': customer.id,
-      'shop_id': shopId,
-      'name': customer.name.trim(),
-      'contact_infos': contactInfos,
-      'location_infos': {
-        'full_address': customer.address.fullAddress.trim(),
-        'zipcode': customer.address.zipcode.trim(),
-        'country': customer.address.country.trim().isEmpty
-            ? 'India'
-            : customer.address.country.trim(),
-        'state': customer.address.state.trim(),
-      },
-      'datas': <String, dynamic>{
-        'customer_type': customerType,
-        'company': ?company,
-        'gst_number': ?gstNumber,
-      },
-      'can_have_credit': canHaveCredit,
-      if (canHaveCredit)
-        'credit_infos': {
-          'limit': customer.creditInfo.limit,
-          if (isUpdate) 'type': 'DIRECT',
-          'terms': customer.creditInfo.terms.trim().toUpperCase() == validTerms
-              ? validTerms
-              : validTerms,
-          'notes': ?effectiveNotes,
-        },
-      'custom_fields': customFieldsPayload,
+      if (!isUpdate) 'shop_id': shopId,
+      'full_name': customer.name.trim(),
+      if (email.isNotEmpty) 'email': email,
+      if (phone.isNotEmpty) 'phone': phone,
+      if (city.isNotEmpty) 'city': city,
+      if (address.isNotEmpty) 'address': address,
+      if (pincode.isNotEmpty) 'pincode': pincode,
+      'credit_enabled': canHaveCredit,
+      if (canHaveCredit) 'credit_limit': customer.creditInfo.limit,
+      if (canHaveCredit) 'payment_terms': terms,
+      'internal_notes': ?notes,
+      'is_active': customer.isActive,
     };
   }
 
@@ -372,14 +358,18 @@ class CustomerDtoMapper {
     final clearedInfos = _asMap(json['cleared_infos']);
     final paymentInfos = extractPaymentInfos(json['payment_infos']);
 
-    final rawNotes = _str(addInfos['notes'] ?? json['notes']) ?? '';
+    final rawNotes = _str(addInfos['notes'] ?? json['note'] ?? json['notes']) ?? '';
     final lowerNotes = rawNotes.toLowerCase();
-    final isInitial = (addInfos['is_initial'] as bool?) ??
-        (json['is_initial'] as bool?) ??
-        (lowerNotes.contains('billed (on credit)') ||
-            lowerNotes.contains('billed on credit') ||
-            lowerNotes.contains('initial payment') ||
-            _str(addInfos['type'])?.toUpperCase() == 'INCREMENT');
+    final entryType = (_str(json['entry_type']) ?? '').toUpperCase();
+    final isInitial = entryType == 'PURCHASE' ||
+        entryType == 'SALE' ||
+        entryType == 'ORDER' ||
+        ((addInfos['is_initial'] as bool?) ??
+            (json['is_initial'] as bool?) ??
+            (lowerNotes.contains('billed (on credit)') ||
+                lowerNotes.contains('billed on credit') ||
+                lowerNotes.contains('initial payment') ||
+                _str(addInfos['type'])?.toUpperCase() == 'INCREMENT'));
 
     final outBefore = _toDouble(
           addInfos['outstanding_before'] ?? clearedInfos['outstanding_before'],
@@ -388,7 +378,8 @@ class CustomerDtoMapper {
     final outAfter = _toDouble(
           addInfos['outstanding_after'] ??
               clearedInfos['outstanding_after'] ??
-              json['outstanding_amount'],
+              json['outstanding_amount'] ??
+              json['remaining_amount'],
         ) ??
         0.0;
     final delta = outBefore > outAfter ? (outBefore - outAfter) : 0.0;
@@ -397,6 +388,7 @@ class CustomerDtoMapper {
           addInfos['cleared_amount'] ??
               addInfos['paid_amount'] ??
               json['cleared_amount'] ??
+              json['paid_amount'] ??
               json['amount'],
         ) ??
         (paymentInfos.isNotEmpty
@@ -417,7 +409,9 @@ class CustomerDtoMapper {
       id: _str(json['id'] ?? json['_id']) ??
           'led-${DateTime.now().microsecondsSinceEpoch}',
       customerId: _str(json['customer_id'] ?? fallbackCustomerId) ?? '',
-      type: (_str(json['type'] ?? addInfos['type']) ?? 'PAYMENT').toUpperCase(),
+      type: ((_str(json['type'] ?? addInfos['type']) ??
+                  (entryType.isNotEmpty ? entryType : 'PAYMENT')))
+          .toUpperCase(),
       invoiceNo: _str(
         addInfos['invoice_no'] ??
             json['invoice_no'] ??
@@ -426,7 +420,9 @@ class CustomerDtoMapper {
             addInfos['entity_id'] ??
             json['entity_id'],
       ),
-      entityId: _str(json['entity_id'] ?? addInfos['entity_id']),
+      entityId: _str(
+        json['order_id'] ?? json['entity_id'] ?? addInfos['entity_id'],
+      ),
       entityName: _str(json['entity_name'] ?? addInfos['entity_name']),
       clearedAmount: clearedAmt,
       paidAmount: _toDouble(addInfos['paid_amount'] ?? json['paid_amount']) ??
@@ -455,11 +451,20 @@ class CustomerDtoMapper {
     final calc = _asMap(json['calculation_infos']);
     final itemInfos = _asMap(json['item_infos']);
     final additional = _asMap(json['additional_infos']);
-    final rawPayments = extractPaymentInfos(json['payment_infos']);
+    final rawPayments = extractPaymentInfos(
+      json['payment_infos'] ?? json['payment_splits'],
+    );
 
     final paymentMap = <String, double>{};
     for (final p in rawPayments) {
       paymentMap[p.method] = (paymentMap[p.method] ?? 0.0) + p.amount;
+    }
+    if (paymentMap.isEmpty) {
+      final singleMethod = _str(json['payment_method']);
+      final paidAmt = _toDouble(json['paid_amount']) ?? 0.0;
+      if (singleMethod != null && paidAmt > 0) {
+        paymentMap[singleMethod] = paidAmt;
+      }
     }
 
     final rawItems = (json['items'] ?? itemInfos['items'] ?? const []) as List?;
@@ -631,7 +636,7 @@ class CustomerDtoMapper {
       uiId: _str(json['ui_id'] ?? json['invoice_no']) ?? '',
       date: _parseDate(json['created_at'] ?? json['date']) ?? DateTime.now(),
       status: _str(json['status']) ?? 'Completed',
-      origin: _str(json['origin'] ?? json['order_origin']) ?? 'OFFLINE',
+      origin: _str(json['origin'] ?? json['order_origin'] ?? json['channel']) ?? 'OFFLINE',
       billingType: _str(json['billing_type']) ?? 'BILL',
       customer: billingCustomer,
       items: items,
@@ -643,7 +648,25 @@ class CustomerDtoMapper {
   }
 
   static CustomFieldDefinition customFieldDefFromJson(Map<String, dynamic> json) {
-    return CustomFieldDefinition.fromJson(json);
+    final base = CustomFieldDefinition.fromJson(json);
+    final key = (json['field_key'] ?? '').toString().trim();
+    final dataType = (json['data_type'] ?? '').toString().trim();
+    if (key.isEmpty && dataType.isEmpty) return base;
+    return CustomFieldDefinition(
+      id: base.id,
+      fieldName: key.isNotEmpty ? key : base.fieldName,
+      labelName: key.isNotEmpty
+          ? (json['field_name'] ?? base.labelName).toString()
+          : base.labelName,
+      type: CustomFieldType.fromString(
+        dataType.isNotEmpty ? dataType : base.type.apiValue,
+      ),
+      required: base.required,
+      visibleOnline: base.visibleOnline,
+      hasValues: base.hasValues,
+      options: base.options,
+      defaultValue: base.defaultValue,
+    );
   }
 
   static CustomFieldValue customFieldValueFromJson(Map<String, dynamic> json) {

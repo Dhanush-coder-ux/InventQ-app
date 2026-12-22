@@ -87,7 +87,14 @@ class ReturnWizardController extends StateNotifier<ReturnWizardState> {
   final ISalesRepository _repo;
 
   ReturnWizardController(this._repo, SaleRecordModel sale)
-      : super(ReturnWizardState(sale: sale));
+    : super(
+        ReturnWizardState(
+          sale: sale,
+          mode: sale.canExchange && !sale.canRefund
+              ? ReturnMode.exchange
+              : ReturnMode.refund,
+        ),
+      );
 
   void toggleItem(SaleItemModel item) {
     final current = Map<String, ReturnItemSelection>.from(state.selectedItems);
@@ -169,6 +176,11 @@ class ReturnWizardController extends StateNotifier<ReturnWizardState> {
   }
 
   void setReturnMode(ReturnMode mode) {
+    if (mode == ReturnMode.refund
+        ? !state.sale.canRefund
+        : !state.sale.canExchange) {
+      return;
+    }
     state = state.copyWith(mode: mode, clearError: true);
     _recalculateSettlement();
   }

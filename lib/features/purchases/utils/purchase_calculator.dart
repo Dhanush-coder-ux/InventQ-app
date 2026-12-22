@@ -79,14 +79,15 @@ class PurchaseCalculator {
     GstPricingMode gstMode = GstPricingMode.inclusive,
     bool isGstRegistered = true,
     double paidAmount = 0.0,
-    bool includeChargesInGrandTotal = false, // true for PO/GrnForm, false for Direct PurchaseForm
+    bool includeChargesInGrandTotal = true, // matches React computePurchasePreviewTotals
   }) {
     double totalQty = 0.0;
     double subtotal = 0.0;
     double totalGst = 0.0;
+    double totalWithGst = 0.0;
     final Map<double, double> gstBreakdown = {};
 
-    final List<({double baseCost, double gstPerUnit})> prelim = [];
+    final List<({double baseCost, double gstPerUnit, double lineWithGst})> prelim = [];
 
     for (final item in items) {
       final q = math.max(0.0, item.quantity);
@@ -103,46 +104,58 @@ class PurchaseCalculator {
       totalQty += q;
       final lineSub = q * rowBaseCost;
       final lineGst = q * rowGstPerUnit;
+      final lineWithGst = lineSub + lineGst;
       subtotal += lineSub;
       totalGst += lineGst;
+      totalWithGst += lineWithGst;
       if (r > 0 && lineGst > 0) {
         gstBreakdown[r] = _round2((gstBreakdown[r] ?? 0.0) + lineGst);
       }
 
-      prelim.add((baseCost: rowBaseCost, gstPerUnit: rowGstPerUnit));
+      prelim.add((baseCost: rowBaseCost, gstPerUnit: rowGstPerUnit, lineWithGst: lineWithGst));
     }
 
     final totalCharges = math.max(0.0, transportCharge) + math.max(0.0, otherCharge);
     final List<PurchaseRowCalculation> rowResults = [];
+    double allocatedRunning = 0.0;
 
     for (int i = 0; i < items.length; i++) {
       final item = items[i];
       final q = math.max(0.0, item.quantity);
       final baseCost = prelim[i].baseCost;
       final gstPerUnit = prelim[i].gstPerUnit;
+      final lineWithGst = prelim[i].lineWithGst;
       final r = math.max(0.0, item.gstRate);
 
       double allocTotal = 0.0;
       if (totalCharges > 0 && items.isNotEmpty) {
-        switch (allocationMethod) {
-          case ChargeAllocationMethod.none:
-            allocTotal = 0.0;
-            break;
-          case ChargeAllocationMethod.byUnit:
-            if (totalQty > 0) allocTotal = (q / totalQty) * totalCharges;
-            break;
-          case ChargeAllocationMethod.byValue:
-            if (subtotal > 0) {
-              allocTotal = ((q * baseCost) / subtotal) * totalCharges;
-            } else if (totalQty > 0) {
-              allocTotal = (q / totalQty) * totalCharges;
-            } else {
-              allocTotal = totalCharges / items.length;
-            }
-            break;
-          case ChargeAllocationMethod.equally:
-            allocTotal = totalCharges / items.length;
-            break;
+        if (allocationMethod == ChargeAllocationMethod.none) {
+          allocTotal = 0.0;
+        } else if (i == items.length - 1) {
+          // Last-row rounding remainder adjustment so allocated shares sum exactly to totalCharges
+          allocTotal = _round2(math.max(0.0, totalCharges - allocatedRunning));
+        } else {
+          switch (allocationMethod) {
+            case ChargeAllocationMethod.none:
+              allocTotal = 0.0;
+              break;
+            case ChargeAllocationMethod.byUnit:
+              if (totalQty > 0) allocTotal = _round2((q / totalQty) * totalCharges);
+              break;
+            case ChargeAllocationMethod.byValue:
+              if (totalWithGst > 0) {
+                allocTotal = _round2((lineWithGst / totalWithGst) * totalCharges);
+              } else if (totalQty > 0) {
+                allocTotal = _round2((q / totalQty) * totalCharges);
+              } else {
+                allocTotal = _round2(totalCharges / items.length);
+              }
+              break;
+            case ChargeAllocationMethod.equally:
+              allocTotal = _round2(totalCharges / items.length);
+              break;
+          }
+          allocatedRunning = _round2(allocatedRunning + allocTotal);
         }
       }
 

@@ -138,8 +138,8 @@ void main() {
     await tester.pumpWidget(wrap(const ReturnRequestsScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('TOTAL REQUESTS'), findsOneWidget);
-    expect(find.text('PENDING REVIEW'), findsOneWidget);
+    expect(find.text('Total Requests'), findsOneWidget);
+    expect(find.text('Pending Review'), findsWidgets);
     expect(find.text('Order #ORD-9818'), findsOneWidget);
 
     // Tap Reject on the first pending request

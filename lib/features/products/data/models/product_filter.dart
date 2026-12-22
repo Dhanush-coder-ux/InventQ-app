@@ -21,6 +21,8 @@ class ProductFilter {
   final ProductSortBy sortBy;
   final bool activeOnly;
   final bool excludeNonTracking;
+  final bool inactiveOnly;
+  final bool untrackedOnly;
 
   const ProductFilter({
     this.query = '',
@@ -31,6 +33,8 @@ class ProductFilter {
     this.sortBy = ProductSortBy.newest,
     this.activeOnly = false,
     this.excludeNonTracking = false,
+    this.inactiveOnly = false,
+    this.untrackedOnly = false,
   });
 
   bool get hasActiveFilters =>
@@ -38,7 +42,9 @@ class ProductFilter {
       categoryId != null ||
       stockStatus != StockFilterStatus.all ||
       trackingType != TrackingFilterType.all ||
-      brand != null;
+      brand != null ||
+      activeOnly ||
+      excludeNonTracking || inactiveOnly || untrackedOnly;
 
   int get activeFilterCount {
     int count = 0;
@@ -46,6 +52,10 @@ class ProductFilter {
     if (stockStatus != StockFilterStatus.all) count++;
     if (trackingType != TrackingFilterType.all) count++;
     if (brand != null) count++;
+    if (activeOnly) count++;
+    if (excludeNonTracking) count++;
+    if (inactiveOnly) count++;
+    if (untrackedOnly) count++;
     return count;
   }
 
@@ -60,6 +70,8 @@ class ProductFilter {
     ProductSortBy? sortBy,
     bool? activeOnly,
     bool? excludeNonTracking,
+    bool? inactiveOnly,
+    bool? untrackedOnly,
   }) {
     return ProductFilter(
       query: query ?? this.query,
@@ -70,6 +82,8 @@ class ProductFilter {
       sortBy: sortBy ?? this.sortBy,
       activeOnly: activeOnly ?? this.activeOnly,
       excludeNonTracking: excludeNonTracking ?? this.excludeNonTracking,
+      inactiveOnly: inactiveOnly ?? this.inactiveOnly,
+      untrackedOnly: untrackedOnly ?? this.untrackedOnly,
     );
   }
 }

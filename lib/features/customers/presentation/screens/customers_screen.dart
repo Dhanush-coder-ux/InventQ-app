@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_search_bar.dart';
+import '../../../../core/widgets/backend_export_sheet.dart';
 import '../../../../core/widgets/bulk_selection_bar.dart';
 import '../../../../core/widgets/excel_import_sheet.dart';
 import '../../../../core/widgets/stat_card.dart';
@@ -72,18 +74,11 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           _selectedIds.clear();
           _selectionMode = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Deleted $count customer(s).')),
-        );
+        ToastService.success('Deleted $count customer(s).');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Bulk delete failed: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        ToastService.error('Bulk delete failed: $e');
       }
     } finally {
       if (mounted) setState(() => _bulkDeleting = false);
@@ -108,6 +103,15 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             icon: const Icon(Icons.account_balance_outlined),
             tooltip: 'Balance Summary',
             onPressed: () => context.push('/customers-summary'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.download_outlined),
+            tooltip: 'Export Customers',
+            onPressed: () => BackendExportSheet.show(
+              context,
+              servicePath: '/customers',
+              title: 'Export Customers',
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.upload_file_outlined),
@@ -164,9 +168,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                     children: [
                       Expanded(
                         child: StatCard(
-                          title: 'Total Customers',
+                          title: 'All Customers',
+                          onTap: () => ref.read(customerListFilterProvider.notifier).state = CustomerFilter.all,
                           value: '${stats.totalCount}',
-                          subtitle: '${stats.creditEnabledCount} credit accounts',
+                          subtitle: 'All registered customers',
                           icon: Icons.people_alt_outlined,
                           iconColor: AppColors.primary,
                           iconBgColor: AppColors.primaryLighter,
@@ -175,9 +180,11 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: StatCard(
-                          title: 'Total Outstanding',
-                          value: '₹${stats.totalOutstanding.toStringAsFixed(0)}',
-                          subtitle: '${stats.outstandingCount} pending dues',
+                          title: 'Outstanding Due',
+                          onTap: () => ref.read(customerListFilterProvider.notifier).state =
+                              activeFilter == CustomerFilter.outstanding ? CustomerFilter.all : CustomerFilter.outstanding,
+                          value: '${stats.outstandingCount}',
+                          subtitle: 'Customers with unpaid balances',
                           icon: Icons.account_balance_wallet_outlined,
                           iconColor: AppColors.error,
                           iconBgColor: AppColors.errorBg,

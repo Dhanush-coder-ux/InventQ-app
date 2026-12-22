@@ -18,8 +18,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Customers & Khata'), findsOneWidget);
-    expect(find.text('Total Customers'), findsOneWidget);
-    expect(find.text('Total Outstanding'), findsOneWidget);
+    expect(find.text('All Customers'), findsOneWidget);
+    expect(find.text('Outstanding Due'), findsOneWidget);
     expect(find.text('Rahul Sharma'), findsOneWidget);
     expect(find.text('Priya Patel'), findsOneWidget);
 

@@ -14,178 +14,138 @@ class ProductDtoMapper {
     List<PurchaseHistoryItem> purchaseHistory = const [],
     Map<String, String> customFieldValues = const {},
   }) {
-    final pricingInfos = _asMap(raw['pricing_infos'] ?? raw['price_infos']);
-    final stockInfos = _asMap(raw['stock_infos'] ?? raw['stocks_infos']);
-    final typeInfos = _asMap(raw['type_infos']);
-    final unitInfos = _asMap(raw['unit_infos']);
-    final categoryInfos = _asMap(raw['category_infos']);
-    final reorderInfos = _asMap(raw['reorder_point_infos']);
-    final locationInfos = _asMap(raw['storage_location_infos']);
-    final customFields = _asMap(raw['custom_fields']);
-    final additionalInfos = _asMap(raw['additional_infos'] ?? raw['datas']);
+    final invItems = _normalizeCollection(raw['_inventory_items']);
+    final inventory = invItems.isNotEmpty
+        ? invItems.first
+        : const <String, dynamic>{};
+    final variantsRaw = _normalizeCollection(
+      raw['variants'] ?? raw['variant_infos'],
+    );
 
     final id = _firstNonEmpty([raw['id'], raw['_id'], raw['product_id']]) ?? '';
-    final name = _firstNonEmpty([raw['name'], raw['product_name']]) ?? 'Unnamed Product';
-    final brand = _firstNonEmpty([
-          raw['brand'],
-          customFields['brand'],
-          additionalInfos['brand'],
-        ]) ??
-        'Generic';
+    final name =
+        _firstNonEmpty([raw['name'], raw['product_name']]) ?? 'Unnamed Product';
+    final brand = _firstNonEmpty([raw['brand']]) ?? 'Generic';
 
-    final categoryId = _firstNonEmpty([
-          raw['category_id'],
-          categoryInfos['id'],
-        ]) ??
-        'cat-misc';
-    final categoryName = _firstNonEmpty([
-          raw['category_name'],
-          categoryInfos['name'],
+    final categoryCode =
+        _firstNonEmpty([
           raw['category'],
-          categoryNamesById[categoryId],
+          _asMap(raw['category_infos'])['code'],
         ]) ??
-        'General';
+        'general';
+    final categoryName =
+        _firstNonEmpty([
+          categoryNamesById[categoryCode],
+          raw['category_name'],
+          _asMap(raw['category_infos'])['name'],
+        ]) ??
+        categoryCode;
 
-    final unitId = _firstNonEmpty([
-          raw['unit_id'],
-          unitInfos['id'],
-        ]) ??
-        'unit-pcs';
-    final unitName = _firstNonEmpty([
+    final unitCode =
+        _firstNonEmpty([raw['unit'], _asMap(raw['unit_infos'])['code']]) ??
+        'pcs';
+    final unitName =
+        _firstNonEmpty([
+          unitNamesById[unitCode],
           raw['unit_name'],
-          unitInfos['name'],
-          raw['unit'],
-          unitNamesById[unitId],
+          _asMap(raw['unit_infos'])['name'],
         ]) ??
-        'Pieces';
+        unitCode;
 
-    final barcode = _firstNonEmpty([raw['barcode'], customFields['barcode']]) ?? '';
-    final sku = _firstNonEmpty([
-          raw['sku'],
-          customFields['sku'],
-          additionalInfos['sku'],
-          barcode,
-          if (id.length >= 6) id.substring(id.length - 6),
-        ]) ??
-        '';
+    final barcode =
+        _firstNonEmpty([raw['barcode'], inventory['barcode']]) ?? '';
+    final sku = _firstNonEmpty([raw['sku'], inventory['sku'], barcode]) ?? '';
 
-    final hsnCode = _firstNonEmpty([
-      raw['hsn_code'],
-      raw['hsn'],
-      customFields['hsn'],
-      additionalInfos['hsn'],
-    ]);
-
-    final mrp = _toDoubleOrNull(
-      raw['mrp'] ?? pricingInfos['mrp'] ?? customFields['mrp'] ?? additionalInfos['mrp'],
-    );
-    final sellingPrice = _toDoubleOrNull(
-          raw['sell_price'] ??
-              pricingInfos['sell_price'] ??
-              pricingInfos['selling_price'] ??
-              raw['online_sell_price'] ??
-              pricingInfos['online_sell_price'] ??
-              customFields['sell_price'],
+    final mrp =
+        _toDoubleOrNull(raw['mrp'] ?? _asMap(raw['pricing_infos'])['mrp']) ??
+        _toDoubleOrNull(
+          variantsRaw.isNotEmpty ? variantsRaw.first['mrp'] : null,
+        );
+    final sellingPrice =
+        _toDoubleOrNull(
+          inventory['offline_sell_price'] ??
+              raw['sell_price'] ??
+              raw['selling_price'] ??
+              _asMap(raw['pricing_infos'])['sell_price'],
         ) ??
         0.0;
     final onlineSellingPrice = _toDoubleOrNull(
-      raw['online_sell_price'] ??
-          pricingInfos['online_sell_price'] ??
-          customFields['online_sell_price'],
+      inventory['online_sell_price'] ?? raw['online_sell_price'],
     );
-    final costPrice = _toDoubleOrNull(
+    final suppliedCost = _toDoubleOrNull(
+      inventory['buy_price'] ??
           raw['buy_price'] ??
-              pricingInfos['buy_price'] ??
-              customFields['buy_price'] ??
-              customFields['cost_to_make'],
-        ) ??
-        0.0;
-
-    final buyPriceTaxInclusive = _toBool(
-          raw['buy_price_tax_inclusive'] ??
-              raw['cost_price_tax_inclusive'] ??
-              customFields['buy_price_tax_inclusive'] ??
-              customFields['cost_price_tax_inclusive'],
-        ) ??
-        false;
-
-    final gstRate = _parseGst(
-      raw['gst'] ?? pricingInfos['gst'] ?? customFields['gst'] ?? '0%',
+          _asMap(raw['pricing_infos'])['buy_price'],
     );
+    final costPrice = suppliedCost ?? 0.0;
 
-    final rawDiscountType = (_firstNonEmpty([
-              raw['discount_type'],
-              pricingInfos['discount_type'],
-              customFields['discount_type'],
-            ]) ??
-            'percent')
-        .toLowerCase();
-    final discountType = rawDiscountType == 'price' ? 'price' : 'percent';
-    final discountPercent = _toDoubleOrNull(
-          raw['discount_percent'] ??
-              pricingInfos['discount_percent'] ??
-              customFields['discount_percent'],
-        ) ??
-        0.0;
-    final discountAmount = _toDoubleOrNull(
-          raw['discount_amount'] ??
-              pricingInfos['discount_amount'] ??
-              customFields['discount_amount'],
-        ) ??
-        0.0;
-    final offerValidUntil = _toDateTimeOrNull(
-      raw['offer_valid_until'] ??
-          pricingInfos['offer_valid_until'] ??
-          customFields['offer_valid_until'],
-    );
+    final gstRate =
+        _toDoubleOrNull(raw['gst_percent']) ??
+        _parseGst(raw['gst'] ?? _asMap(raw['pricing_infos'])['gst'] ?? '0%');
 
-    final subUnits = _parseSubUnits(unitInfos['sub_units'] ?? raw['sub_units']);
+    final rawDiscountType = (raw['discount_type'] ?? '')
+        .toString()
+        .toUpperCase();
+    final discountType = rawDiscountType == 'AMOUNT' ? 'price' : 'percent';
+    final discountValue = _toDoubleOrNull(raw['discount_value']) ?? 0.0;
+    final discountPercent = discountType == 'percent' ? discountValue : 0.0;
+    final discountAmount = discountType == 'price' ? discountValue : 0.0;
+
+    final productType = (raw['product_type'] ?? '').toString().toUpperCase();
     final variants = _parseVariants(
-      raw['variant_infos'] ?? raw['variants'] ?? raw['combinations'],
+      variantsRaw,
+      inventoryItems: invItems,
       fallbackMrp: mrp,
       fallbackSell: sellingPrice,
-      fallbackCost: costPrice,
+      fallbackCost: suppliedCost,
     );
     final batches = _parseBatches(
-      raw['batch_infos'] ?? raw['batches'],
+      inventory['batches'] ?? raw['batches'],
       fallbackCost: costPrice,
     );
-    final serials = _extractAllSerials(
-      raw: raw,
-      customFields: customFields,
+    final serials = _parseSerials(
+      inventory['serials'] ?? raw['serial_numbers'],
     );
 
-    final hasVariants =
-        (_toBool(typeInfos['has_variant']) ?? false) || variants.isNotEmpty;
+    final hasVariants = productType == 'VARIANT' || variants.isNotEmpty;
     final batchTracking =
-        (_toBool(typeInfos['has_batch']) ?? false) || batches.isNotEmpty;
+        _toBool(raw['is_batch_tracked'] ?? raw['batch_tracking']) ??
+        batches.isNotEmpty;
     final serialTracking =
-        (_toBool(typeInfos['has_serialno']) ?? false) || serials.isNotEmpty;
-    final trackStock = _toBool(raw['have_tracking'] ?? raw['track_stock']) ?? true;
+        _toBool(raw['is_serial_tracked'] ?? raw['serial_tracking']) ??
+        serials.isNotEmpty;
+    final trackStock =
+        _toBool(raw['have_tracking'] ?? raw['track_stock']) ?? true;
 
-    final currentStock = _toDoubleOrNull(
-          stockInfos['available_stocks'] ??
-              stockInfos['physical_stocks'] ??
-              stockInfos['stocks'] ??
-              raw['stocks'] ??
-              raw['quantity'],
-        ) ??
-        0.0;
-    final openingStock =
-        _toDoubleOrNull(customFields['opening_stock']) ?? currentStock;
-    final reorderPoint = _toDoubleOrNull(
-          reorderInfos['reorder_point'] ?? raw['reorder_point'],
+    final currentStock = invItems.isEmpty
+        ? (_toDoubleOrNull(raw['stock_qty'] ?? raw['stocks'] ?? raw['quantity']) ?? 0.0)
+        : invItems.fold<double>(
+            0.0,
+            (sum, e) =>
+                sum +
+                (_toDoubleOrNull(
+                      e['available_qty'] ?? e['stock_qty'] ?? e['stocks'],
+                    ) ??
+                    0.0),
+          );
+    final openingStock = _toDoubleOrNull(raw['opening_stock']) ?? currentStock;
+    final reorderPoint =
+        _toDoubleOrNull(
+          inventory['offline_rop'] ?? raw['rop'] ?? raw['reorder_point'],
         ) ??
         1.0;
-    final maxStock = _toDoubleOrNull(
-      customFields['max_stock'] ?? additionalInfos['max_stock'] ?? raw['max_stock'],
-    );
+    final maxStock = _toDoubleOrNull(raw['max_stock']);
     final location = _firstNonEmpty([
-      locationInfos['storage_location'],
-      locationInfos['name'],
+      inventory['storage_location'],
       raw['storage_location'],
     ]);
-    final visibleOnline = _toBool(raw['visible_online']) ?? false;
+
+    final bool visibleOnline;
+    if (raw['is_online'] is bool) {
+      visibleOnline = raw['is_online'] as bool;
+    } else {
+      visibleOnline = raw['visible_online'] == true;
+    }
 
     final imageSet = <String>{};
     void addImageSource(dynamic src) {
@@ -202,9 +162,11 @@ class ProductDtoMapper {
         final inner = str.substring(1, str.length - 1).trim();
         if (inner.isNotEmpty) {
           for (final part in inner.split(',')) {
-            final cleanPart = part.trim().replaceAll('"', '').replaceAll("'", '');
+            final cleanPart = part
+                .trim()
+                .replaceAll('"', '')
+                .replaceAll("'", '');
             if (cleanPart.isNotEmpty &&
-                !cleanPart.toLowerCase().contains('placehold.co') &&
                 !cleanPart.toLowerCase().contains('placeholder')) {
               imageSet.add(cleanPart);
             }
@@ -212,26 +174,20 @@ class ProductDtoMapper {
         }
         return;
       }
-      if (!str.toLowerCase().contains('placehold.co') &&
-          !str.toLowerCase().contains('placeholder')) {
+      if (!str.toLowerCase().contains('placeholder')) {
         imageSet.add(str);
       }
     }
 
     for (final src in [
+      raw['image_urls'],
       raw['images'],
       raw['image_url'],
-      raw['image_urls'],
       raw['image'],
-      customFields['images'],
-      customFields['image_url'],
-      additionalInfos['images'],
-      additionalInfos['image_url'],
-      additionalInfos['image'],
+      raw['image_paths'],
     ]) {
       addImageSource(src);
     }
-    final images = imageSet.toList();
 
     final createdAt = _toDateTimeOrNull(raw['created_at']) ?? DateTime.now();
     final updatedAt = _toDateTimeOrNull(raw['updated_at']) ?? createdAt;
@@ -240,25 +196,31 @@ class ProductDtoMapper {
       id: id,
       name: name,
       brand: brand,
-      categoryId: categoryId,
+      categoryId: categoryCode,
       categoryName: categoryName,
-      unitId: unitId,
+      unitId: unitCode,
       unitName: unitName,
       description: _firstNonEmpty([raw['description']]),
       barcode: barcode,
       sku: sku,
-      hsnCode: hsnCode,
+      hsnCode: _firstNonEmpty([raw['legacy_hsn_code'], raw['hsn_code']]),
       mrp: mrp,
       sellingPrice: sellingPrice,
       onlineSellingPrice: onlineSellingPrice,
       costPrice: costPrice,
-      buyPriceTaxInclusive: buyPriceTaxInclusive,
+      costPriceIsDefault: suppliedCost == null,
+      buyPriceTaxInclusive: false,
       gstRate: gstRate,
       discountType: discountType,
       discountPercent: discountPercent,
       discountAmount: discountAmount,
-      offerValidUntil: offerValidUntil,
+      offerValidUntil: null,
       trackStock: trackStock,
+      notTrackedType: trackStock
+          ? null
+          : ((raw['not_tracked_type']?.toString().trim().isNotEmpty ?? false)
+              ? raw['not_tracked_type'].toString().trim().toUpperCase()
+              : 'UNLIMITED'),
       openingStock: openingStock,
       currentStock: currentStock,
       reorderPoint: reorderPoint,
@@ -268,274 +230,267 @@ class ProductDtoMapper {
       hasVariants: hasVariants,
       batchTracking: batchTracking,
       serialTracking: serialTracking,
-      subUnits: subUnits,
+      subUnits: const [],
       variants: variants,
       batches: batches,
       serials: serials,
       stockMovements: stockMovements,
       purchaseHistory: purchaseHistory,
-      imageUrls: images,
+      imageUrls: imageSet.toList(),
       customFieldValues: customFieldValues,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
   }
 
-  /// Builds `CreateProdInvSchema` payload for `POST /inventories`.
+  /// Builds the flat `ProductCreateRequest` for `POST /products`.
   static Map<String, dynamic> toCreatePayload(
     ProductModel p, {
     required String shopId,
     required String categoryId,
     required String unitId,
   }) {
-    final base = _sharedPayloadFields(
-      p,
-      shopId: shopId,
-      categoryId: categoryId,
-      unitId: unitId,
-    );
-
-    // Description is a required non-null string in CreateProdInvSchema.
-    base['description'] = (p.description ?? '').trim().isNotEmpty
-        ? p.description!.trim()
-        : p.name.trim();
-    base['sku'] = p.sku.trim();
-    final hasInitialStock = p.trackStock && p.openingStock > 0;
-    base['is_initial_stock'] = hasInitialStock;
-    if (!hasInitialStock) {
-      base['is_active'] = false;
-      final cf = base['custom_fields'];
-      if (cf is Map<String, dynamic>) {
-        cf['is_active'] = false;
-        cf.remove('opening_stock');
-      }
-    }
-
-    if (p.hasVariants && p.variants.isNotEmpty) {
-      base['variant_types'] = _extractVariantTypes(p.variants);
-      base['variant_infos'] = p.variants
-          .map((v) => _variantPayload(v, p, includeId: false))
-          .toList();
-    } else if (p.batchTracking && p.batches.isNotEmpty) {
-      base['batches'] = p.batches.map((b) {
-        return {
-          'name': b.batchNumber,
-          'manufacturing_date': _dateOnly(b.mfgDate),
-          'expiry_date': _dateOnly(b.expDate),
-          'stocks': b.initialQty > 0 ? b.initialQty : b.currentQty,
-          'buy_price': b.costPrice,
-          'sell_price': p.sellingPrice,
-        };
-      }).toList();
-    } else if (p.trackStock && p.openingStock > 0) {
-      base['stocks'] = p.openingStock;
-      if (p.serialTracking && p.serials.isNotEmpty) {
-        base['serial_numbers'] = p.serials.map((s) => s.serialNumber).toList();
-      }
-    }
-
-    return base;
+    final isVariant = p.hasVariants && p.variants.isNotEmpty;
+    return <String, dynamic>{
+      'shop_id': shopId,
+      'name': p.name.trim(),
+      'brand': p.brand.trim().isEmpty ? 'GEN' : p.brand.trim(),
+      'category': categoryId,
+      'unit': unitId,
+      'description': (p.description ?? '').trim().isEmpty
+          ? null
+          : p.description!.trim(),
+      'mrp': p.mrp,
+      'sell_price': p.sellingPrice,
+      'gst_percent': p.gstRate,
+      'discount_type': p.discountType == 'price' ? 'AMOUNT' : 'PERCENT',
+      'discount_value': p.discountType == 'price'
+          ? p.discountAmount
+          : p.discountPercent,
+      'product_type': isVariant ? 'VARIANT' : 'SIMPLE',
+      'is_batch_tracked': p.batchTracking,
+      'is_serial_tracked': p.serialTracking,
+      'is_online': p.visibleOnline,
+      'have_tracking': p.trackStock,
+      if (!p.trackStock)
+        'not_tracked_type': (p.notTrackedType ?? 'UNLIMITED').toUpperCase(),
+      'is_active': !p.trackStock,
+      'rop': p.reorderPoint.round(),
+      if ((p.location ?? '').trim().isNotEmpty)
+        'storage_location': p.location!.trim(),
+      if (!p.trackStock) 'buy_price': p.costPrice,
+      if (!p.trackStock) 'cost_to_make': p.costPrice,
+      if (!p.trackStock &&
+          !isVariant &&
+          (p.notTrackedType ?? 'UNLIMITED').toUpperCase() == 'LIMITED')
+        'stock_qty': p.openingStock,
+      if (isVariant)
+        'variants': p.variants.map((v) => _variantPayload(v, p)).toList(),
+    };
   }
 
-  /// Builds `UpdateProdInvSchema` payload for `PUT /inventories`.
+  /// Builds the flat `ProductUpdateRequest` for
+  /// `PATCH /products/{product_id}?shop_id=`.
   static Map<String, dynamic> toUpdatePayload(
     ProductModel p, {
     required String shopId,
     required String categoryId,
     required String unitId,
   }) {
-    final base = _sharedPayloadFields(
-      p,
-      shopId: shopId,
-      categoryId: categoryId,
-      unitId: unitId,
-    );
-    base['id'] = p.id;
-    base['description'] = p.description?.trim();
-
-    if (p.hasVariants && p.variants.isNotEmpty) {
-      base['variant_types'] = _extractVariantTypes(p.variants);
-      base['variant_infos'] = p.variants
-          .map((v) => _variantPayload(v, p, includeId: true))
-          .toList();
-    }
-
-    return base;
-  }
-
-  static Map<String, dynamic> _sharedPayloadFields(
-    ProductModel p, {
-    required String shopId,
-    required String categoryId,
-    required String unitId,
-  }) {
-    final gstStr = '${p.gstRate.toStringAsFixed(p.gstRate == p.gstRate.roundToDouble() ? 0 : 1)}%';
-    final baseSell = p.sellingPrice;
-    final resolvedDiscountType = p.discountType == 'price' ? 'price' : 'percent';
-    final resolvedDiscountAmount = resolvedDiscountType == 'price'
-        ? double.parse(p.discountAmount.toStringAsFixed(2))
-        : (baseSell > 0 && p.discountPercent > 0
-            ? double.parse(((baseSell * p.discountPercent) / 100.0).toStringAsFixed(2))
-            : 0.0);
-    final resolvedDiscountPercent = resolvedDiscountType == 'percent'
-        ? double.parse(p.discountPercent.toStringAsFixed(2))
-        : (baseSell > 0 && p.discountAmount > 0
-            ? double.parse(((p.discountAmount / baseSell) * 100.0).toStringAsFixed(2))
-            : 0.0);
-    final resolvedOnlineSell = p.onlineSellingPrice ?? p.sellingPrice;
-    return {
-      'shop_id': shopId,
-      'category_id': categoryId,
-      'unit_id': unitId,
+    return <String, dynamic>{
       'name': p.name.trim(),
-      'brand': p.brand.trim().isNotEmpty ? p.brand.trim() : null,
-      'barcode': p.hasVariants ? null : (p.barcode.trim().isNotEmpty ? p.barcode.trim() : null),
-      'type_infos': {
-        'has_variant': p.hasVariants,
-        'has_batch': p.batchTracking,
-        'has_serialno': p.serialTracking,
-      },
+      'brand': p.brand.trim().isEmpty ? 'GEN' : p.brand.trim(),
+      'category': categoryId,
+      'description': (p.description ?? '').trim().isEmpty
+          ? null
+          : p.description!.trim(),
+      'mrp': p.mrp,
+      'sell_price': p.sellingPrice,
+      'gst_percent': p.gstRate,
+      'discount_type': p.discountType == 'price' ? 'AMOUNT' : 'PERCENT',
+      'discount_value': p.discountType == 'price'
+          ? p.discountAmount
+          : p.discountPercent,
+      'is_online': p.visibleOnline,
       'have_tracking': p.trackStock,
-      'storage_location': (p.location ?? '').trim().isNotEmpty ? p.location!.trim() : null,
-      'buy_price': p.costPrice,
-      'buy_price_tax_inclusive': p.buyPriceTaxInclusive,
-      'cost_price_tax_inclusive': p.buyPriceTaxInclusive,
-      'sell_price': (p.trackStock && p.sellingPrice <= 0) ? null : p.sellingPrice,
-      'online_sell_price': resolvedOnlineSell,
-      'mrp': (p.mrp != null && p.mrp! > 0) ? p.mrp : null,
-      'discount_type': resolvedDiscountType,
-      'discount_amount': resolvedDiscountAmount,
-      'discount_percent': resolvedDiscountPercent,
-      'offer_valid_until':
-          p.offerValidUntil != null ? _dateOnly(p.offerValidUntil!) : null,
-      'gst': gstStr,
-      'reorder_point': p.reorderPoint,
-      'visible_online': p.visibleOnline,
-      'custom_fields': {
-        'brand': p.brand.trim(),
-        'sku': p.sku.trim(),
-        if (p.hsnCode != null && p.hsnCode!.trim().isNotEmpty)
-          'hsn': p.hsnCode!.trim(),
-        if (p.mrp != null && p.mrp! > 0) 'mrp': p.mrp,
-        if (p.maxStock != null) 'max_stock': p.maxStock,
-        'sell_price': (p.trackStock && p.sellingPrice <= 0) ? null : p.sellingPrice,
-        'online_sell_price': resolvedOnlineSell,
-        'buy_price': p.costPrice,
-        'cost_to_make': p.costPrice,
-        'buy_price_tax_inclusive': p.buyPriceTaxInclusive,
-        'cost_price_tax_inclusive': p.buyPriceTaxInclusive,
-        'cost_tax_type': p.buyPriceTaxInclusive ? 'inclusive' : 'exclusive',
-        if (p.openingStock > 0) 'opening_stock': p.openingStock,
-        'discount_type': resolvedDiscountType,
-        'discount_amount': resolvedDiscountAmount,
-        'discount_percent': resolvedDiscountPercent,
-      },
+      if (!p.trackStock)
+        'not_tracked_type': (p.notTrackedType ?? 'UNLIMITED').toUpperCase(),
+      'rop': p.reorderPoint.round(),
+      if ((p.location ?? '').trim().isNotEmpty)
+        'storage_location': p.location!.trim(),
+      if (!p.trackStock) 'buy_price': p.costPrice,
+      if (!p.trackStock) 'cost_to_make': p.costPrice,
+      if (!p.trackStock &&
+          !(p.hasVariants && p.variants.isNotEmpty) &&
+          (p.notTrackedType ?? 'UNLIMITED').toUpperCase() == 'LIMITED')
+        'stock_qty': p.currentStock,
+      if (p.hasVariants && p.variants.isNotEmpty)
+        'variants': [
+          for (final variant in p.variants)
+            {
+              if (variant.id.trim().isNotEmpty && !variant.id.startsWith('var-gen-'))
+                'id': variant.id,
+              'name': variant.displayName,
+              'attributes': variant.attributes,
+              'sell_price': variant.sellingPrice,
+              if (variant.mrp != null) 'mrp': variant.mrp,
+              'gst_percent': p.gstRate,
+              'discount_type': p.discountType == 'price' ? 'AMOUNT' : 'PERCENT',
+              'discount_value': p.discountType == 'price'
+                  ? p.discountAmount
+                  : p.discountPercent,
+              'is_online': p.visibleOnline,
+              'rop': variant.reorderPoint.round(),
+              if (!p.trackStock) 'buy_price': variant.costPrice,
+              if (!p.trackStock) 'cost_to_make': variant.costPrice,
+              if (!p.trackStock &&
+                  (p.notTrackedType ?? 'UNLIMITED').toUpperCase() == 'LIMITED')
+                'stock_qty': variant.stock,
+            },
+        ],
     };
   }
 
   static Map<String, dynamic> _variantPayload(
     ProductVariantModel v,
-    ProductModel parent, {
-    required bool includeId,
-  }) {
-    final isExistingId = includeId &&
-        v.id.isNotEmpty &&
-        !v.id.startsWith('var-') &&
-        !v.id.startsWith('sku-');
-
-    return {
-      if (isExistingId) 'id': v.id,
+    ProductModel parent,
+  ) {
+    final isTracked = parent.trackStock;
+    return <String, dynamic>{
       'name': v.displayName,
-      'sku': v.sku,
-      'barcode': (v.barcode ?? '').trim().isNotEmpty ? v.barcode!.trim() : null,
-      'buy_price': v.costPrice,
+      'attributes': v.attributes,
+      'mrp': v.mrp ?? parent.mrp ?? v.sellingPrice,
       'sell_price': v.sellingPrice,
-      'online_sell_price': v.sellingPrice,
-      'mrp': (v.mrp != null && v.mrp! > 0) ? v.mrp : parent.mrp,
-      'reorder_point': v.reorderPoint,
-      'visible_online': parent.visibleOnline,
-      if (!includeId && parent.trackStock && v.stock > 0) 'stocks': v.stock,
+      'gst_percent': parent.gstRate,
+      'discount_type': parent.discountType == 'price' ? 'AMOUNT' : 'PERCENT',
+      'discount_value': parent.discountType == 'price'
+          ? parent.discountAmount
+          : parent.discountPercent,
+      'is_online': parent.visibleOnline,
+      'is_active': !isTracked,
+      'rop': v.reorderPoint.round(),
+      if (!isTracked) 'buy_price': v.costPrice,
+      if (!isTracked) 'cost_to_make': v.costPrice,
+      if (!isTracked &&
+          (parent.notTrackedType ?? 'UNLIMITED').toUpperCase() == 'LIMITED')
+        'stock_qty': v.stock,
     };
   }
 
-  static List<Map<String, dynamic>> _extractVariantTypes(
-    List<ProductVariantModel> variants,
-  ) {
-    final Map<String, Set<String>> grouped = {};
-    for (final v in variants) {
-      for (final entry in v.attributes.entries) {
-        grouped.putIfAbsent(entry.key, () => <String>{}).add(entry.value);
+  /// Opening-stock `POST /inventory/stock-in` payloads for a newly created
+  /// product. Empty when the product is not tracked or has no opening stock.
+  static List<Map<String, dynamic>> toOpeningStockPayloads(
+    ProductModel p, {
+    required String shopId,
+    required String productId,
+  }) {
+    if (!p.trackStock) return const [];
+    final payloads = <Map<String, dynamic>>[];
+    if (p.hasVariants && p.variants.isNotEmpty) {
+      for (final v in p.variants) {
+        final qty = v.stock.round();
+        if (qty <= 0) continue;
+        payloads.add(<String, dynamic>{
+          'shop_id': shopId,
+          'product_id': productId,
+          'variant_id': v.id,
+          'qty': qty,
+          'buy_price': v.costPrice,
+          'offline_sell_price': v.sellingPrice,
+          'online_sell_price': v.sellingPrice,
+          'offline_rop': v.reorderPoint.round(),
+          'is_batch_tracked': p.batchTracking,
+          'is_serial_tracked': p.serialTracking,
+          'source_type': 'OPENING_STOCK',
+        });
       }
+      return payloads;
     }
-    return grouped.entries
-        .map((e) => {'name': e.key, 'values': e.value.toList()})
-        .toList();
+    final qty = p.openingStock.round();
+    if (qty <= 0) return const [];
+    payloads.add(<String, dynamic>{
+      'shop_id': shopId,
+      'product_id': productId,
+      'sku': p.sku,
+      'qty': qty,
+      'buy_price': p.costPrice,
+      'offline_sell_price': p.sellingPrice,
+      'online_sell_price': p.onlineSellingPrice ?? p.sellingPrice,
+      'offline_rop': p.reorderPoint.round(),
+      if ((p.location ?? '').trim().isNotEmpty)
+        'storage_location': p.location!.trim(),
+      'is_batch_tracked': p.batchTracking,
+      'is_serial_tracked': p.serialTracking,
+      if (p.batches.isNotEmpty)
+        'batches': p.batches
+            .map(
+              (b) => <String, dynamic>{
+                'batch_name': b.batchNumber,
+                'mfg_date': _dateOnly(b.mfgDate),
+                'expiry_date': _dateOnly(b.expDate),
+                'qty': (b.initialQty > 0 ? b.initialQty : b.currentQty).round(),
+                'buy_price': b.costPrice,
+                'offline_sell_price': p.sellingPrice,
+                'online_sell_price': p.onlineSellingPrice ?? p.sellingPrice,
+              },
+            )
+            .toList(),
+      if (p.serials.isNotEmpty)
+        'serial_numbers': p.serials.map((s) => s.serialNumber).toList(),
+      'source_type': 'OPENING_STOCK',
+    });
+    return payloads;
   }
 
   static List<ProductVariantModel> _parseVariants(
-    dynamic raw, {
+    List<Map<String, dynamic>> list, {
+    List<Map<String, dynamic>> inventoryItems = const [],
     required double? fallbackMrp,
     required double fallbackSell,
-    required double fallbackCost,
+    required double? fallbackCost,
   }) {
-    final list = _normalizeCollection(raw);
     return list.asMap().entries.map((entry) {
       final idx = entry.key;
       final v = entry.value;
-      final pricing = _asMap(v['pricing_infos'] ?? v['price_infos']);
-      final stock = _asMap(v['stock_infos'] ?? v['stocks_infos']);
-      final reorder = _asMap(v['reorder_point_infos']);
-      final datas = _asMap(v['datas']);
-
-      final id = _firstNonEmpty([v['id'], v['_id'], v['variant_id']]) ?? 'var-$idx';
-      final name = _firstNonEmpty([v['variant_name'], v['name']]) ?? 'Variant ${idx + 1}';
-      final attrs = _parseVariantAttributes(v['attributes'], name);
-      final barcode = _firstNonEmpty([v['barcode'], datas['barcode']]);
-      final sku = _firstNonEmpty([v['sku'], datas['sku'], barcode]) ?? id;
-
-      var qty = _toDoubleOrNull(
-        stock['available_stocks'] ??
-            stock['physical_stocks'] ??
-            v['stocks'] ??
-            v['stock'] ??
-            datas['stocks'],
+      final id =
+          _firstNonEmpty([v['id'], v['_id'], v['variant_id']]) ?? 'var-$idx';
+      final inv = inventoryItems.firstWhere(
+        (e) => (e['variant_id'] ?? '').toString() == id,
+        orElse: () => const <String, dynamic>{},
       );
-      if (qty == null) {
-        final nestedBatches = _normalizeCollection(v['batch_infos'] ?? v['batches']);
-        if (nestedBatches.isNotEmpty) {
-          qty = nestedBatches.fold<double>(0.0, (sum, b) {
-            final bs = _asMap(b['stock_infos'] ?? b['stocks_infos']);
-            return sum +
-                (_toDoubleOrNull(
-                      bs['available_stocks'] ?? bs['physical_stocks'] ?? b['stocks'],
-                    ) ??
-                    0.0);
-          });
-        }
-      }
+      final name =
+          _firstNonEmpty([v['name'], v['variant_name']]) ??
+          'Variant ${idx + 1}';
+      final attrs = _parseVariantAttributes(v['attributes'], name);
+      final barcode = _firstNonEmpty([v['variant_barcode'], v['barcode']]);
+      final sku = _firstNonEmpty([v['variant_sku'], v['sku'], barcode]) ?? id;
+      final stock =
+          _toDoubleOrNull(inv['available_qty'] ?? inv['stock_qty'] ?? v['stock_qty']) ?? 0.0;
 
+      final suppliedCost =
+          _toDoubleOrNull(v['buy_price'] ?? inv['buy_price']) ?? fallbackCost;
       return ProductVariantModel(
         id: id,
         sku: sku,
         barcode: barcode,
         attributes: attrs,
-        sellingPrice: _toDoubleOrNull(
-              pricing['sell_price'] ?? v['sell_price'] ?? v['price'] ?? datas['sell_price'],
-            ) ??
+        sellingPrice:
+            _toDoubleOrNull(v['sell_price'] ?? inv['offline_sell_price']) ??
             fallbackSell,
-        costPrice: _toDoubleOrNull(
-              pricing['buy_price'] ?? v['buy_price'] ?? datas['buy_price'],
-            ) ??
-            fallbackCost,
-        mrp: _toDoubleOrNull(v['mrp'] ?? pricing['mrp']) ?? fallbackMrp,
-        stock: qty ?? 0.0,
-        reorderPoint: _toDoubleOrNull(reorder['reorder_point'] ?? v['reorder_point']) ?? 1.0,
-        isActive: _toBool(v['is_active']) ?? true,
+        costPrice: suppliedCost ?? 0.0,
+        costPriceIsDefault: suppliedCost == null,
+        mrp: _toDoubleOrNull(v['mrp']) ?? fallbackMrp,
+        stock: stock,
+        reorderPoint: _toDoubleOrNull(v['rop'] ?? inv['offline_rop']) ?? 1.0,
+        isActive: v['is_active'] == true,
       );
     }).toList();
   }
 
-  static Map<String, String> _parseVariantAttributes(dynamic rawAttrs, String name) {
+  static Map<String, String> _parseVariantAttributes(
+    dynamic rawAttrs,
+    String name,
+  ) {
     if (rawAttrs is Map && rawAttrs.isNotEmpty) {
       return rawAttrs.map((k, v) => MapEntry(k.toString(), v.toString()));
     }
@@ -568,130 +523,46 @@ class ProductDtoMapper {
       final b = entry.value;
       final stock = _asMap(b['stock_infos'] ?? b['stocks_infos']);
       final pricing = _asMap(b['pricing_infos'] ?? b['price_infos']);
-      final expInfos = _asMap(b['expiration_infos']);
 
-      final id = _firstNonEmpty([b['id'], b['_id'], b['batch_id']]) ?? 'batch-$idx';
-      final number = _firstNonEmpty([
-            b['batch_number'],
+      final id =
+          _firstNonEmpty([b['id'], b['_id'], b['batch_id']]) ?? 'batch-$idx';
+      final number =
+          _firstNonEmpty([
             b['batch_name'],
+            b['batch_number'],
             b['batch_no'],
             b['name'],
           ]) ??
           'BATCH-${idx + 1}';
 
-      final mfg = _toDateTimeOrNull(
-            b['mfg_date'] ??
-                b['manufacturing_date'] ??
-                expInfos['manufacturing_date'],
-          ) ??
-          now;
-      final exp = _toDateTimeOrNull(
-            b['expiry_date'] ??
-                b['exp_date'] ??
-                expInfos['expiry_date'],
-          ) ??
+      final mfg =
+          _toDateTimeOrNull(b['mfg_date'] ?? b['manufacturing_date']) ?? now;
+      final exp =
+          _toDateTimeOrNull(b['expiry_date'] ?? b['exp_date']) ??
           now.add(const Duration(days: 180));
 
-      final currentQty = _toDoubleOrNull(
+      final qty =
+          _toDoubleOrNull(
             stock['available_stocks'] ??
                 stock['physical_stocks'] ??
+                b['qty'] ??
                 b['stocks'] ??
                 b['current_qty'],
           ) ??
           0.0;
-      final initialQty =
-          _toDoubleOrNull(b['initial_qty'] ?? stock['physical_stocks']) ?? currentQty;
 
       return ProductBatchModel(
         id: id,
         batchNumber: number,
         mfgDate: mfg,
         expDate: exp,
-        initialQty: initialQty,
-        currentQty: currentQty,
-        costPrice: _toDoubleOrNull(pricing['buy_price'] ?? b['buy_price']) ?? fallbackCost,
+        initialQty: _toDoubleOrNull(b['initial_qty']) ?? qty,
+        currentQty: qty,
+        costPrice:
+            _toDoubleOrNull(pricing['buy_price'] ?? b['buy_price']) ??
+            fallbackCost,
       );
     }).toList();
-  }
-
-  static List<ProductSubUnitModel> _parseSubUnits(dynamic raw) {
-    if (raw is! List) return const [];
-    final out = <ProductSubUnitModel>[];
-    for (final entry in raw.whereType<Map>()) {
-      final m = Map<String, dynamic>.from(entry);
-      final name = _firstNonEmpty([m['name'], m['unit_name']]);
-      final factor = _toDoubleOrNull(m['factor']);
-      if (name != null && factor != null && factor > 0) {
-        out.add(
-          ProductSubUnitModel(
-            name: name,
-            shortName: _firstNonEmpty([m['short_name'], m['shortName']]),
-            factor: factor,
-          ),
-        );
-      }
-    }
-    return out;
-  }
-
-  static List<ProductSerialModel> _extractAllSerials({
-    required Map<String, dynamic> raw,
-    required Map<String, dynamic> customFields,
-  }) {
-    final all = <ProductSerialModel>[];
-    final seen = <String>{};
-
-    void append(List<ProductSerialModel> list) {
-      for (final s in list) {
-        final key = '${s.variantId ?? ""}|${s.batchId ?? ""}|${s.serialNumber}';
-        if (seen.add(key)) {
-          all.add(s);
-        }
-      }
-    }
-
-    append(
-      _parseSerials(
-        raw['serialno_infos'] ??
-            raw['serial_numbers'] ??
-            customFields['serial_numbers'],
-      ),
-    );
-
-    final rawVariants = _normalizeCollection(
-      raw['variant_infos'] ?? raw['variants'] ?? raw['combinations'],
-    );
-    for (final v in rawVariants) {
-      final vid = _firstNonEmpty([v['id'], v['_id'], v['variant_id']]);
-      append(
-        _parseSerials(
-          v['serialno_infos'] ?? v['serial_numbers'],
-          defaultVariantId: vid,
-        ),
-      );
-      for (final b in _normalizeCollection(v['batch_infos'] ?? v['batches'])) {
-        final bid = _firstNonEmpty([b['id'], b['_id'], b['batch_id']]);
-        append(
-          _parseSerials(
-            b['serialno_infos'] ?? b['serial_numbers'],
-            defaultVariantId: vid,
-            defaultBatchId: bid,
-          ),
-        );
-      }
-    }
-
-    for (final b in _normalizeCollection(raw['batch_infos'] ?? raw['batches'])) {
-      final bid = _firstNonEmpty([b['id'], b['_id'], b['batch_id']]);
-      append(
-        _parseSerials(
-          b['serialno_infos'] ?? b['serial_numbers'],
-          defaultBatchId: bid,
-        ),
-      );
-    }
-
-    return all;
   }
 
   static List<ProductSerialModel> _parseSerials(
@@ -717,24 +588,28 @@ class ProductDtoMapper {
         final m = Map<String, dynamic>.from(item);
         final serialNumber = _firstNonEmpty([
           m['serial_number'],
+          m['serial_no'],
           m['name'],
           m['serial'],
           m['serialno'],
         ]);
         if (serialNumber == null) continue;
-        final statusStr = (m['status']?.toString() ?? 'available').toLowerCase();
+        final statusStr = (m['status']?.toString() ?? 'available')
+            .toLowerCase();
         final status = SerialStatus.values.firstWhere(
-          (e) => e.name == statusStr ||
+          (e) =>
+              e.name == statusStr ||
               (statusStr == 'consumed' && e == SerialStatus.sold),
           orElse: () => SerialStatus.available,
         );
         results.add(
           ProductSerialModel(
             id: _firstNonEmpty([m['id'], m['_id'], m['serialno_id']]) ?? '',
-            variantId: _firstNonEmpty([m['variant_id'], m['variantId']]) ??
+            variantId:
+                _firstNonEmpty([m['variant_id'], m['variantId']]) ??
                 defaultVariantId,
-            batchId: _firstNonEmpty([m['batch_id'], m['batchId']]) ??
-                defaultBatchId,
+            batchId:
+                _firstNonEmpty([m['batch_id'], m['batchId']]) ?? defaultBatchId,
             serialNumber: serialNumber,
             status: status,
             createdAt: _toDateTimeOrNull(m['created_at']),
@@ -812,8 +687,8 @@ class ProductDtoMapper {
 
   static String _dateOnly(DateTime dt) => dt.toIso8601String().split('T').first;
 
-  /// Parses `GET /stockmovadj/by/product/{shop_id}/{id}` into [StockMovementModel]
-  /// entries for [ProductDetailScreen] matching React `StockMovement.tsx`.
+  /// Parses `GET /stock-movements/shop/{shop_id}?product_id=` records into
+  /// [StockMovementModel] entries for [ProductDetailScreen].
   static List<StockMovementModel> stockMovementsFromProductHistory(
     List<Map<String, dynamic>> rawDocs, {
     String? productId,
@@ -821,78 +696,51 @@ class ProductDtoMapper {
   }) {
     final rows = <StockMovementModel>[];
     for (final doc in rawDocs) {
-      final rawType =
-          (doc['movement_type'] ?? doc['type'] ?? 'ADJUSTMENT').toString().toUpperCase();
-      final displayType = rawType
+      final pid = _firstNonEmpty([doc['product_id'], doc['inventory_id']]);
+      if (productId != null && pid != null && pid != productId) continue;
+
+      final sourceType =
+          (doc['source_type'] ??
+                  doc['movement_type'] ??
+                  doc['type'] ??
+                  'ADJUSTMENT')
+              .toString()
+              .toUpperCase();
+      final displayType = sourceType
           .split('_')
           .where((w) => w.isNotEmpty)
-          .map((w) => w == 'PO' ? 'PO' : '${w[0]}${w.substring(1).toLowerCase()}')
-          .join(' ')
-          .replaceFirst(RegExp(r'^Offline\s+', caseSensitive: false), '');
+          .map(
+            (w) => w == 'PO' ? 'PO' : '${w[0]}${w.substring(1).toLowerCase()}',
+          )
+          .join(' ');
+
       final id =
-          _firstNonEmpty([doc['stock_movement_id'], doc['id'], doc['_id']]) ??
-              'mov-${rows.length}';
+          _firstNonEmpty([doc['id'], doc['stock_movement_id'], doc['_id']]) ??
+          'mov-${rows.length}';
       final uiId = _firstNonEmpty([doc['ui_id']]);
-      final ref = uiId ??
-          (id.length >= 8 ? id.substring(0, 8).toUpperCase() : id);
-      final ts = _toDateTimeOrNull(
-            doc['adjusted_date'] ?? doc['created_at'] ?? doc['date'],
+      final ref =
+          uiId ?? (id.length >= 8 ? id.substring(0, 8).toUpperCase() : id);
+      final ts =
+          _toDateTimeOrNull(
+            doc['created_at'] ?? doc['adjusted_date'] ?? doc['date'],
           ) ??
           DateTime.now();
-      final baseNote = _firstNonEmpty([doc['description'], doc['notes']]);
-      final rawProducts = doc['products'] ?? doc['items'];
+      final qty =
+          _toDoubleOrNull(doc['change_qty'] ?? doc['qty'] ?? doc['stocks']) ??
+          0.0;
 
-      if (rawProducts is List && rawProducts.isNotEmpty) {
-        var addedForDoc = 0;
-        for (final entry in rawProducts.whereType<Map>()) {
-          final prod = Map<String, dynamic>.from(entry);
-          final pName = _firstNonEmpty([prod['name'], prod['product_name']]);
-          final pid = _firstNonEmpty([prod['product_id'], prod['inventory_id'], prod['id']]);
-          if (productId != null && pid != null && pid != productId) {
-            continue;
-          }
-          if (productId == null &&
-              productName != null &&
-              pName != null &&
-              pName.trim().toLowerCase() != productName.trim().toLowerCase()) {
-            continue;
-          }
-          final stockInfos = _asMap(prod['stock_infos'] ?? prod['stocks_infos']);
-          final dir = (prod['type'] ?? '').toString().toUpperCase();
-          final rawQty = _toDoubleOrNull(
-                stockInfos['stocks'] ??
-                    prod['stocks_adjusted'] ??
-                    prod['stocks'] ??
-                    prod['qty'],
-              ) ??
-              0.0;
-          final isDecrement =
-              dir == 'DECREMENT' || (dir.isEmpty && rawType.contains('SALES'));
-          final signedQty = isDecrement ? -rawQty.abs() : rawQty.abs();
-          rows.add(
-            StockMovementModel(
-              id: addedForDoc == 0 ? id : '${id}_$addedForDoc',
-              type: displayType.isEmpty ? 'Adjustment' : displayType,
-              quantity: signedQty,
-              referenceNo: ref,
-              timestamp: ts,
-              note: baseNote,
-            ),
-          );
-          addedForDoc++;
-        }
-        if (addedForDoc > 0) continue;
-      }
-
-      final docQty = _toDoubleOrNull(doc['qty'] ?? doc['stocks']) ?? 0.0;
       rows.add(
         StockMovementModel(
           id: id,
           type: displayType.isEmpty ? 'Adjustment' : displayType,
-          quantity: rawType.contains('SALES') ? -docQty.abs() : docQty,
+          quantity: qty,
           referenceNo: ref,
           timestamp: ts,
-          note: baseNote,
+          note: _firstNonEmpty([
+            doc['reason'],
+            doc['description'],
+            doc['notes'],
+          ]),
         ),
       );
     }
@@ -915,12 +763,13 @@ class ProductDtoMapper {
       }
 
       final calcInfos = _asMap(p['calculations'] ?? p['calculation_infos']);
-      final distributeBy =
-          (calcInfos['distribute_by'] ?? 'BY_VALUE').toString().toUpperCase();
+      final distributeBy = (calcInfos['distribute_by'] ?? 'BY_VALUE')
+          .toString()
+          .toUpperCase();
       final charges = _asMap(p['charges_infos'] ?? p['charges']);
       final totalCharges =
           (_toDoubleOrNull(charges['transport_charge']) ?? 0.0) +
-              (_toDoubleOrNull(charges['other_charge']) ?? 0.0);
+          (_toDoubleOrNull(charges['other_charge']) ?? 0.0);
 
       final items = _normalizeCollection(p['items'] ?? p['products']);
       var totalQty = 0.0;
@@ -928,17 +777,20 @@ class ProductDtoMapper {
       for (final it in items) {
         final sInfo = _asMap(it['stocks_infos'] ?? it['stock_infos']);
         final pInfo = _asMap(it['pricing_infos'] ?? it['price_infos']);
-        final q = _toDoubleOrNull(
+        final q =
+            _toDoubleOrNull(
               sInfo['stocks'] ?? it['stocks'] ?? it['quantity'],
             ) ??
             0.0;
-        final bp = _toDoubleOrNull(pInfo['buy_price'] ?? it['buy_price']) ?? 0.0;
+        final bp =
+            _toDoubleOrNull(pInfo['buy_price'] ?? it['buy_price']) ?? 0.0;
         totalQty += q;
         totalSubtotal += q * bp;
       }
 
       final pid = _firstNonEmpty([p['id'], p['_id']]) ?? 'pur-${rows.length}';
-      final poNo = _firstNonEmpty([
+      final poNo =
+          _firstNonEmpty([
             p['ui_id'],
             p['po_number'],
             p['invoice_no'],
@@ -947,14 +799,16 @@ class ProductDtoMapper {
           ]) ??
           pid;
       final supplierInfos = _asMap(p['supplier_infos'] ?? p['supplier']);
-      final vendor = _firstNonEmpty([
+      final vendor =
+          _firstNonEmpty([
             supplierInfos['name'],
             supplierInfos['business_name'],
             p['supplier_name'],
             p['vendor_name'],
           ]) ??
           'Supplier';
-      final date = _toDateTimeOrNull(
+      final date =
+          _toDateTimeOrNull(
             p['purchase_date'] ?? p['order_date'] ?? p['created_at'],
           ) ??
           DateTime.now();
@@ -969,7 +823,8 @@ class ProductDtoMapper {
 
         final sInfo = _asMap(it['stocks_infos'] ?? it['stock_infos']);
         final pInfo = _asMap(it['pricing_infos'] ?? it['price_infos']);
-        final qty = _toDoubleOrNull(
+        final qty =
+            _toDoubleOrNull(
               sInfo['stocks'] ?? it['stocks'] ?? it['quantity'],
             ) ??
             0.0;

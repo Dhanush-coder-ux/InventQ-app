@@ -49,6 +49,7 @@ class EmployeeModel {
   final double? salaryRange;
   final EmployeeAddress address;
   final bool accepted;
+  final bool isActive;
   final Set<AppModuleKey>? customAllowedModules;
   final DateTime? lastInviteSentAt;
   final DateTime createdAt;
@@ -68,6 +69,7 @@ class EmployeeModel {
     this.salaryRange,
     this.address = const EmployeeAddress(),
     this.accepted = false,
+    this.isActive = true,
     this.customAllowedModules,
     this.lastInviteSentAt,
     required this.createdAt,
@@ -106,6 +108,7 @@ class EmployeeModel {
     bool clearSalary = false,
     EmployeeAddress? address,
     bool? accepted,
+    bool? isActive,
     Set<AppModuleKey>? customAllowedModules,
     bool clearCustomModules = false,
     DateTime? lastInviteSentAt,
@@ -126,6 +129,7 @@ class EmployeeModel {
       salaryRange: clearSalary ? null : (salaryRange ?? this.salaryRange),
       address: address ?? this.address,
       accepted: accepted ?? this.accepted,
+      isActive: isActive ?? this.isActive,
       customAllowedModules:
           clearCustomModules ? null : (customAllowedModules ?? this.customAllowedModules),
       lastInviteSentAt: lastInviteSentAt ?? this.lastInviteSentAt,
@@ -173,6 +177,7 @@ class EmployeeFilterModel {
   final String searchQuery;
   final EmployeeRole? role;
   final bool? acceptedFilter;
+  final bool activeOnly;
   final DateTime? fromDate;
   final DateTime? toDate;
 
@@ -180,6 +185,7 @@ class EmployeeFilterModel {
     this.searchQuery = '',
     this.role,
     this.acceptedFilter,
+    this.activeOnly = false,
     this.fromDate,
     this.toDate,
   });
@@ -188,6 +194,7 @@ class EmployeeFilterModel {
     var count = 0;
     if (role != null) count++;
     if (acceptedFilter != null) count++;
+    if (activeOnly) count++;
     if (fromDate != null || toDate != null) count++;
     return count;
   }
@@ -198,6 +205,7 @@ class EmployeeFilterModel {
     bool clearRole = false,
     bool? acceptedFilter,
     bool clearAccepted = false,
+    bool? activeOnly,
     DateTime? fromDate,
     bool clearFromDate = false,
     DateTime? toDate,
@@ -207,6 +215,7 @@ class EmployeeFilterModel {
       searchQuery: searchQuery ?? this.searchQuery,
       role: clearRole ? null : (role ?? this.role),
       acceptedFilter: clearAccepted ? null : (acceptedFilter ?? this.acceptedFilter),
+      activeOnly: activeOnly ?? this.activeOnly,
       fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
       toDate: clearToDate ? null : (toDate ?? this.toDate),
     );

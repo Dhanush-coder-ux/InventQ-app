@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'core/constants/app_constants.dart';
+import 'core/config/app_config.dart';
+import 'core/notifications/app_toast.dart';
 import 'core/providers/shop_scope_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
@@ -124,7 +125,7 @@ class InventQApp extends ConsumerWidget {
     );
 
     return MaterialApp.router(
-      title: AppConstants.appName,
+      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       routerConfig: router,
@@ -138,7 +139,10 @@ class InventQApp extends ConsumerWidget {
           onLogout: () async {
             await ref.read(authControllerProvider.notifier).logout();
           },
-          child: child ?? const SizedBox.shrink(),
+          child: AppToastHost(
+            navigation: router.routerDelegate,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
     );

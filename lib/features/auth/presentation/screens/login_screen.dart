@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import '../../../../core/widgets/app_bottom_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../data/models/auth_result_models.dart';
 import '../controllers/auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -26,13 +28,26 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController(text: '+91 98765 43210');
+  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
-  final _otpController = TextEditingController(text: '123456');
+  final _passwordController = TextEditingController();
+  final _otpController = TextEditingController();
+  final _newPasswordController = TextEditingController();
 
   late bool _isSignUp = widget.initialSignUp;
+  bool _useOtpSignIn = false;
+  bool _forgotMode = false;
+  bool _forgotOtpSent = false;
   bool _otpRequested = false;
+  bool _loadingSignupRules = false;
+  PlatformAuthConfig? _signupRules;
+  String? _signupOtpEmail;
+  bool get _signupPasswordRequired => const {
+    'EMAIL_AND_PASSWORD',
+    'PASSWORD_ONLY',
+  }.contains(_signupRules?.signupMode);
   int _resendSeconds = 0;
+  String? _devOtpHint;
   Timer? _resendTimer;
 
   @override
@@ -41,7 +56,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
+    _passwordController.dispose();
     _otpController.dispose();
+    _newPasswordController.dispose();
     super.dispose();
   }
 
@@ -77,45 +94,206 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
-  Future<void> _handleRequestOtp() async {
-    final phone = _phoneController.text.trim();
-    final ok = await ref
-        .read(authControllerProvider.notifier)
-        .requestOtp(phone, isSignUp: _isSignUp);
-    if (!ok || !mounted) return;
-    _startResendCooldown();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Verification OTP sent to $phone (demo code: 123456).'),
-        backgroundColor: AppColors.success,
-      ),
+  void _showSnack(String message, {bool error = false}) {
+    if (!mounted) return;
+    ToastService.show(
+      message,
+      type: error ? ToastType.error : ToastType.success,
     );
   }
 
-  Future<void> _handleMockSubmit() async {
+  String? _validateEmail(String? val) {
+    final email = (val ?? '').trim();
+    if (email.isEmpty) return 'Email is required';
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      return 'Enter a valid email address';
+    }
+    return null;
+  }
+
+  String? _validateOtp(String? val) {
+    if (!RegExp(r'^\d{6}$').hasMatch((val ?? '').trim())) {
+      return 'Enter valid 6-digit OTP';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String? val, {required bool required}) {
+    final password = val ?? '';
+    if (password.isEmpty) {
+      return required ? 'Password is required' : null;
+    }
+    if (password.length < 4) {
+      return 'Password must be at least 4 characters';
+    }
+    return null;
+  }
+
+  Future<void> _handleSendSignInOtp() async {
+    final email = _emailController.text.trim();
+    if (_validateEmail(email) != null) {
+      _formKey.currentState?.validate();
+      return;
+    }
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .sendOtp(email: email, purpose: OtpPurpose.signIn);
+    if (result == null || !mounted) return;
+    _startResendCooldown();
+    setState(() => _devOtpHint = result.devOtp);
+    _showSnack(
+      result.devOtp != null
+          ? 'Verification OTP sent to $email (dev OTP: ${result.devOtp}).'
+          : 'Verification OTP sent to $email.',
+    );
+  }
+
+  Future<void> _handleSignIn() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final notifier = ref.read(authControllerProvider.notifier);
-    final phone = _phoneController.text.trim();
-    final otp = _otpController.text.trim();
-
-    final success = _isSignUp
-        ? await notifier.signUp(
-            name: _nameController.text.trim(),
-            phone: phone,
-            email: _emailController.text.trim(),
-            otp: otp,
-          )
-        : await notifier.login(phone, otp);
-
-    if (success) {
+    final email = _emailController.text.trim();
+    final result = _useOtpSignIn
+        ? await notifier.signIn(email: email, otp: _otpController.text.trim())
+        : await notifier.signIn(
+            email: email,
+            password: _passwordController.text,
+          );
+    if (result != null && mounted) {
       _navigateAfterAuth();
     }
   }
 
-  Future<void> _handleBrowserAuth() async {
-    await ref
+  Future<void> _handleSignUp() async {
+    if (_loadingSignupRules || ref.read(authControllerProvider).isLoading) {
+      return;
+    }
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final notifier = ref.read(authControllerProvider.notifier);
+    final email = _emailController.text.trim();
+    var rules = _signupRules;
+    if (rules == null) {
+      setState(() => _loadingSignupRules = true);
+      rules = await notifier.loadPlatformConfig();
+      if (!mounted) return;
+      setState(() {
+        _signupRules = rules;
+        _loadingSignupRules = false;
+      });
+      if (rules == null) {
+        _showSnack(
+          'Unable to load signup requirements. Try again.',
+          error: true,
+        );
+        return;
+      }
+      if (_emailController.text.trim() != email ||
+          !(_formKey.currentState?.validate() ?? false)) {
+        return;
+      }
+    }
+    if (!rules.allowSignup) {
+      _showSnack(
+        'Merchant signup is unavailable for this platform.',
+        error: true,
+      );
+      return;
+    }
+    if (_signupPasswordRequired && _passwordController.text.isEmpty) {
+      _showSnack('Enter a password to create your account.', error: true);
+      return;
+    }
+    if (rules.requireSignupOtp && _signupOtpEmail != email) {
+      await _handleSendSignupOtp(email);
+      return;
+    }
+    final password = _passwordController.text;
+    final phone = _phoneController.text.trim();
+    final result = await notifier.signUp(
+      email: email,
+      password: password.isEmpty ? null : password,
+      otp: rules.requireSignupOtp ? _otpController.text.trim() : null,
+      fullName: _nameController.text.trim(),
+      phone: phone.isEmpty ? null : phone,
+    );
+    if (result == null || !mounted) return;
+    if (result.devGeneratedPassword != null &&
+        result.devGeneratedPassword!.isNotEmpty) {
+      _showSnack(
+        'Account created. Temporary password: ${result.devGeneratedPassword}',
+      );
+    }
+    _navigateAfterAuth();
+  }
+
+  Future<void> _handleSendSignupOtp(String email) async {
+    final result = await ref
         .read(authControllerProvider.notifier)
-        .startBrowserAuth(isSignUp: _isSignUp);
+        .sendOtp(email: email, purpose: OtpPurpose.signUp);
+    if (!mounted ||
+        !_isSignUp ||
+        result == null ||
+        _emailController.text.trim() != email) {
+      return;
+    }
+    _otpController.clear();
+    setState(() {
+      _signupOtpEmail = email;
+      _devOtpHint = result.devOtp;
+    });
+    _startResendCooldown();
+    _showSnack('Verification code sent to $email.');
+  }
+
+  void _clearSignupChallenge() {
+    _resendTimer?.cancel();
+    _signupOtpEmail = null;
+    _otpRequested = false;
+    _resendSeconds = 0;
+    _devOtpHint = null;
+    _otpController.clear();
+  }
+
+  Future<void> _handleForgotSendOtp() async {
+    final email = _emailController.text.trim();
+    final error = _validateEmail(email);
+    if (error != null) {
+      _showSnack(error, error: true);
+      return;
+    }
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .forgotPassword(email: email);
+    if (result == null || !mounted) return;
+    setState(() {
+      _forgotOtpSent = true;
+      _devOtpHint = result.devOtp;
+    });
+    _showSnack(
+      result.devOtp != null
+          ? 'Password reset OTP sent to $email (dev OTP: ${result.devOtp}).'
+          : 'Password reset OTP sent to $email.',
+    );
+  }
+
+  Future<void> _handleResetPassword() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .resetPassword(
+          email: _emailController.text.trim(),
+          otp: _otpController.text.trim(),
+          newPassword: _newPasswordController.text,
+        );
+    if (result == null || !mounted) return;
+    _showSnack(result.message ?? 'Password updated successfully.');
+    setState(() {
+      _forgotMode = false;
+      _forgotOtpSent = false;
+      _useOtpSignIn = false;
+      _devOtpHint = null;
+      _otpController.clear();
+      _newPasswordController.clear();
+    });
   }
 
   Future<void> _openSupportSheet() {
@@ -164,7 +342,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(phoneNumber, style: AppTypography.monoBold),
+                                  child: Text(
+                                    phoneNumber,
+                                    style: AppTypography.monoBold,
+                                  ),
                                 ),
                                 IconButton(
                                   tooltip: 'Call $phoneNumber',
@@ -181,27 +362,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     final uri = Uri(scheme: 'tel', path: clean);
                                     final ok = await launchUrl(uri);
                                     if (!ok && mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Dial $phoneNumber manually.'),
-                                        ),
+                                      ToastService.info(
+                                        'Dial $phoneNumber manually.',
                                       );
                                     }
                                   },
                                 ),
                                 TextButton.icon(
                                   style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
                                     minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
-                                  icon: const Icon(Icons.copy_rounded, size: 14),
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 14,
+                                  ),
                                   label: const Text('Copy'),
                                   onPressed: () async {
-                                    await Clipboard.setData(ClipboardData(text: phoneNumber));
+                                    await Clipboard.setData(
+                                      ClipboardData(text: phoneNumber),
+                                    );
                                     if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('$phoneNumber copied to clipboard.')),
+                                    ToastService.success(
+                                      '$phoneNumber copied to clipboard.',
                                     );
                                   },
                                 ),
@@ -227,9 +414,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isLiveMode = dataMode == DataSourceMode.live;
 
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
-      if (isLiveMode &&
-          !(previous?.isAuthenticated ?? false) &&
-          next.isAuthenticated) {
+      final error = next.error;
+      if (error != null && error != previous?.error) ToastService.error(error);
+      if (!(previous?.isAuthenticated ?? false) && next.isAuthenticated) {
         _navigateAfterAuth();
       }
     });
@@ -269,7 +456,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Text('inventQ', style: AppTypography.h1),
-                    Text('Hyperlocal Retail ERP & Billing', style: AppTypography.bodySmall),
+                    Text(
+                      'Hyperlocal Retail ERP & Billing',
+                      style: AppTypography.bodySmall,
+                    ),
                     const SizedBox(height: AppSpacing.lg),
 
                     AppCard(
@@ -277,78 +467,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Mode Toggle: Sign In | Create Account
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceMuted,
-                              borderRadius: BorderRadius.circular(AppRadii.md),
-                              border: Border.all(color: AppColors.border),
+                          if (!_forgotMode) ...[
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceMuted,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.md,
+                                ),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  _modeTab('Sign In', !_isSignUp, () {
+                                    if (authState.isLoading ||
+                                        _loadingSignupRules) {
+                                      return;
+                                    }
+                                    ref
+                                        .read(authControllerProvider.notifier)
+                                        .clearError();
+                                    setState(() {
+                                      _clearSignupChallenge();
+                                      _isSignUp = false;
+                                      _useOtpSignIn = false;
+                                      _devOtpHint = null;
+                                    });
+                                  }),
+                                  _modeTab('Create Account', _isSignUp, () {
+                                    if (authState.isLoading ||
+                                        _loadingSignupRules) {
+                                      return;
+                                    }
+                                    ref
+                                        .read(authControllerProvider.notifier)
+                                        .clearError();
+                                    setState(() {
+                                      _clearSignupChallenge();
+                                      _isSignUp = true;
+                                      _useOtpSignIn = false;
+                                      _devOtpHint = null;
+                                    });
+                                  }),
+                                ],
+                              ),
                             ),
-                            child: Row(
-                              children: [
-                                _modeTab('Sign In', !_isSignUp, () {
-                                  ref.read(authControllerProvider.notifier).clearError();
-                                  setState(() => _isSignUp = false);
-                                }),
-                                _modeTab('Create Account', _isSignUp, () {
-                                  ref.read(authControllerProvider.notifier).clearError();
-                                  setState(() => _isSignUp = true);
-                                }),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
 
                           Text(
-                            _isSignUp ? 'Create Merchant Account' : 'Merchant Sign In',
+                            _forgotMode
+                                ? 'Reset Password'
+                                : (_isSignUp
+                                      ? 'Create Merchant Account'
+                                      : 'Merchant Sign In'),
                             style: AppTypography.h3,
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            isLiveMode
-                                ? (_isSignUp
-                                    ? 'Register securely via inventQ Browser Verification.'
-                                    : 'Sign in securely through inventQ Browser OAuth & OTP.')
+                            _forgotMode
+                                ? 'Request a 6-digit reset OTP on your registered email and set a new password.'
                                 : (_isSignUp
-                                    ? 'Register your store profile with mobile OTP verification.'
-                                    : 'Enter your registered phone number and 6-digit OTP.'),
+                                      ? 'Create your inventQ merchant account with email and password.'
+                                      : (_useOtpSignIn
+                                            ? (isLiveMode
+                                                  ? 'Receive a 6-digit verification OTP on your email and sign in.'
+                                                  : 'Demo mode: request an email OTP and sign in.')
+                                            : (isLiveMode
+                                                  ? 'Sign in with your inventQ email and password.'
+                                                  : 'Demo mode: sign in with your email and password.'))),
                             style: AppTypography.bodySmall,
                           ),
 
-                          if (authState.error != null) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: AppColors.errorBg,
-                                borderRadius: BorderRadius.circular(AppRadii.md),
-                                border: Border.all(
-                                  color: AppColors.error.withValues(alpha: 0.4),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.error_outline_rounded,
-                                      size: 16, color: AppColors.error),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      authState.error!,
-                                      style: AppTypography.captionBold.copyWith(
-                                        color: AppColors.error,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-
-                          if (isLiveMode)
-                            ..._buildLiveBrowserAuthSection(authState)
+                          if (_forgotMode)
+                            ..._buildForgotPasswordSection(authState)
+                          else if (_isSignUp)
+                            ..._buildSignUpSection(authState)
                           else
-                            ..._buildMockOtpSection(authState),
+                            ..._buildSignInSection(authState),
                         ],
                       ),
                     ),
@@ -365,15 +561,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       children: [
                         TextButton(
                           onPressed: () => context.push('/terms'),
-                          child: const Text('Terms', style: TextStyle(fontSize: 12)),
+                          child: const Text(
+                            'Terms',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         TextButton(
                           onPressed: () => context.push('/privacy'),
-                          child: const Text('Privacy', style: TextStyle(fontSize: 12)),
+                          child: const Text(
+                            'Privacy',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         TextButton(
                           onPressed: () => context.push('/security'),
-                          child: const Text('Security', style: TextStyle(fontSize: 12)),
+                          child: const Text(
+                            'Security',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                         TextButton(
                           onPressed: () => context.push('/deletion-policy'),
@@ -398,220 +603,283 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  List<Widget> _buildLiveBrowserAuthSection(AuthState authState) {
-    final ticket = authState.browserTicket;
-    if (authState.isPollingBrowserAuth && ticket != null) {
-      return [
-        const SizedBox(height: AppSpacing.lg),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.primaryLighter,
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            border: Border.all(color: AppColors.primaryLight),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Waiting for browser verification...',
-                      style: AppTypography.bodyMedium.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (authState.browserStatusMessage != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  authState.browserStatusMessage!,
-                  style: AppTypography.caption,
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: AppButton(
-                      text: 'Reopen Browser',
-                      variant: AppButtonVariant.outline,
-                      height: 38,
-                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                      onPressed: () => ref
-                          .read(authControllerProvider.notifier)
-                          .reopenBrowserAuthUrl(),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    flex: 2,
-                    child: AppButton(
-                      text: 'Copy Link',
-                      variant: AppButtonVariant.ghost,
-                      height: 38,
-                      icon: const Icon(Icons.copy_rounded, size: 15, color: AppColors.primary),
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: ticket.authUrl));
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Verification link copied.')),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                text: 'Check Status Now',
-                variant: AppButtonVariant.secondary,
-                onPressed: () => ref
-                    .read(authControllerProvider.notifier)
-                    .pollBrowserAuthOnce(),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            TextButton(
-              onPressed: () =>
-                  ref.read(authControllerProvider.notifier).cancelBrowserAuth(),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-      ];
-    }
-
-    return [
-      const SizedBox(height: AppSpacing.lg),
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.verified_user_outlined, size: 20, color: AppColors.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'You will be securely redirected to Debugger Auth in your browser to verify email or mobile.',
-                style: AppTypography.caption,
-              ),
-            ),
-          ],
-        ),
+  Widget _emailField({
+    String label = 'Email *',
+    String hint = 'owner@yourstore.com',
+    bool enabled = true,
+  }) {
+    return AppTextField(
+      label: label,
+      hint: hint,
+      controller: _emailController,
+      enabled: enabled,
+      keyboardType: TextInputType.emailAddress,
+      prefixIcon: const Icon(
+        Icons.mail_outline_rounded,
+        size: 20,
+        color: AppColors.textSecondary,
       ),
-      const SizedBox(height: AppSpacing.lg),
+      validator: _validateEmail,
+    );
+  }
+
+  Widget _passwordField({
+    required TextEditingController controller,
+    String label = 'Password *',
+    bool required = true,
+    String hint = 'Enter your password',
+  }) {
+    return AppTextField(
+      label: label,
+      hint: hint,
+      controller: controller,
+      isPassword: true,
+      prefixIcon: const Icon(
+        Icons.lock_outline,
+        size: 20,
+        color: AppColors.textSecondary,
+      ),
+      validator: (val) => _validatePassword(val, required: required),
+    );
+  }
+
+  List<Widget> _buildSignInSection(AuthState authState) {
+    return [
+      const SizedBox(height: AppSpacing.md),
+      _emailField(),
+      if (!_useOtpSignIn) ...[
+        const SizedBox(height: AppSpacing.md),
+        _passwordField(controller: _passwordController),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () {
+              ref.read(authControllerProvider.notifier).clearError();
+              setState(() {
+                _forgotMode = true;
+                _forgotOtpSent = false;
+                _devOtpHint = null;
+                _otpController.clear();
+                _newPasswordController.clear();
+              });
+            },
+            child: const Text('Forgot password?'),
+          ),
+        ),
+      ] else ...[
+        const SizedBox(height: AppSpacing.md),
+        AppTextField(
+          label: 'Verification OTP *',
+          hint: 'Enter 6-digit code',
+          controller: _otpController,
+          keyboardType: TextInputType.number,
+          isPassword: true,
+          prefixIcon: const Icon(
+            Icons.lock_outline,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
+          validator: _validateOtp,
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _resendSeconds > 0 ? null : _handleSendSignInOtp,
+            child: Text(
+              _resendSeconds > 0
+                  ? 'Resend OTP in ${_resendSeconds}s'
+                  : (_otpRequested ? 'Resend OTP' : 'Send OTP'),
+            ),
+          ),
+        ),
+        if (_devOtpHint != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: Text(
+              'Development OTP: $_devOtpHint',
+              style: AppTypography.captionBold.copyWith(
+                color: AppColors.primaryDark,
+              ),
+            ),
+          ),
+      ],
+      const SizedBox(height: AppSpacing.sm),
       AppButton(
-        text: _isSignUp ? 'Create Account via Browser' : 'Sign In via Browser',
+        text: 'Sign In to Store',
         isFullWidth: true,
         variant: AppButtonVariant.prominent,
-        icon: const Icon(Icons.open_in_browser_rounded, size: 18, color: Colors.white),
         isLoading: authState.isLoading,
-        onPressed: _handleBrowserAuth,
+        onPressed: _handleSignIn,
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      TextButton(
+        onPressed: () {
+          ref.read(authControllerProvider.notifier).clearError();
+          setState(() {
+            _useOtpSignIn = !_useOtpSignIn;
+            _otpRequested = false;
+            _devOtpHint = null;
+            _otpController.clear();
+          });
+        },
+        child: Text(
+          _useOtpSignIn ? 'Use password instead' : 'Sign in with Email OTP',
+        ),
       ),
     ];
   }
 
-  List<Widget> _buildMockOtpSection(AuthState authState) {
+  List<Widget> _buildSignUpSection(AuthState authState) {
+    final passwordRequired = _signupPasswordRequired;
+    final signupOtpEmail = _signupOtpEmail;
     return [
-      if (_isSignUp) ...[
-        const SizedBox(height: AppSpacing.md),
-        AppTextField(
-          label: 'Full Name *',
-          hint: 'e.g. Rajesh Sharma',
-          controller: _nameController,
-          prefixIcon: const Icon(Icons.person_outline_rounded,
-              size: 20, color: AppColors.textSecondary),
-          validator: (val) {
-            if (!_isSignUp) return null;
-            return (val == null || val.trim().isEmpty)
-                ? 'Full name is required'
-                : null;
-          },
-        ),
-        const SizedBox(height: AppSpacing.md),
-        AppTextField(
-          label: 'Business Email (Optional)',
-          hint: 'owner@yourstore.com',
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          prefixIcon: const Icon(Icons.mail_outline_rounded,
-              size: 20, color: AppColors.textSecondary),
-        ),
-      ],
-
       const SizedBox(height: AppSpacing.md),
       AppTextField(
-        label: 'Mobile Number *',
+        label: 'Full Name *',
+        hint: 'e.g. Rajesh Sharma',
+        controller: _nameController,
+        prefixIcon: const Icon(
+          Icons.person_outline_rounded,
+          size: 20,
+          color: AppColors.textSecondary,
+        ),
+        validator: (val) {
+          return (val == null || val.trim().isEmpty)
+              ? 'Full name is required'
+              : null;
+        },
+      ),
+      const SizedBox(height: AppSpacing.md),
+      _emailField(
+        enabled:
+            signupOtpEmail == null &&
+            !authState.isLoading &&
+            !_loadingSignupRules,
+      ),
+      const SizedBox(height: AppSpacing.md),
+      AppTextField(
+        label: 'Phone (Optional)',
         hint: '+91 98765 43210',
         controller: _phoneController,
         keyboardType: TextInputType.phone,
-        prefixIcon: const Icon(Icons.phone_outlined,
-            size: 20, color: AppColors.textSecondary),
-        validator: (val) {
-          final digits = (val ?? '').replaceAll(RegExp(r'\D'), '');
-          if (digits.length < 10) return 'Enter a valid 10-digit mobile number';
-          return null;
-        },
-      ),
-      const SizedBox(height: AppSpacing.md),
-      AppTextField(
-        label: 'Verification OTP / PIN *',
-        hint: 'Enter 6-digit code',
-        controller: _otpController,
-        keyboardType: TextInputType.number,
-        isPassword: true,
-        prefixIcon: const Icon(Icons.lock_outline,
-            size: 20, color: AppColors.textSecondary),
-        validator: (val) {
-          if (!RegExp(r'^\d{6}$').hasMatch((val ?? '').trim())) {
-            return 'Enter valid 6-digit OTP';
-          }
-          return null;
-        },
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: _resendSeconds > 0 ? null : _handleRequestOtp,
-          child: Text(
-            _resendSeconds > 0
-                ? 'Resend OTP in ${_resendSeconds}s'
-                : (_otpRequested ? 'Resend OTP' : 'Send OTP'),
-          ),
+        prefixIcon: const Icon(
+          Icons.phone_outlined,
+          size: 20,
+          color: AppColors.textSecondary,
         ),
       ),
+      const SizedBox(height: AppSpacing.md),
+      _passwordField(
+        controller: _passwordController,
+        label: passwordRequired ? 'Password *' : 'Password (Optional)',
+        required: passwordRequired,
+        hint: passwordRequired
+            ? 'Enter your password'
+            : 'Leave blank to receive a generated password',
+      ),
+      if (signupOtpEmail != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        AppTextField(
+          label: 'Signup verification code *',
+          hint: 'Enter the 6-digit code from your email',
+          controller: _otpController,
+          keyboardType: TextInputType.number,
+          isPassword: true,
+          validator: _validateOtp,
+        ),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: authState.isLoading || _resendSeconds > 0
+                  ? null
+                  : () => _handleSendSignupOtp(signupOtpEmail),
+              child: Text(
+                _resendSeconds > 0
+                    ? 'Resend OTP in ${_resendSeconds}s'
+                    : 'Resend OTP',
+              ),
+            ),
+            TextButton(
+              onPressed: authState.isLoading
+                  ? null
+                  : () => setState(_clearSignupChallenge),
+              child: const Text('Change email'),
+            ),
+          ],
+        ),
+        if (_devOtpHint != null)
+          Text(
+            'Development OTP: $_devOtpHint',
+            style: AppTypography.captionBold,
+          ),
+      ],
       const SizedBox(height: AppSpacing.sm),
       AppButton(
-        text: _isSignUp ? 'Create Account & Continue' : 'Sign In to Store',
+        text: 'Create Account & Continue',
         isFullWidth: true,
         variant: AppButtonVariant.prominent,
-        isLoading: authState.isLoading,
-        onPressed: _handleMockSubmit,
+        isLoading: authState.isLoading || _loadingSignupRules,
+        onPressed: _handleSignUp,
+      ),
+    ];
+  }
+
+  List<Widget> _buildForgotPasswordSection(AuthState authState) {
+    return [
+      const SizedBox(height: AppSpacing.md),
+      _emailField(),
+      if (!_forgotOtpSent) ...[
+        const SizedBox(height: AppSpacing.md),
+        AppButton(
+          text: 'Send Reset OTP',
+          isFullWidth: true,
+          variant: AppButtonVariant.prominent,
+          isLoading: authState.isLoading,
+          onPressed: _handleForgotSendOtp,
+        ),
+      ] else ...[
+        const SizedBox(height: AppSpacing.md),
+        AppTextField(
+          label: 'Reset OTP *',
+          hint: 'Enter 6-digit code',
+          controller: _otpController,
+          keyboardType: TextInputType.number,
+          isPassword: true,
+          prefixIcon: const Icon(
+            Icons.lock_outline,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
+          validator: _validateOtp,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _passwordField(
+          controller: _newPasswordController,
+          label: 'New Password *',
+          hint: 'Minimum 4 characters',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        AppButton(
+          text: 'Reset Password',
+          isFullWidth: true,
+          variant: AppButtonVariant.prominent,
+          isLoading: authState.isLoading,
+          onPressed: _handleResetPassword,
+        ),
+      ],
+      const SizedBox(height: AppSpacing.xs),
+      TextButton(
+        onPressed: () {
+          ref.read(authControllerProvider.notifier).clearError();
+          setState(() {
+            _forgotMode = false;
+            _forgotOtpSent = false;
+            _devOtpHint = null;
+            _otpController.clear();
+            _newPasswordController.clear();
+          });
+        },
+        child: const Text('Back to Sign In'),
       ),
     ];
   }

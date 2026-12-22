@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../config/api_config.dart';
+import '../notifications/app_toast.dart';
 
 import '../../features/navigation/presentation/screens/main_shell_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
@@ -38,6 +40,7 @@ import '../../features/suppliers/presentation/screens/supplier_form_screen.dart'
 import '../../features/employees/presentation/screens/employees_screen.dart';
 import '../../features/employees/presentation/screens/employee_form_screen.dart';
 import '../../features/employees/presentation/screens/employee_detail_screen.dart';
+import '../../features/employees/presentation/screens/employee_activation_screen.dart';
 import '../../features/digital_store/presentation/screens/digital_store_screen.dart';
 import '../../features/digital_store/presentation/screens/operating_hours_screen.dart';
 import '../../features/digital_store/presentation/screens/delivery_preferences_screen.dart';
@@ -55,7 +58,6 @@ import '../../features/settings/presentation/screens/activity_log_screen.dart';
 import '../../features/settings/presentation/screens/legal_document_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
-import '../../features/auth/presentation/screens/auth_callback_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/shop_select_screen.dart';
 import '../../features/auth/presentation/screens/create_shop_screen.dart';
@@ -65,18 +67,46 @@ import '../../features/settings/data/models/settings_model.dart';
 import '../../features/settings/data/providers/settings_providers.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'rootNav');
+const _sessionLoadingPath = '/session-loading';
 
+/// Bridges Riverpod scope changes to [GoRouter.refreshListenable].
+///
+/// Scope changes can occur while a frame is being built (for example when an
+/// async session bootstrap completes during a build). GoRouter reacts to
+/// `notifyListeners` by calling `setState` on its `Router`, so we defer the
+/// notification to the end of the current frame when the scheduler is mid-frame.
 class _RouterRefreshNotifier extends ChangeNotifier {
-  void trigger() => notifyListeners();
+  bool _scheduled = false;
+  bool _disposed = false;
+
+  void trigger() {
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_scheduled || _disposed) return;
+      _scheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _scheduled = false;
+        if (!_disposed) notifyListeners();
+      });
+      return;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
 
 @visibleForTesting
 bool isRouteBlockedForExpiredSubscription(String path) {
   if (path == '/login' ||
       path == '/signup' ||
-      path == '/auth/callback' ||
-      path == '/callback' ||
       path == '/verify-delivery' ||
+      path == '/employee-activate' ||
       path == '/terms' ||
       path == '/privacy' ||
       path == '/security' ||
@@ -156,6 +186,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
+    observers: [ToastNavigationObserver()],
     initialLocation: '/',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
@@ -166,6 +197,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final requiredModule = requiredModuleForPath(path);
 
       if (mode != DataSourceMode.live) {
+        if (path == _sessionLoadingPath) return '/';
         if (subStatus == SubscriptionStatus.expired &&
             isRouteBlockedForExpiredSubscription(path) &&
             path != '/') {
@@ -183,32 +215,45 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
 
       final auth = ref.read(authControllerProvider);
-      if (!auth.hasInitialized || auth.isLoading) {
-        return null;
-      }
-
       final isPublicLegalOrVerify = path == '/verify-delivery' ||
+          path == '/employee-activate' ||
           path == '/terms' ||
           path == '/privacy' ||
           path == '/security' ||
           path == '/deletion-policy' ||
           path == '/account-deletion';
-      final isAuthRoute = path == '/login' ||
-          path == '/signup' ||
-          path == '/auth/callback' ||
-          path == '/callback';
+      final isAuthRoute = path == '/login' || path == '/signup';
       final isShopSetupRoute =
           path == '/shop-select' || path == '/create-shop';
 
       if (isPublicLegalOrVerify) {
         return null;
       }
+      if (!auth.hasInitialized) {
+        if (path == _sessionLoadingPath || isAuthRoute) return null;
+        return Uri(
+          path: _sessionLoadingPath,
+          queryParameters: {'next': state.uri.toString()},
+        ).toString();
+      }
+      if (path == _sessionLoadingPath) {
+        final next = Uri.tryParse(state.uri.queryParameters['next'] ?? '');
+        if (next == null ||
+            next.hasScheme ||
+            next.hasAuthority ||
+            !next.path.startsWith('/') ||
+            next.path == _sessionLoadingPath) {
+          return '/';
+        }
+        return next.toString();
+      }
 
       if (!auth.isAuthenticated && !isAuthRoute) {
         return '/login';
       }
 
-      if (auth.isAuthenticated && (path == '/login' || path == '/signup')) {
+      if (auth.isLoading) return null;
+      if (auth.isAuthenticated && isAuthRoute) {
         if (auth.availableShops.isEmpty) return '/create-shop';
         if (auth.currentShop == null) return '/shop-select';
         return '/';
@@ -241,12 +286,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       // Auth & Public Routes
       GoRoute(
+        path: _sessionLoadingPath,
+        builder: (context, state) => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+      GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
         path: '/signup',
         builder: (context, state) => const LoginScreen(initialSignUp: true),
+      ),
+      GoRoute(
+        path: '/employee-activate',
+        builder: (context, state) {
+          final token = state.uri.queryParameters['token']?.trim() ?? '';
+          return EmployeeActivationScreen(token: token);
+        },
       ),
       GoRoute(
         path: '/verify-delivery',
@@ -284,26 +342,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/account-deletion',
         builder: (context, state) =>
             const LegalDocumentScreen(docType: LegalDocType.deletionPolicy),
-      ),
-      GoRoute(
-        path: '/auth/callback',
-        builder: (context, state) => AuthCallbackScreen(
-          tokenId: state.uri.queryParameters['token_id'],
-          accessToken: state.uri.queryParameters['access_token'],
-          refreshToken: state.uri.queryParameters['refresh_token'],
-          sessionId: state.uri.queryParameters['session_id'],
-          error: state.uri.queryParameters['error'],
-        ),
-      ),
-      GoRoute(
-        path: '/callback',
-        builder: (context, state) => AuthCallbackScreen(
-          tokenId: state.uri.queryParameters['token_id'],
-          accessToken: state.uri.queryParameters['access_token'],
-          refreshToken: state.uri.queryParameters['refresh_token'],
-          sessionId: state.uri.queryParameters['session_id'],
-          error: state.uri.queryParameters['error'],
-        ),
       ),
       GoRoute(
         path: '/shop-select',

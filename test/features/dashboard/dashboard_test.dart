@@ -213,11 +213,39 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Revenue & Profit Trends'), findsOneWidget);
         expect(find.text('13 Nov'), findsOneWidget);
-        expect(find.text('19 Nov'), findsOneWidget);
         expect(find.text('20 Nov'), findsOneWidget);
 
         final lineChart = tester.widget<LineChart>(find.byType(LineChart));
         final data = lineChart.data;
+        final plot = tester.getRect(find.byType(LineChart));
+        final plotLeft =
+            plot.left + data.titlesData.leftTitles.sideTitles.reservedSize;
+        final plotRight =
+            plot.right - data.titlesData.rightTitles.sideTitles.reservedSize;
+        Rect? previousLabel;
+        for (final (index, point) in points.indexed) {
+          final labelFinder = find.text(point.label);
+          if (labelFinder.evaluate().isEmpty) continue;
+          final x =
+              plotLeft +
+              (index - data.minX) /
+                  (data.maxX - data.minX) *
+                  (plotRight - plotLeft);
+          final label = tester.getRect(labelFinder);
+          expect(label.center.dx, closeTo(x, 1));
+          expect(label.left, greaterThanOrEqualTo(plotLeft));
+          expect(label.right, lessThanOrEqualTo(plotRight));
+          if (previousLabel != null) {
+            expect(label.left, greaterThan(previousLabel.right));
+          }
+          previousLabel = label;
+        }
+        expect(
+          tester.getTopLeft(find.text('Revenue')).dy,
+          greaterThan(
+            tester.getBottomLeft(find.text('Revenue & Profit Trends')).dy,
+          ),
+        );
         expect(data.minY, lessThanOrEqualTo(-1850000));
         expect(data.maxY, greaterThanOrEqualTo(1620000));
         expect(data.clipData, equals(const FlClipData.all()));

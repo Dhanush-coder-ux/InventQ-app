@@ -10,14 +10,14 @@ String buildTestJwt(Map<String, dynamic> payload) {
 
 void main() {
   group('JwtHelper', () {
-    test('extracts user, shop, role, and version claims accurately', () {
+    test('extracts user, shop, role, and email claims from inventq access tokens', () {
       final token = buildTestJwt({
         'sub': 'usr_123',
         'email': 'owner@inventq.in',
-        'entity_name': 'Rajesh Store',
+        'full_name': 'Rajesh Sharma',
+        'name': 'Rajesh Store',
         'role': 'OWNER',
         'shop_id': 'shop_001',
-        'version': '2',
         'exp': 2000000000,
       });
 
@@ -26,7 +26,6 @@ void main() {
       expect(JwtHelper.extractName(token), 'Rajesh Store');
       expect(JwtHelper.extractRole(token), 'OWNER');
       expect(JwtHelper.extractShopId(token), 'shop_001');
-      expect(JwtHelper.extractVersion(token), '2');
     });
 
     test('ignores placeholder shop_id == "string" and falls back name to email prefix', () {

@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -129,23 +130,11 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
 
       ref.read(employeeDataVersionProvider.notifier).state++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_isEditMode ? 'Staff member updated.' : 'Staff invitation created.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      ToastService.success(_isEditMode ? 'Staff member updated.' : 'Staff invitation created.');
       context.pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', ''),
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      ToastService.error(e.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', ''));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

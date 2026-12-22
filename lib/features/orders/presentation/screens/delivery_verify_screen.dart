@@ -5,12 +5,11 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/models/order_model.dart';
 import '../../data/repositories/order_repository.dart';
 
-/// Public customer/rider Delivery OTP verification screen (`/verify-delivery`).
-/// Works without merchant authentication when `shopId` and `orderId` are passed
-/// in query parameters (e.g. from SMS/WhatsApp verification link).
+/// Opens delivery links and verifies the OTP through the merchant order API.
 class DeliveryVerifyScreen extends ConsumerStatefulWidget {
   final String shopId;
   final String orderId;
@@ -104,7 +103,8 @@ class _DeliveryVerifyScreenState extends ConsumerState<DeliveryVerifyScreen> {
     if (digits.length < 6) {
       if (mounted) {
         setState(
-          () => _errorMessage = 'Clipboard does not contain a 6-digit OTP code.',
+          () =>
+              _errorMessage = 'Clipboard does not contain a 6-digit OTP code.',
         );
       }
       return;
@@ -116,6 +116,12 @@ class _DeliveryVerifyScreenState extends ConsumerState<DeliveryVerifyScreen> {
   }
 
   Future<void> _verifyDelivery() async {
+    if (!ref.read(authControllerProvider).isAuthenticated) {
+      setState(() {
+        _errorMessage = 'Sign in to the shop to confirm delivery.';
+      });
+      return;
+    }
     final code = _otpCode;
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
       setState(
@@ -129,7 +135,9 @@ class _DeliveryVerifyScreenState extends ConsumerState<DeliveryVerifyScreen> {
       _errorMessage = null;
     });
     try {
-      final order = await ref.read(orderRepositoryProvider).verifyDeliveryPublic(
+      final order = await ref
+          .read(orderRepositoryProvider)
+          .verifyDeliveryFromLink(
             shopId: widget.shopId.trim(),
             orderId: widget.orderId.trim(),
             code: code,
@@ -139,7 +147,9 @@ class _DeliveryVerifyScreenState extends ConsumerState<DeliveryVerifyScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = e.toString().replaceFirst('Exception: ', ''));
+        setState(
+          () => _errorMessage = e.toString().replaceFirst('Exception: ', ''),
+        );
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -160,8 +170,8 @@ class _DeliveryVerifyScreenState extends ConsumerState<DeliveryVerifyScreen> {
               child: !_hasValidLink
                   ? _buildInvalidLinkCard()
                   : _verifiedOrder != null
-                      ? _buildSuccessCard(_verifiedOrder!)
-                      : _buildOtpCard(),
+                  ? _buildSuccessCard(_verifiedOrder!)
+                  : _buildOtpCard(),
             ),
           ),
         ),
@@ -225,7 +235,10 @@ class _DeliveryVerifyScreenState extends ConsumerState<DeliveryVerifyScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.local_shipping_outlined, color: AppColors.primary),
+              const Icon(
+                Icons.local_shipping_outlined,
+                color: AppColors.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text('Confirm Order Handover', style: AppTypography.h4),

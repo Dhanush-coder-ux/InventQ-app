@@ -79,7 +79,18 @@ class SalesScreen extends ConsumerWidget {
                 child: kpisAsync.when(
                   loading: () => const SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
                   error: (_, _) => const SizedBox.shrink(),
-                  data: (kpis) => SalesKpiCarousel(kpis: kpis),
+                  data: (kpis) => SalesKpiCarousel(
+                    kpis: kpis,
+                    selectedOrigin: filters.origin,
+                    returnsSelected: filters.isReturnFilter,
+                    onFilter: (origin, returns) {
+                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(
+                        origin: origin,
+                        clearOrigin: origin == null || origin == filters.origin,
+                        returnsOnly: returns && !filters.isReturnFilter,
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -104,20 +115,20 @@ class SalesScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   children: [
-                    _filterChip(ref, 'All Sales', filters.origin == null, () {
-                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(clearOrigin: true);
+                    _filterChip(ref, 'All Sales', filters.origin == null && !filters.isReturnFilter, () {
+                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(clearOrigin: true, returnsOnly: false);
                     }),
                     const SizedBox(width: 8),
                     _filterChip(ref, 'Offline Orders', filters.origin == 'OFFLINE', () {
-                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'OFFLINE');
+                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'OFFLINE', returnsOnly: false);
                     }),
                     const SizedBox(width: 8),
                     _filterChip(ref, 'Online Store', filters.origin == 'ONLINE', () {
-                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'ONLINE');
+                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'ONLINE', returnsOnly: false);
                     }),
                     const SizedBox(width: 8),
-                    _filterChip(ref, 'Sales Returns', filters.origin == 'OFFLINE_SALES_RETURN', () {
-                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'OFFLINE_SALES_RETURN');
+                    _filterChip(ref, 'Sales Returns', filters.isReturnFilter, () {
+                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(clearOrigin: true, returnsOnly: true);
                     }),
                   ],
                 ),

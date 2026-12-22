@@ -18,14 +18,25 @@ flutter run --dart-define=APP_ENV=prod --dart-define=USE_MOCK_DATA=false
 (For a release build: flutter build apk --release --dart-define=APP_ENV=prod --dart-define=USE_MOCK_DATA=false)
 
 Extras & Local Gateway
-Local Gateway (http://10.0.2.2:8000/api on Android emulator, http://127.0.0.1:8000/api on desktop/web/iOS simulator):
+Local Gateway on Android Emulator (`http://10.0.2.2:8080/api/v1`) or Windows desktop (`http://127.0.0.1:8080/api/v1`):
 powershell
-flutter run --dart-define=APP_ENV=local --dart-define=USE_MOCK_DATA=false
-Custom Gateway URL (e.g. physical phone on same Wi-Fi, or custom staging host):
+flutter run -d emulator-5556 --dart-define=APP_ENV=local --dart-define=USE_MOCK_DATA=false
+
+Physical Android Phone over USB (requires `adb reverse tcp:8080 tcp:8080` and loopback `API_BASE_URL`):
 powershell
-flutter run --dart-define=APP_ENV=dev --dart-define=USE_MOCK_DATA=false --dart-define=API_BASE_URL=http://<YOUR_LAN_IP>:8000/api
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s 39c2f769 reverse tcp:8080 tcp:8080
+flutter run -d 39c2f769 --dart-define=APP_ENV=local --dart-define=USE_MOCK_DATA=false --dart-define=API_BASE_URL=http://127.0.0.1:8080/api/v1
+
+Custom Gateway URL (e.g. physical phone on same Wi-Fi if Gateway binds 0.0.0.0, or custom host):
+powershell
+flutter run -d 39c2f769 --dart-define=APP_ENV=dev --dart-define=USE_MOCK_DATA=false --dart-define=API_BASE_URL=http://<YOUR_LAN_IP>:8080/api/v1
 Mock / Offline mode (uses built-in fixtures, no backend needed):
 powershell
 flutter run
 
 (If it's a fresh pull, run flutter pub get first.)
+
+
+& 'C:/AndroidStudio_sdk/Sdk/platform-tools/adb.exe' -s 39c2f769 reverse tcp:8080 tcp:8080
+
+UsbFfs tcp:8080 tcp:8080

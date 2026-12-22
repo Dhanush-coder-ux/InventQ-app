@@ -123,44 +123,69 @@ class ShopModel {
         : const <String, dynamic>{};
 
     final categories = _stringList(json['categories']);
-    final resolvedCategory = categories.isNotEmpty
-        ? categories.first
-        : _clean(json['category']);
+    final resolvedCategory =
+        _clean(json['category']) ??
+        (categories.isNotEmpty ? categories.first : null);
 
-    final fullAddress = addressMap['full_address']?.toString();
-    final cityFromJson = json['city']?.toString() ??
-        addressMap['city']?.toString() ??
-        addressMap['landmark']?.toString() ??
-        fullAddress;
+    final addressValue = json['address'];
+    final flatAddress = addressValue is String ? _clean(addressValue) : null;
+    final fullAddress = flatAddress ?? _clean(addressMap['full_address']);
+    final flatPhone = _clean(json['phone']);
+    final mobileNumbers = _stringList(additionalInfos['mobile_numbers']);
+    final resolvedMobileNumbers = mobileNumbers.isNotEmpty
+        ? mobileNumbers
+        : (flatPhone != null ? [flatPhone] : const <String>[]);
+    final gstNumber = _clean(json['gst_number']);
+    final isGstRegistered = json['is_gst_registered'] as bool? ?? false;
+    final resolvedGstin =
+        (isGstRegistered || gstNumber != null || json['gst_number'] != null)
+        ? gstNumber
+        : (_clean(gstInfos['number']) ?? _clean(json['gstin']));
+    final city =
+        _clean(json['city']) ??
+        (addressValue is String
+            ? flatAddress
+            : _clean(addressMap['city']) ?? _clean(addressMap['landmark']));
 
     return ShopModel(
       id: (json['id'] ?? json['_id'] ?? json['shop_id'] ?? '').toString(),
       name: json['name']?.toString() ?? 'My Shop',
       tagline: _clean(json['tagline']) ?? _clean(additionalInfos['tagline']),
-      description: _clean(json['description']) ??
-          _clean(additionalInfos['description']),
-      logoUrl: _clean(json['logo_url']) ?? _clean(additionalInfos['logo_url']),
+      description:
+          _clean(json['description']) ?? _clean(additionalInfos['description']),
+      logoUrl:
+          _clean(json['profile_image_path']) ??
+          _clean(json['logo_url']) ??
+          _clean(additionalInfos['logo_url']),
       bannerUrl:
-          _clean(json['banner_url']) ?? _clean(additionalInfos['banner_url']),
+          _clean(json['banner_image_path']) ??
+          _clean(json['banner_url']) ??
+          _clean(additionalInfos['banner_url']),
       category: resolvedCategory,
-      categories: categories.isNotEmpty
-          ? categories
-          : [?resolvedCategory],
-      addressLine: _clean(fullAddress),
-      city: _clean(cityFromJson),
+      categories: categories.isNotEmpty ? categories : [?resolvedCategory],
+      addressLine: fullAddress,
+      city: city,
       state: _clean(json['state']) ?? _clean(addressMap['state']),
-      zipCode: _clean(addressMap['zip_code']) ?? _clean(json['zip_code']),
-      landmark: _clean(addressMap['landmark']),
-      latitude: _toDouble(addressMap['latitude']),
-      longitude: _toDouble(addressMap['longitude']),
-      mobileNumbers: _stringList(additionalInfos['mobile_numbers']),
-      emails: _stringList(additionalInfos['emails']),
-      website: _clean(additionalInfos['website']),
-      gstin: _clean(gstInfos['number']) ??
-          _clean(json['gstin']) ??
-          _clean(json['gst_number']),
-      businessType: _clean(businessInfos['type']) ?? 'SOLO_PROPRIETOR',
-      visibleOnline: json['visible_online'] as bool? ?? true,
+      zipCode: _clean(json['zip_code']) ?? _clean(addressMap['zip_code']),
+      landmark: _clean(json['landmark']) ?? _clean(addressMap['landmark']),
+      latitude:
+          _toDouble(json['latitude']) ?? _toDouble(addressMap['latitude']),
+      longitude:
+          _toDouble(json['longitude']) ?? _toDouble(addressMap['longitude']),
+      mobileNumbers: resolvedMobileNumbers,
+      emails: _stringList(json['emails']).isNotEmpty
+          ? _stringList(json['emails'])
+          : _stringList(additionalInfos['emails']),
+      website: _clean(json['website']) ?? _clean(additionalInfos['website']),
+      gstin: resolvedGstin,
+      businessType:
+          _clean(json['business_type']) ??
+          _clean(businessInfos['type']) ??
+          'SOLO_PROPRIETOR',
+      visibleOnline:
+          json['visible_online'] as bool? ??
+          json['has_digital_store'] as bool? ??
+          true,
     );
   }
 
@@ -188,8 +213,8 @@ class ShopModel {
     'visible_online': visibleOnline,
   };
 
-  /// Matches `Hyperlocal-ShopEmp-Service` `CreateShopSchema` + `ShopBusinessInfoTypDict`
-  /// + `ShopAddressTypDict` verbatim.
+  /// Builds `ShopCreateRequest` for `POST /shops`
+  /// (`inventq-shop-service/app/schemas/entities.py`).
   Map<String, dynamic> toCreatePayload({String? userId}) {
     final resolvedCategories = categories
         .map((c) => c.trim())
@@ -199,57 +224,46 @@ class ShopModel {
       resolvedCategories.add(category!.trim());
     }
     if (resolvedCategories.isEmpty) {
-      resolvedCategories.add('General Retail');
+      resolvedCategories.add('general');
     }
 
     final cleanCity = (city ?? '').trim();
     final cleanState = (state ?? '').trim();
-    final cleanLandmark = (landmark ?? '').trim();
-    final composedAddress = (addressLine ?? '').trim().isNotEmpty
-        ? addressLine!.trim()
+    final cleanAddress = (addressLine ?? '').trim();
+    final composedAddress = cleanAddress.isNotEmpty
+        ? cleanAddress
         : [cleanCity, cleanState].where((p) => p.isNotEmpty).join(', ');
     final cleanGstin = (gstin ?? '').trim().toUpperCase();
     final hasGstin = cleanGstin.isNotEmpty;
-    final cleanDescription = (description ?? '').trim();
-    final cleanTagline = (tagline ?? '').trim();
-    final cleanWebsite = (website ?? '').trim();
+    final cleanPhone = mobileNumbers.isNotEmpty
+        ? mobileNumbers.first.trim()
+        : '';
+    final fallbackCity = cleanCity.isNotEmpty
+        ? cleanCity
+        : (cleanAddress.isNotEmpty ? cleanAddress : 'Unknown');
 
     return {
       'name': name.trim(),
-      if (cleanDescription.isNotEmpty) 'description': cleanDescription,
+      'user_id': userId ?? '',
+      'city': fallbackCity,
+      'category': resolvedCategories.first,
       'categories': resolvedCategories,
-      if (userId != null && userId.isNotEmpty) 'user_id': userId,
-      'visible_online': visibleOnline,
-      'is_ordering_enabled': true,
-      'business_infos': {
-        'type': businessType,
-        'currency': 'INR',
-        'gst_infos': {
-          'registered': hasGstin,
-          if (hasGstin) 'number': cleanGstin,
-        },
+      if (composedAddress.isNotEmpty) 'address': composedAddress,
+      if (cleanState.isNotEmpty) 'state': cleanState,
+      if ((zipCode ?? '').trim().isNotEmpty) 'zip_code': zipCode!.trim(),
+      if ((landmark ?? '').trim().isNotEmpty) 'landmark': landmark!.trim(),
+      if ((description ?? '').trim().isNotEmpty)
+        'description': description!.trim(),
+      if (latitude != null && longitude != null) ...{
+        'latitude': latitude,
+        'longitude': longitude,
       },
-      'address': {
-        'full_address': composedAddress,
-        'zip_code': (zipCode ?? '').trim(),
-        if (cleanCity.isNotEmpty) 'city': cleanCity,
-        if (cleanState.isNotEmpty) 'state': cleanState,
-        'landmark': cleanLandmark.isNotEmpty ? cleanLandmark : cleanCity,
-        'latitude': latitude ?? 0.0,
-        'longitude': longitude ?? 0.0,
-      },
-      if (cleanTagline.isNotEmpty ||
-          cleanDescription.isNotEmpty ||
-          mobileNumbers.isNotEmpty ||
-          emails.isNotEmpty ||
-          cleanWebsite.isNotEmpty)
-        'additional_infos': {
-          if (cleanTagline.isNotEmpty) 'tagline': cleanTagline,
-          if (cleanDescription.isNotEmpty) 'description': cleanDescription,
-          if (mobileNumbers.isNotEmpty) 'mobile_numbers': mobileNumbers,
-          if (emails.isNotEmpty) 'emails': emails,
-          if (cleanWebsite.isNotEmpty) 'website': cleanWebsite,
-        },
+      if (cleanPhone.isNotEmpty) 'phone': cleanPhone,
+      'is_active': true,
+      'is_gst_registered': hasGstin,
+      if (hasGstin) 'gst_number': cleanGstin,
+      'has_verified_badge': false,
+      'has_digital_store': false,
     };
   }
 

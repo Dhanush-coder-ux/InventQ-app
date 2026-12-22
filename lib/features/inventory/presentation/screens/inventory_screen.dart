@@ -1,3 +1,4 @@
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,8 @@ import 'package:mobile_app/features/products/presentation/widgets/barcode_scanne
 import 'package:mobile_app/core/theme/app_colors.dart';
 import 'package:mobile_app/core/widgets/app_empty_state.dart';
 import 'package:mobile_app/core/widgets/app_loading_indicator.dart';
+import 'package:mobile_app/core/widgets/backend_export_sheet.dart';
+import 'package:mobile_app/core/widgets/excel_import_sheet.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
@@ -77,13 +80,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
           ref.read(stockFilterProvider.notifier).update(
                 (state) => state.copyWith(searchQuery: barcode),
               );
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Scanned Barcode: $barcode'),
-              duration: const Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          ToastService.info('Scanned Barcode: $barcode', duration: const Duration(seconds: 2));
         },
       ),
     );
@@ -126,6 +123,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(inventorySummaryProvider);
+    final movementSummary = ref.watch(stockMovementSummaryProvider);
     final stockListAsync = ref.watch(stockListProvider);
     final movementsAsync = ref.watch(stockMovementsProvider);
     final currentStockFilter = ref.watch(stockFilterProvider);
@@ -171,7 +169,71 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
               ref.invalidate(stockListProvider);
               ref.invalidate(stockMovementsProvider);
               ref.invalidate(inventorySummaryProvider);
+              ref.invalidate(stockMovementSummaryProvider);
             },
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'More Actions',
+            onSelected: (value) {
+              if (value == 'export_stock') {
+                BackendExportSheet.show(
+                  context,
+                  servicePath: '/inventory',
+                  title: 'Export Live Stock',
+                  filters: {
+                    if (currentStockFilter.searchQuery.trim().isNotEmpty)
+                      'search': currentStockFilter.searchQuery.trim(),
+                    if (currentStockFilter.category != 'All')
+                      'category': currentStockFilter.category,
+                    if (currentStockFilter.location != 'All Locations')
+                      'storage_location': currentStockFilter.location,
+                  },
+                );
+              } else if (value == 'export_movements') {
+                BackendExportSheet.show(
+                  context,
+                  servicePath: '/stock-movements',
+                  title: 'Export Stock Movements',
+                );
+              } else if (value == 'import') {
+                ExcelImportSheet.show(
+                  context,
+                  entityType: ImportEntityType.inventory,
+                );
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'export_stock',
+                child: Row(
+                  children: [
+                    Icon(Icons.download_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(child: Text('Export Live Stock (.xlsx / .csv)')),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'export_movements',
+                child: Row(
+                  children: [
+                    Icon(Icons.swap_horiz_rounded, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(child: Text('Export Movements (.xlsx / .csv)')),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'import',
+                child: Row(
+                  children: [
+                    Icon(Icons.upload_file_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(child: Text('Bulk Import Stock (.xlsx / .csv)')),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
         bottom: PreferredSize(
@@ -221,7 +283,40 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
       body: Column(
         children: [
           // KPI Metric Cards
-          summaryAsync.when(
+          AnimatedBuilder(
+            animation: _tabController,
+            builder: (context, _) {
+              if (_tabController.index == 1) {
+                return movementSummary.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (_, _) => const SizedBox.shrink(),
+                  data: (metrics) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(
+                      children: [
+                        for (final (title, key, direction) in [
+                          ('All Movements', 'total_movements', MovementDirection.all),
+                          ('Stock In', 'total_stock_in_count', MovementDirection.inbound),
+                          ('Stock Out', 'total_stock_out_count', MovementDirection.outbound),
+                        ])
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: _kpiCard(
+                                title, '${metrics[key]}', AppColors.primary, AppColors.primaryLight,
+                                isSelected: currentMovFilter.direction == direction,
+                                onTap: () => ref.read(movementFilterProvider.notifier).update(
+                                  (filter) => filter.copyWith(direction: filter.direction == direction ? MovementDirection.all : direction),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              return summaryAsync.when(
             data: (metrics) {
               return Container(
                 color: Colors.white,
@@ -230,14 +325,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                   children: [
                     Expanded(
                       child: _kpiCard(
-                        'Total SKUs',
-                        '${metrics['totalSkus'] ?? metrics['available'] ?? 0}',
+                        'Available Stock',
+                        '${metrics['available'] ?? 0}',
                         AppColors.primary,
                         AppColors.primaryLight,
-                        isSelected: currentStockFilter.stockStatus == null,
+                        isSelected: currentStockFilter.stockStatus == StockStatusType.inStock,
                         onTap: () {
+                          _tabController.animateTo(0);
                           ref.read(stockFilterProvider.notifier).update(
-                                (s) => s.copyWith(clearStatus: true),
+                                (s) => s.stockStatus == StockStatusType.inStock
+                                    ? s.copyWith(clearStatus: true)
+                                    : s.copyWith(stockStatus: StockStatusType.inStock),
                               );
                         },
                       ),
@@ -251,8 +349,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                         StockStatusColors.lowStock.background,
                         isSelected: currentStockFilter.stockStatus == StockStatusType.lowStock,
                         onTap: () {
+                          _tabController.animateTo(0);
                           ref.read(stockFilterProvider.notifier).update(
-                                (s) => s.copyWith(stockStatus: StockStatusType.lowStock),
+                                (s) => s.stockStatus == StockStatusType.lowStock
+                                    ? s.copyWith(clearStatus: true)
+                                    : s.copyWith(stockStatus: StockStatusType.lowStock),
                               );
                         },
                       ),
@@ -266,8 +367,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                         StockStatusColors.outOfStock.background,
                         isSelected: currentStockFilter.stockStatus == StockStatusType.outOfStock,
                         onTap: () {
+                          _tabController.animateTo(0);
                           ref.read(stockFilterProvider.notifier).update(
-                                (s) => s.copyWith(stockStatus: StockStatusType.outOfStock),
+                                (s) => s.stockStatus == StockStatusType.outOfStock
+                                    ? s.copyWith(clearStatus: true)
+                                    : s.copyWith(stockStatus: StockStatusType.outOfStock),
                               );
                         },
                       ),
@@ -278,6 +382,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
             },
             loading: () => const SizedBox(height: 70, child: Center(child: AppLoadingIndicator())),
             error: (_, _) => const SizedBox.shrink(),
+              );
+            },
           ),
 
           // Search Field

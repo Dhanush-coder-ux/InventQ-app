@@ -1,3 +1,5 @@
+import 'dart:math';
+import 'package:dio/dio.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
@@ -9,11 +11,16 @@ import '../models/purchase_model.dart';
 import 'purchase_repository.dart';
 
 /// Live API implementation of [IPurchaseRepository] backed by
-/// `Hyperlocal-Purchase-Service` and `Hyperlocal-Gateway`.
+/// `inventq-purchase-service` (`/purchases/*`). The Purchase Service is the
+/// single owner of inventory stock-in, supplier outstanding and payment
+/// history, so the client never repeats those side effects.
 class ApiPurchaseRepository implements IPurchaseRepository {
   final ApiClient _apiClient;
   final String? Function() _shopIdGetter;
   final List<PurchaseLocalDraft> _localDrafts = [];
+
+  Map<String, String>? _supplierNames;
+  Map<String, ({String name, String sku})>? _productLookup;
 
   ApiPurchaseRepository({
     required ApiClient apiClient,
@@ -29,68 +36,75 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     return shopId;
   }
 
-  String _paymentStatusApi(PurchasePaymentStatus status) {
-    switch (status) {
-      case PurchasePaymentStatus.paid:
-        return 'PAID';
-      case PurchasePaymentStatus.partial:
-        return 'PARTIAL';
-      case PurchasePaymentStatus.pending:
-        return 'PENDING';
-      case PurchasePaymentStatus.cancelled:
-        return 'CANCELED';
-      case PurchasePaymentStatus.draft:
-        return 'DRAFT';
-    }
-  }
-
-  String _statusApi(PurchaseStatus status) {
-    switch (status) {
-      case PurchaseStatus.draft:
-        return 'DRAFT';
-      case PurchaseStatus.completed:
-        return 'COMPLETED';
-      case PurchaseStatus.cancelled:
-        return 'CANCELED';
-      case PurchaseStatus.pending:
-        return 'PENDING';
-      case PurchaseStatus.partial:
-        return 'PARTIAL';
-    }
+  String _newIdempotencyKey() {
+    final rand = Random.secure();
+    final suffix =
+        List.generate(8, (_) => rand.nextInt(36).toRadixString(36)).join();
+    return 'mob-${DateTime.now().microsecondsSinceEpoch}-$suffix';
   }
 
   double _round2(double v) => (v * 100).round() / 100.0;
 
+  Future<void> _ensureLookups(String shopId) async {
+    if (_supplierNames == null) {
+      try {
+        final raw = await _apiClient.get(
+          ApiEndpoints.suppliersByShop(shopId),
+          queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+        );
+        _supplierNames = <String, String>{
+          for (final s in ApiResponseParser.extractList(raw))
+            if ((s['id'] ?? '').toString().isNotEmpty)
+              s['id'].toString(): (s['name'] ?? 'Supplier').toString(),
+        };
+      } catch (_) {
+        _supplierNames = <String, String>{};
+      }
+    }
+    if (_productLookup == null) {
+      try {
+        final raw = await _apiClient.get(
+          ApiEndpoints.productsByShop(shopId),
+          queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+        );
+        _productLookup = <String, ({String name, String sku})>{
+          for (final p in ApiResponseParser.extractList(raw))
+            if ((p['id'] ?? '').toString().isNotEmpty)
+              p['id'].toString(): (
+                name: (p['name'] ?? '').toString(),
+                sku: (p['sku'] ?? '').toString(),
+              ),
+        };
+      } catch (_) {
+        _productLookup = <String, ({String name, String sku})>{};
+      }
+    }
+  }
+
+  PurchaseModel _map(
+    Map<String, dynamic> json,
+    List<CustomFieldValue>? customFields,
+  ) {
+    return PurchaseDtoMapper.fromBackendJson(
+      json,
+      customFields: customFields,
+      supplierName: _supplierNames?[json['supplier_id']?.toString()],
+      productLookup: _productLookup ?? const {},
+    );
+  }
+
   @override
   Future<List<PurchaseModel>> getPurchases({PurchaseFilterModel? filter}) async {
     final shopId = _requireShopId();
-    final q = filter?.searchQuery.trim() ?? '';
-    final params = <String, dynamic>{
-      'limit': 200,
-      'offset': 1,
-      if (q.isNotEmpty) 'q': q,
-      if (filter?.supplierId != null && filter!.supplierId!.trim().isNotEmpty)
-        'supplier_id': filter.supplierId!.trim(),
-      if (filter?.status != null) 'status': _statusApi(filter!.status!),
-      if (filter?.paymentStatus != null)
-        'payment_status': _paymentStatusApi(filter!.paymentStatus!),
-      if (filter?.paymentMethod != null &&
-          filter!.paymentMethod != PurchasePaymentMethod.none)
-        'payment_method': filter.paymentMethod!.apiValue,
-      if (filter?.kpiTab == PurchaseKpiTab.outstanding) 'outstanding': true,
-      if (filter?.fromDate != null)
-        'from_date': filter!.fromDate!.toIso8601String().split('T').first,
-      if (filter?.toDate != null)
-        'to_date': filter!.toDate!.toIso8601String().split('T').first,
-    };
+    await _ensureLookups(shopId);
 
     final raw = await _apiClient.get(
-      '${ApiEndpoints.purchases}/by/shop/$shopId',
-      queryParameters: params,
+      ApiEndpoints.purchasesByShop(shopId),
+      queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
     );
 
     Iterable<PurchaseModel> result = ApiResponseParser.extractList(raw)
-        .map((e) => PurchaseDtoMapper.fromBackendJson(e));
+        .map((e) => _map(e, null));
 
     if (filter != null) {
       if (filter.kpiTab == PurchaseKpiTab.outstanding) {
@@ -99,16 +113,18 @@ class ApiPurchaseRepository implements IPurchaseRepository {
         result = result.where(
           (p) => p.hasReturns || p.type == PurchaseRecordType.purchaseReturn,
         );
+      } else if (filter.kpiTab == PurchaseKpiTab.cancelled) {
+        result = result.where((p) => p.status == PurchaseStatus.cancelled);
       }
 
+      final q = filter.searchQuery.trim().toLowerCase();
       if (q.isNotEmpty) {
-        final lower = q.toLowerCase();
         result = result.where(
           (p) =>
-              p.uiId.toLowerCase().contains(lower) ||
-              p.invoiceNo.toLowerCase().contains(lower) ||
-              p.supplierName.toLowerCase().contains(lower) ||
-              p.items.any((i) => i.name.toLowerCase().contains(lower)),
+              p.uiId.toLowerCase().contains(q) ||
+              p.invoiceNo.toLowerCase().contains(q) ||
+              p.supplierName.toLowerCase().contains(q) ||
+              p.items.any((i) => i.name.toLowerCase().contains(q)),
         );
       }
       if (filter.status != null) {
@@ -144,9 +160,8 @@ class ApiPurchaseRepository implements IPurchaseRepository {
       }
     }
 
-    final list = result.toList()
+    return result.toList()
       ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
-    return list;
   }
 
   @override
@@ -154,55 +169,16 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     String? searchQuery,
     PurchaseStatus? status,
   }) async {
-    final shopId = _requireShopId();
-    final q = searchQuery?.trim() ?? '';
-    final raw = await _apiClient.get(
-      '${ApiEndpoints.purchases}/by/shop/$shopId',
-      queryParameters: {
-        'view': 'PO_VIEW',
-        'limit': 200,
-        'offset': 1,
-        if (q.isNotEmpty) 'q': q,
-        if (status != null) 'status': _statusApi(status),
-      },
-    );
-    Iterable<PurchaseModel> result = ApiResponseParser.extractList(raw)
-        .map((e) => PurchaseDtoMapper.fromBackendJson(e))
-        .where(
-          (p) =>
-              p.type == PurchaseRecordType.poCreate ||
-              p.type == PurchaseRecordType.poUpdate,
-        );
-    if (status != null) {
-      result = result.where((p) => p.status == status);
-    }
-    final lowerQ = q.toLowerCase();
-    if (lowerQ.isNotEmpty) {
-      result = result.where(
-        (p) =>
-            p.uiId.toLowerCase().contains(lowerQ) ||
-            p.invoiceNo.toLowerCase().contains(lowerQ) ||
-            p.supplierName.toLowerCase().contains(lowerQ) ||
-            p.items.any((i) => i.name.toLowerCase().contains(lowerQ)),
-      );
-    }
-    return result.toList()
-      ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+    // The inventq backend models every purchase as a single invoice; there is
+    // no separate Purchase Order entity/endpoint.
+    return const [];
   }
 
   @override
   Future<List<PurchaseModel>> getPurchasesBySupplier(String supplierId) async {
-    final shopId = _requireShopId();
-    final raw = await _apiClient.get(
-      '${ApiEndpoints.purchases}/by/supplier/$shopId/$supplierId',
-      queryParameters: const {
-        'limit': 200,
-        'offset': 1,
-        'exclude_cancel': false,
-      },
-    );
-    return ApiResponseParser.extractList(raw)
-        .map((e) => PurchaseDtoMapper.fromBackendJson(e))
+    final all = await getPurchases();
+    return all
+        .where((p) => p.supplierId == supplierId)
         .toList()
       ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
   }
@@ -210,9 +186,13 @@ class ApiPurchaseRepository implements IPurchaseRepository {
   @override
   Future<PurchaseModel?> getPurchaseById(String id) async {
     final shopId = _requireShopId();
+    await _ensureLookups(shopId);
     dynamic raw;
     try {
-      raw = await _apiClient.get('${ApiEndpoints.purchases}/by/id/$shopId/$id');
+      raw = await _apiClient.get(
+        ApiEndpoints.purchaseById(id),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
+      );
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
       rethrow;
@@ -220,30 +200,25 @@ class ApiPurchaseRepository implements IPurchaseRepository {
 
     final map = ApiResponseParser.extractMap(raw);
     if (map == null || map.isEmpty) return null;
-
-    List<CustomFieldValue>? customValues;
-    try {
-      final cfRaw = await _apiClient.get(
-        '${ApiEndpoints.purchaseCustomFields}/values/$shopId/$id',
-      );
-      customValues = ApiResponseParser.extractList(cfRaw)
-          .map((e) => CustomFieldValue.fromJson(e))
-          .toList();
-    } catch (_) {
-      // Custom fields are optional per purchase.
-    }
-
-    return PurchaseDtoMapper.fromBackendJson(map, customFields: customValues);
+    return _map(map, null);
   }
 
   void _validateCommon(PurchaseModel purchase) {
     if (purchase.supplierId.trim().isEmpty) {
       throw ArgumentError('Please select a supplier.');
     }
+    if (purchase.invoiceNo.trim().isEmpty) {
+      throw ArgumentError('Supplier invoice number is required.');
+    }
     if (purchase.items.isEmpty) {
       throw ArgumentError('Please add at least one product item.');
     }
     for (final item in purchase.items) {
+      if (item.quantity <= 0) {
+        throw ArgumentError(
+          'Quantity must be greater than 0 for "${item.name}".',
+        );
+      }
       if (item.mrp != null &&
           item.mrp! > 0 &&
           item.sellingPrice > item.mrp! + 0.001) {
@@ -258,77 +233,46 @@ class ApiPurchaseRepository implements IPurchaseRepository {
   Future<PurchaseModel> createDirectPurchase(PurchaseModel purchase) async {
     _validateCommon(purchase);
     final shopId = _requireShopId();
-    final defs = purchase.customFields.isEmpty
-        ? const <CustomFieldDefinition>[]
-        : await getPurchaseCustomFields();
-
+    final isDraft = purchase.status == PurchaseStatus.draft;
     final payload = PurchaseDtoMapper.toCreatePayload(
       purchase,
       shopId: shopId,
-      typeOverride: 'DIRECT',
-      definitions: defs,
+      asDraft: isDraft,
     );
-    final raw = await _apiClient.post(ApiEndpoints.purchases, data: payload);
+    final raw = await _apiClient.post(
+      isDraft ? ApiEndpoints.purchasesDraft : ApiEndpoints.purchases,
+      data: payload,
+      options: Options(headers: {'X-Idempotency-Key': _newIdempotencyKey()}),
+    );
     final savedMap = ApiResponseParser.extractMap(raw);
-    // COMPLETED purchases return 202 Accepted without `data` (async Saga);
-    // DRAFT purchases return `data` with generated ID.
-    if (savedMap != null && savedMap['id'] != null) {
-      final mapped = PurchaseDtoMapper.fromBackendJson(savedMap);
-      if (purchase.customFields.isNotEmpty) {
-        await _upsertFieldValuesInternal(
-          shopId: shopId,
-          purchaseId: mapped.id,
-          values: purchase.customFields,
-        );
-      }
-      return mapped;
+    if (savedMap == null) {
+      throw StateError('Invalid response returned while creating purchase.');
     }
 
-    if (purchase.invoiceNo.trim().isNotEmpty) {
-      try {
-        final list = await getPurchases(
-          filter: PurchaseFilterModel(
-            searchQuery: purchase.invoiceNo.trim(),
-            supplierId: purchase.supplierId,
-          ),
-        );
-        final match = list.cast<PurchaseModel?>().firstWhere(
-              (p) =>
-                  p?.invoiceNo.toLowerCase() ==
-                  purchase.invoiceNo.trim().toLowerCase(),
-              orElse: () => null,
-            );
-        if (match != null) return match;
-      } catch (_) {}
+    await _ensureLookups(shopId);
+    final mapped = _map(savedMap, null);
+    if (mapped.id.isNotEmpty) {
+      final refreshed = await getPurchaseById(mapped.id);
+      if (refreshed != null) return refreshed;
     }
-
-    return purchase.copyWith(updatedAt: DateTime.now());
+    return mapped;
   }
 
   @override
   Future<PurchaseModel> updateDirectPurchase(PurchaseModel purchase) async {
     _validateCommon(purchase);
     final shopId = _requireShopId();
-    final defs = purchase.customFields.isEmpty
-        ? const <CustomFieldDefinition>[]
-        : await getPurchaseCustomFields();
-
+    final isDraft = purchase.status == PurchaseStatus.draft;
     final payload = PurchaseDtoMapper.toUpdatePayload(
       purchase,
       shopId: shopId,
-      typeOverride: 'DIRECT',
-      definitions: defs,
+      asDraft: isDraft,
     );
-    await _apiClient.put(ApiEndpoints.purchases, data: payload);
-
-    if (purchase.customFields.isNotEmpty) {
-      await _upsertFieldValuesInternal(
-        shopId: shopId,
-        purchaseId: purchase.id,
-        values: purchase.customFields,
-      );
-    }
-
+    await _apiClient.patch(
+      ApiEndpoints.purchaseById(purchase.id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: payload,
+    );
     final refreshed = await getPurchaseById(purchase.id);
     return refreshed ?? purchase.copyWith(updatedAt: DateTime.now());
   }
@@ -337,57 +281,52 @@ class ApiPurchaseRepository implements IPurchaseRepository {
   Future<PurchaseModel> cancelPurchase(String purchaseId) async {
     final shopId = _requireShopId();
     await _apiClient.post(
-      '${ApiEndpoints.purchases}/cancel',
-      data: {
-        'id': purchaseId,
-        'shop_id': shopId,
-      },
+      ApiEndpoints.purchaseCancel(purchaseId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
     final refreshed = await getPurchaseById(purchaseId);
-    if (refreshed != null) return refreshed;
-    throw StateError('Purchase not found after cancel: $purchaseId');
+    if (refreshed == null) {
+      throw StateError('Purchase not found after cancel: $purchaseId');
+    }
+    return refreshed;
   }
 
   @override
   Future<void> deleteDraftPurchase(String purchaseId) async {
-    final shopId = _requireShopId();
-    await _apiClient.delete('${ApiEndpoints.purchases}/$shopId/$purchaseId');
+    final idx = _localDrafts.indexWhere((d) => d.id == purchaseId);
+    if (idx >= 0) {
+      _localDrafts.removeAt(idx);
+      return;
+    }
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Deleting saved purchases is not supported by the backend. Cancel the purchase instead.',
+    );
   }
 
   @override
   Future<PurchaseModel> createPurchaseOrder(PurchaseModel po) async {
-    _validateCommon(po);
-    final shopId = _requireShopId();
-    final defs = po.customFields.isEmpty
-        ? const <CustomFieldDefinition>[]
-        : await getPurchaseCustomFields();
-
-    final payload = PurchaseDtoMapper.toCreatePayload(
-      po,
-      shopId: shopId,
-      typeOverride: 'PO_CREATE',
-      definitions: defs,
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Purchase Orders are not supported by the inventq-purchase-service API; create a purchase invoice instead.',
     );
-    final raw = await _apiClient.post(ApiEndpoints.purchases, data: payload);
-    final savedMap = ApiResponseParser.extractMap(raw);
-    if (savedMap != null && savedMap['id'] != null) {
-      return PurchaseDtoMapper.fromBackendJson(savedMap);
-    }
-    return po.copyWith(type: PurchaseRecordType.poCreate);
   }
 
   @override
   Future<PurchaseModel> updatePurchaseOrder(PurchaseModel po) async {
-    _validateCommon(po);
-    final shopId = _requireShopId();
-    final payload = PurchaseDtoMapper.toUpdatePayload(
-      po,
-      shopId: shopId,
-      typeOverride: 'PO_CREATE',
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Purchase Orders are not supported by the inventq-purchase-service API; create a purchase invoice instead.',
     );
-    await _apiClient.put(ApiEndpoints.purchases, data: payload);
-    final refreshed = await getPurchaseById(po.id);
-    return refreshed ?? po.copyWith(updatedAt: DateTime.now());
   }
 
   @override
@@ -400,33 +339,12 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     required String productionStatus,
     required Map<String, double> productionCosts,
   }) async {
-    if (production.items.isEmpty) {
-      throw ArgumentError('Add at least one finished product.');
-    }
-    if (batchNo.trim().isEmpty) {
-      throw ArgumentError('Production batch number is required.');
-    }
-    final shopId = _requireShopId();
-    final payload = PurchaseDtoMapper.toProductionPayload(
-      production,
-      shopId: shopId,
-      location: location,
-      supervisor: supervisor,
-      referenceNo: referenceNo,
-      batchNo: batchNo,
-      productionStatus: productionStatus,
-      productionCosts: productionCosts,
-    );
-    final raw = await _apiClient.post(ApiEndpoints.purchases, data: payload);
-    final map = ApiResponseParser.extractMap(raw);
-    if (map != null && map['id'] != null) {
-      return PurchaseDtoMapper.fromBackendJson(map);
-    }
-    return production.copyWith(
-      type: PurchaseRecordType.production,
-      supplierId: 'INTERNAL_PRODUCTION',
-      supplierName: 'Internal Workshop',
-      updatedAt: DateTime.now(),
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Production entries are not supported by the inventq-purchase-service API.',
     );
   }
 
@@ -436,63 +354,13 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     required GrnReceiptLogModel receipt,
     PurchaseStatus? manualStatusOverride,
   }) async {
-    final shopId = _requireShopId();
-    final po = await getPurchaseById(poId);
-    if (po == null) {
-      throw StateError('Purchase Order not found: $poId');
-    }
-
-    final receivingNow = <String, double>{};
-    for (final recItem in receipt.items) {
-      if (recItem.quantity <= 0) continue;
-      receivingNow[recItem.id] = recItem.quantity;
-    }
-    if (receivingNow.isEmpty) {
-      throw ArgumentError('Enter received quantity for at least one item.');
-    }
-
-    final derivedStatus = manualStatusOverride ??
-        PurchaseCalculator.derivePoStatus(
-          po.items,
-          receivingNowByItemId: receivingNow,
-        );
-
-    final grnPurchase = PurchaseModel(
-      id: receipt.id,
-      type: PurchaseRecordType.poUpdate,
-      status: derivedStatus,
-      supplierId: po.supplierId,
-      supplierName: po.supplierName,
-      invoiceNo: receipt.invoiceNo ?? po.invoiceNo,
-      poReference: po.uiId,
-      linkedPoId: po.id,
-      purchaseDate: receipt.receiptDate,
-      gstMode: po.gstMode,
-      isGstRegistered: po.isGstRegistered,
-      subtotal: receipt.subtotal,
-      totalGst: receipt.gstAmount,
-      grandTotal: receipt.grandTotal,
-      paidAmount: receipt.paidAmount,
-      paymentMethod: receipt.paymentMethod,
-      warehouse: receipt.warehouse,
-      notes: receipt.notes,
-      items: receipt.items.where((i) => i.quantity > 0).toList(),
-      createdAt: receipt.receiptDate,
-      updatedAt: receipt.receiptDate,
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Goods receipt against a Purchase Order is not supported by the inventq-purchase-service API.',
     );
-
-    final payload = PurchaseDtoMapper.toCreatePayload(
-      grnPurchase,
-      shopId: shopId,
-      typeOverride: 'PO_UPDATE',
-    )..addAll({
-        'purchase_id': po.id,
-        'po_id': po.id,
-      });
-
-    await _apiClient.post(ApiEndpoints.purchases, data: payload);
-    final refreshed = await getPurchaseById(po.id);
-    return refreshed ?? po.copyWith(status: derivedStatus);
   }
 
   @override
@@ -509,33 +377,30 @@ class ApiPurchaseRepository implements IPurchaseRepository {
     }
     final shopId = _requireShopId();
     final purchase = await getPurchaseById(purchaseId);
+    if (purchase != null && purchase.supplierId != supplierId) {
+      throw ArgumentError('Purchase does not belong to the selected supplier.');
+    }
+    if (purchase != null && amount > purchase.effectiveOutstanding + 0.01) {
+      throw ArgumentError(
+        'Payment of ₹${amount.toStringAsFixed(2)} exceeds remaining due ₹${purchase.effectiveOutstanding.toStringAsFixed(2)}.',
+      );
+    }
 
-    await _apiClient.put(
-      '${ApiEndpoints.purchases}/payment',
-      data: {
-        'purchase_id': purchaseId,
-        'id': purchaseId,
-        'shop_id': shopId,
-        'supplier_id': supplierId,
+    await _apiClient.post(
+      ApiEndpoints.purchaseClearOutstanding(purchaseId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: <String, dynamic>{
         'amount': _round2(amount),
-        'payment_method': method.apiValue,
-        if (purchase != null && purchase.invoiceNo.isNotEmpty)
-          'invoice_no': purchase.invoiceNo,
-        if (referenceNo != null && referenceNo.trim().isNotEmpty)
-          'reference_no': referenceNo.trim(),
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        'payment_method': PurchaseDtoMapper.paymentMethodApi(method),
+        if ((referenceNo ?? '').trim().isNotEmpty)
+          'note': 'Ref $referenceNo${(notes ?? '').trim().isNotEmpty ? ' - ${notes!.trim()}' : ''}',
+        if ((referenceNo ?? '').trim().isEmpty && (notes ?? '').trim().isNotEmpty)
+          'note': notes!.trim(),
       },
     );
 
     final refreshed = await getPurchaseById(purchaseId);
     if (refreshed != null) return refreshed;
-    if (purchase != null) {
-      return purchase.copyWith(
-        paidAmount: _round2(purchase.paidAmount + amount),
-        paymentMethod: method,
-        updatedAt: DateTime.now(),
-      );
-    }
     throw StateError('Purchase not found after recording payment: $purchaseId');
   }
 
@@ -565,7 +430,8 @@ class ApiPurchaseRepository implements IPurchaseRepository {
 
     final totalBase = _round2(nonZero.fold(0.0, (s, i) => s + i.baseAmount));
     final totalGst = _round2(nonZero.fold(0.0, (s, i) => s + i.gstAmount));
-    final returnValue = _round2(nonZero.fold(0.0, (s, i) => s + i.lineReturnTotal));
+    final returnValue =
+        _round2(nonZero.fold(0.0, (s, i) => s + i.lineReturnTotal));
     final settlement = PurchaseCalculator.calculateReturnSettlement(
       returnValue: returnValue,
       purchaseOutstanding: purchase.effectiveOutstanding,
@@ -578,40 +444,30 @@ class ApiPurchaseRepository implements IPurchaseRepository {
       );
     }
 
-    final methodStr = (refundMethod ?? PurchasePaymentMethod.cash).apiValue;
-
     await _apiClient.post(
-      ApiEndpoints.purchaseReturns,
-      data: {
-        'purchase_id': purchaseId,
-        'shop_id': shopId,
-        'payment_infos': {
-          'mode': methodStr,
-          'method': methodStr,
-          'payment_method': methodStr,
-          'type': methodStr,
-          'reason': reason.trim(),
-          'return_value': returnValue,
-          'adjusted_against_outstanding': settlement.adjustedAgainstOutstanding,
-          'cash_refund': settlement.cashRefund,
-          'gst_amount': totalGst,
-          'total_gst_amount': totalGst,
-          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-        },
+      ApiEndpoints.purchaseReturn(purchaseId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: <String, dynamic>{
         'items': nonZero
             .map(
-              (r) => {
-                'purchase_item_id': r.purchaseItemId,
-                'quantity': r.returnedQty,
-                'unit': r.unit,
-                'reason': reason.trim(),
-                'buy_price': r.unitBuyPrice,
-                'gst': '${r.gstRate.toStringAsFixed(r.gstRate % 1 == 0 ? 0 : 2)}%',
-                'gst_rate': r.gstRate,
-                'gst_amount': _round2(r.gstAmount),
+              (r) => <String, dynamic>{
+                'product_id': r.productId,
+                if ((r.variantId ?? '').trim().isNotEmpty)
+                  'variant_id': r.variantId,
+                'return_qty': r.returnedQty.round(),
+                if ((r.batchName ?? '').trim().isNotEmpty)
+                  'batch_name': r.batchName!.trim(),
               },
             )
             .toList(),
+        'refund_amount': settlement.cashRefund,
+        'payment_method':
+            PurchaseDtoMapper.paymentMethodApi(refundMethod ?? PurchasePaymentMethod.cash),
+        if ((reason.trim().isNotEmpty || (notes ?? '').trim().isNotEmpty))
+          'note': [
+            if (reason.trim().isNotEmpty) reason.trim(),
+            if ((notes ?? '').trim().isNotEmpty) notes!.trim(),
+          ].join(' - '),
       },
     );
 
@@ -641,127 +497,32 @@ class ApiPurchaseRepository implements IPurchaseRepository {
 
   @override
   Future<List<CustomFieldDefinition>> getPurchaseCustomFields() async {
-    final shopId = _requireShopId();
-    try {
-      final raw = await _apiClient.get(
-        '${ApiEndpoints.purchaseCustomFields}/$shopId',
-      );
-      return ApiResponseParser.extractList(raw)
-          .map((e) => CustomFieldDefinition.fromJson(e))
-          .toList();
-    } catch (_) {
-      return const [];
-    }
+    // inventq-utility-service supports custom fields only for
+    // customer|employee|product|supplier; `purchase` has no entity type.
+    return const [];
   }
 
   @override
   Future<CustomFieldDefinition> upsertPurchaseCustomField(
     CustomFieldDefinition field,
   ) async {
-    final shopId = _requireShopId();
-    if (field.id.isNotEmpty) {
-      final defs = await getPurchaseCustomFields();
-      final existing = defs.cast<CustomFieldDefinition?>().firstWhere(
-            (d) => d?.id == field.id,
-            orElse: () => null,
-          );
-      if (existing != null &&
-          existing.hasValues &&
-          existing.type != field.type) {
-        throw StateError(
-          'Cannot change field type once purchases use this field.',
-        );
-      }
-      await _apiClient.put(
-        ApiEndpoints.purchaseCustomFields,
-        data: {
-          'shop_id': shopId,
-          'field_id': field.id,
-          'label_name': field.labelName.trim(),
-          if (!(existing?.hasValues ?? field.hasValues))
-            'type': field.type.apiValue,
-          'required': field.required,
-          'visible_online': field.visibleOnline,
-        },
-      );
-      final updated = await getPurchaseCustomFields();
-      return updated.firstWhere(
-        (d) => d.id == field.id,
-        orElse: () => field,
-      );
-    }
-
-    final fieldName = field.fieldName.trim().isNotEmpty
-        ? field.fieldName.trim()
-        : field.labelName
-            .trim()
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
-            .trim()
-            .replaceAll(RegExp(r'\s+'), '_');
-
-    final raw = await _apiClient.post(
-      ApiEndpoints.purchaseCustomFields,
-      data: {
-        'shop_id': shopId,
-        'field_infos': [
-          {
-            'field_name': fieldName,
-            'label_name': field.labelName.trim(),
-            'type': field.type.apiValue,
-            'required': field.required,
-            'visible_online': field.visibleOnline,
-          },
-        ],
-      },
-    );
-    final created = ApiResponseParser.extractList(raw)
-        .map((e) => CustomFieldDefinition.fromJson(e))
-        .toList();
-    if (created.isNotEmpty) return created.first;
-    final all = await getPurchaseCustomFields();
-    return all.firstWhere(
-      (d) => d.fieldName == fieldName,
-      orElse: () => field.copyWith(fieldName: fieldName),
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Purchase custom fields are not supported by the inventq-utility-service API.',
     );
   }
 
   @override
   Future<void> deletePurchaseCustomField(String fieldId) async {
-    final shopId = _requireShopId();
-    final defs = await getPurchaseCustomFields();
-    final existing = defs.cast<CustomFieldDefinition?>().firstWhere(
-          (d) => d?.id == fieldId,
-          orElse: () => null,
-        );
-    if (existing != null && existing.hasValues) {
-      throw StateError(
-        'Cannot delete custom field with saved purchase values.',
-      );
-    }
-    await _apiClient.delete(
-      '${ApiEndpoints.purchaseCustomFields}/$shopId/$fieldId',
-    );
-  }
-
-  Future<void> _upsertFieldValuesInternal({
-    required String shopId,
-    required String purchaseId,
-    required List<CustomFieldValue> values,
-  }) async {
-    final nonEmpty = values
-        .where((v) => v.value.trim().isNotEmpty)
-        .map((v) => {'field_id': v.fieldId, 'value': v.value.trim()})
-        .toList();
-    if (nonEmpty.isEmpty) return;
-
-    await _apiClient.post(
-      '${ApiEndpoints.purchaseCustomFields}/values',
-      data: {
-        'shop_id': shopId,
-        'purchase_id': purchaseId,
-        'value_infos': nonEmpty,
-      },
+    _requireShopId();
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Purchase custom fields are not supported by the inventq-utility-service API.',
     );
   }
 

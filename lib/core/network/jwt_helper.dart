@@ -81,9 +81,6 @@ class JwtHelper {
   static String? extractRole(String token) =>
       _nonEmptyString(decodePayload(token)?['role']);
 
-  static String? extractVersion(String token) =>
-      _nonEmptyString(decodePayload(token)?['version']);
-
   static String? _nonEmptyString(dynamic value) {
     if (value == null) return null;
     final s = value.toString().trim();
