@@ -16,6 +16,8 @@ class PosState {
   final List<CartItemModel> items;
   final CustomerModel customer;
   final BillDiscount billDiscount;
+  final String roundOffType; // 'NONE', '+', '-'
+  final double roundOffAmount;
   final List<PaymentSplitModel> payments;
   final bool includeGst;
   final bool isLoading;
@@ -30,6 +32,8 @@ class PosState {
       mode: DiscountMode.fixedAmount,
       value: 0.0,
     ),
+    this.roundOffType = 'NONE',
+    this.roundOffAmount = 0.0,
     this.payments = const [
       PaymentSplitModel(mode: PaymentMode.cash, amount: 0.0),
     ],
@@ -39,7 +43,7 @@ class PosState {
     this.errorMessage,
   });
 
-  /// Computed BillTotals using pricing engine
+  /// Computed BillTotals using pricing engine (with optional manual round-off)
   BillTotals get billTotals {
     if (items.isEmpty) {
       return const BillTotals(
@@ -59,10 +63,58 @@ class PosState {
         totalQty: 0.0,
       );
     }
-    return PricingCalculator.calculateBillTotals(
+    final base = PricingCalculator.calculateBillTotals(
       items.map((i) => i.toPricingInput()).toList(),
       billDiscount,
       isGstRegistered: includeGst,
+    );
+    return _applyManualRoundOff(base, roundOffType, roundOffAmount);
+  }
+
+  /// Maximum amount allowed for negative round-off
+  double get maxNegativeRoundOff {
+    if (items.isEmpty) return 0.0;
+    final base = PricingCalculator.calculateBillTotals(
+      items.map((i) => i.toPricingInput()).toList(),
+      billDiscount,
+      isGstRegistered: includeGst,
+    );
+    return base.payable;
+  }
+
+  static BillTotals _applyManualRoundOff(
+    BillTotals base,
+    String type,
+    double amount,
+  ) {
+    final clean = (amount.isFinite && amount > 0)
+        ? (amount * 100).roundToDouble() / 100.0
+        : 0.0;
+    if (type == 'NONE' || clean == 0.0) return base;
+    final double signed = type == '-'
+        ? -clean.clamp(0.0, base.payable)
+        : clean;
+    final nextPayable =
+        ((base.payable + signed).clamp(0.0, double.infinity) * 100)
+            .roundToDouble() /
+        100.0;
+    return BillTotals(
+      baseSubtotal: base.baseSubtotal,
+      subtotal: base.subtotal,
+      productDiscountTotal: base.productDiscountTotal,
+      lineDiscountTotal: base.lineDiscountTotal,
+      billDiscountTotal: base.billDiscountTotal,
+      totalDiscountGiven: base.totalDiscountGiven,
+      totalTaxable: base.totalTaxable,
+      totalGst: base.totalGst,
+      gross: base.gross,
+      roundOff: (signed * 100).roundToDouble() / 100.0,
+      payable: nextPayable,
+      totalMrp: base.totalMrp,
+      totalSavings: base.totalSavings,
+      totalQty: base.totalQty,
+      lines: base.lines,
+      taxGroups: base.taxGroups,
     );
   }
 
@@ -80,6 +132,10 @@ class PosState {
     final bal = billTotals.payable - totalTendered;
     return (bal * 100).roundToDouble() / 100.0;
   }
+
+  /// Check if bill is overpaid beyond 1 paisa tolerance
+  bool get isOverpaid =>
+      payments.any((p) => p.amount >= 0) && balanceDue < -0.01;
 
   /// Check if bill is paid in full (within 1 paisa tolerance)
   bool get isPaidInFull =>
@@ -118,6 +174,8 @@ class PosState {
     List<CartItemModel>? items,
     CustomerModel? customer,
     BillDiscount? billDiscount,
+    String? roundOffType,
+    double? roundOffAmount,
     List<PaymentSplitModel>? payments,
     bool? includeGst,
     bool? isLoading,
@@ -131,6 +189,8 @@ class PosState {
       items: items ?? this.items,
       customer: customer ?? this.customer,
       billDiscount: billDiscount ?? this.billDiscount,
+      roundOffType: roundOffType ?? this.roundOffType,
+      roundOffAmount: roundOffAmount ?? this.roundOffAmount,
       payments: payments ?? this.payments,
       includeGst: includeGst ?? this.includeGst,
       isLoading: isLoading ?? this.isLoading,
@@ -447,10 +507,15 @@ class PosController extends StateNotifier<PosState> {
 
   void setBillDiscount(DiscountMode mode, double value) {
     final discount = BillDiscount(mode: mode, value: value);
-    final currentTotals = PricingCalculator.calculateBillTotals(
+    final baseTotals = PricingCalculator.calculateBillTotals(
       state.items.map((i) => i.toPricingInput()).toList(),
       discount,
       isGstRegistered: state.includeGst,
+    );
+    final currentTotals = PosState._applyManualRoundOff(
+      baseTotals,
+      state.roundOffType,
+      state.roundOffAmount,
     );
 
     // Update single-payment tender to match new payable
@@ -464,6 +529,40 @@ class PosController extends StateNotifier<PosState> {
         : state.payments;
 
     state = state.copyWith(billDiscount: discount, payments: newPayments);
+  }
+
+  void setRoundOff(String type, double amount) {
+    final cleanAmt = (amount.isFinite && amount > 0)
+        ? (amount * 100).roundToDouble() / 100.0
+        : 0.0;
+    final clampedAmt = type == '-'
+        ? cleanAmt.clamp(0.0, state.maxNegativeRoundOff)
+        : cleanAmt;
+    final nextType = (type == 'NONE' || clampedAmt == 0.0) ? 'NONE' : type;
+    final baseTotals = PricingCalculator.calculateBillTotals(
+      state.items.map((i) => i.toPricingInput()).toList(),
+      state.billDiscount,
+      isGstRegistered: state.includeGst,
+    );
+    final adjusted = PosState._applyManualRoundOff(
+      baseTotals,
+      nextType,
+      clampedAmt,
+    );
+    final newPayments = state.payments.length == 1
+        ? [
+            PaymentSplitModel(
+              mode: state.payments[0].mode,
+              amount: adjusted.payable,
+            ),
+          ]
+        : state.payments;
+    state = state.copyWith(
+      roundOffType: nextType,
+      roundOffAmount: clampedAmt,
+      payments: newPayments,
+      clearError: true,
+    );
   }
 
   void setSinglePaymentMode(PaymentMode mode) {
@@ -659,8 +758,11 @@ class PosController extends StateNotifier<PosState> {
       if (existingItemAttrs.isNotEmpty) {
         mergedInfos['item_attrs'] = existingItemAttrs;
       }
-      if (mergedInfos.isNotEmpty) {
-        sale = sale.copyWith(additionalInfos: mergedInfos);
+      if (mergedInfos.isNotEmpty || sale.billingType != billingType) {
+        sale = sale.copyWith(
+          billingType: billingType,
+          additionalInfos: mergedInfos.isNotEmpty ? mergedInfos : null,
+        );
       }
 
       _checkedOutSessionKey = activeSessionKey;
@@ -749,10 +851,15 @@ class PosController extends StateNotifier<PosState> {
     List<CartItemModel> currentItems, {
     bool clearError = false,
   }) {
-    final totals = PricingCalculator.calculateBillTotals(
+    final baseTotals = PricingCalculator.calculateBillTotals(
       currentItems.map((i) => i.toPricingInput()).toList(),
       state.billDiscount,
       isGstRegistered: state.includeGst,
+    );
+    final totals = PosState._applyManualRoundOff(
+      baseTotals,
+      state.roundOffType,
+      state.roundOffAmount,
     );
 
     // If single payment mode, automatically sync to the payable amount

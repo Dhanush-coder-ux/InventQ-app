@@ -102,6 +102,31 @@ class _BillReceiptSettingsScreenState
     showPrintFeedback(res);
   }
 
+  Future<void> _resetDefaults() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Bill Settings?'),
+        content: const Text(
+          'Restore all receipt template options and custom fields back to defaults?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _draft = const ReceiptTemplateConfig());
+    ToastService.info('Defaults restored. Tap Save Bill Settings to apply.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final tplAsync = ref.watch(receiptTemplateProvider);
@@ -113,6 +138,11 @@ class _BillReceiptSettingsScreenState
       appBar: AppBar(
         title: const Text('Bill & Receipt Settings'),
         actions: [
+          IconButton(
+            tooltip: 'Reset to Defaults',
+            icon: const Icon(Icons.restart_alt_rounded),
+            onPressed: _draft == null ? null : _resetDefaults,
+          ),
           IconButton(
             tooltip: 'Print Test Slip',
             icon: const Icon(Icons.print_outlined),
@@ -184,6 +214,21 @@ class _BillReceiptSettingsScreenState
                                   selected: d.templateId == pair.$1,
                                   onSelected: (_) => setState(
                                     () => _draft = d.copyWith(templateId: pair.$1),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 10),
+                            Text('Print Copies', style: AppTypography.label),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              children: const [1, 2, 3].map((c) {
+                                return ChoiceChip(
+                                  label: Text('$c ${c == 1 ? 'Copy' : 'Copies'}'),
+                                  selected: d.copies == c,
+                                  onSelected: (_) => setState(
+                                    () => _draft = d.copyWith(copies: c),
                                   ),
                                 );
                               }).toList(),

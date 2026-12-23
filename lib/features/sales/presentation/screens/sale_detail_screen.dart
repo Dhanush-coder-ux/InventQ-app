@@ -58,7 +58,75 @@ class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> with Single
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: Text(sale.uiId, style: AppTypography.h3),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        sale.uiId,
+                        style: AppTypography.h3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (sale.billingType == 'INVOICE' ||
+                        (sale.invoiceNo != null && sale.invoiceNo!.isNotEmpty)) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3E8FF),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: const Color(0xFFD8B4FE)),
+                        ),
+                        child: const Text(
+                          'Invoice',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF7E22CE),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (sale.hasReturnActivity) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'Returned',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                Text(
+                  '${sale.status} · ${sale.origin == 'ONLINE' ? 'Online Store' : sale.origin == 'OFFLINE_SALES_RETURN' ? 'Sales Return' : 'In-Store'}',
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
             backgroundColor: Colors.white,
             elevation: 0,
             actions: [
@@ -89,6 +157,8 @@ class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> with Single
                 color: Colors.white,
                 child: TabBar(
                   controller: _tabController,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   labelColor: AppColors.primary,
                   unselectedLabelColor: AppColors.textSecondary,
                   indicatorColor: AppColors.primary,
@@ -96,7 +166,7 @@ class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> with Single
                   tabs: [
                     const Tab(text: 'Overview'),
                     Tab(text: 'Items (${sale.items.length})'),
-                    Tab(text: 'Returns (${sale.returns.length})'),
+                    Tab(text: 'Return & Exchange (${sale.returns.length})'),
                   ],
                 ),
               ),

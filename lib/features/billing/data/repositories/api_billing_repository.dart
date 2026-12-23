@@ -355,6 +355,7 @@ class ApiBillingRepository implements IBillingRepository {
           // An explicit empty list means a registered customer bought on credit.
           // Null asks the service to apply its default full CASH settlement.
           'payment_splits': payments.isEmpty ? null : paidSplits,
+          'note': billingType == 'INVOICE' ? 'POS Tax Invoice' : 'POS Bill',
         },
       );
     } on ApiException catch (error) {
@@ -384,7 +385,7 @@ class ApiBillingRepository implements IBillingRepository {
         fallbackItemUnit: (productId, variantId, batchName) =>
             unitsByLine[(productId, variantId, batchName)],
         fallbackItemName: (productId) => namesByProductId[productId],
-      );
+      ).copyWith(billingType: billingType);
     }
 
     throw StateError('Order Service checkout returned no order.');

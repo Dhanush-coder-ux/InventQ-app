@@ -205,6 +205,31 @@ class _InvoiceTemplateSettingsScreenState
     setState(() => _draft = cfg.copyWith(fields: [...cfg.fields, next]));
   }
 
+  Future<void> _resetDefaults() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Invoice Settings?'),
+        content: const Text(
+          'Restore all invoice template options and custom fields back to defaults?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _draft = const InvoiceTemplateSettingsData());
+    ToastService.info('Defaults restored. Tap Save Invoice Template to apply.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final invAsync = ref.watch(invoiceTemplateProvider);
@@ -221,6 +246,11 @@ class _InvoiceTemplateSettingsScreenState
       appBar: AppBar(
         title: const Text('Invoice Settings (A4/A5)'),
         actions: [
+          IconButton(
+            tooltip: 'Reset to Defaults',
+            icon: const Icon(Icons.restart_alt_rounded),
+            onPressed: _draft == null ? null : _resetDefaults,
+          ),
           IconButton(
             tooltip: 'Print Sample PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined),

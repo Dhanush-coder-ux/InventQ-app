@@ -253,8 +253,12 @@ class ProductVariantModel {
 
 class StockMovementModel {
   final String id;
-  final String type; // 'sale', 'purchase', 'adjustment', 'return'
+  final String type; // 'Purchase', 'Sale', 'Adjustment', 'Purchase Return', etc.
+  final String sourceCategory; // 'purchase', 'sales', 'return', 'exchange', 'stock'
   final double quantity; // positive for in, negative for out
+  final double? beforeQty;
+  final double? afterQty;
+  final String? variantName;
   final String referenceNo;
   final DateTime timestamp;
   final String? note;
@@ -262,7 +266,11 @@ class StockMovementModel {
   const StockMovementModel({
     required this.id,
     required this.type,
+    this.sourceCategory = 'stock',
     required this.quantity,
+    this.beforeQty,
+    this.afterQty,
+    this.variantName,
     required this.referenceNo,
     required this.timestamp,
     this.note,
@@ -271,7 +279,11 @@ class StockMovementModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'type': type,
+        'sourceCategory': sourceCategory,
         'quantity': quantity,
+        'beforeQty': beforeQty,
+        'afterQty': afterQty,
+        'variantName': variantName,
         'referenceNo': referenceNo,
         'timestamp': timestamp.toIso8601String(),
         'note': note,
@@ -281,7 +293,11 @@ class StockMovementModel {
     return StockMovementModel(
       id: json['id'] as String,
       type: json['type'] as String,
+      sourceCategory: (json['sourceCategory'] as String?) ?? 'stock',
       quantity: (json['quantity'] as num).toDouble(),
+      beforeQty: (json['beforeQty'] as num?)?.toDouble(),
+      afterQty: (json['afterQty'] as num?)?.toDouble(),
+      variantName: json['variantName'] as String?,
       referenceNo: json['referenceNo'] as String,
       timestamp: DateTime.parse(json['timestamp'] as String),
       note: json['note'] as String?,

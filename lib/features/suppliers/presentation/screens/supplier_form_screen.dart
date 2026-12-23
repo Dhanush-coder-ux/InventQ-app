@@ -117,6 +117,14 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
   Future<void> _save(List<CustomFieldDefinition> defs) async {
     if (!_formKey.currentState!.validate()) return;
 
+    // Contact person rule matching React SupplierForm.tsx
+    if (_pocNameCtrl.text.trim().isNotEmpty &&
+        _pocEmailCtrl.text.trim().isEmpty &&
+        _pocMobileCtrl.text.trim().isEmpty) {
+      ToastService.error('Provide contact person email or mobile number.');
+      return;
+    }
+
     // Validate required custom fields (boolean fields default to 'false' when untouched)
     for (final def in defs) {
       if (def.type == CustomFieldType.boolean) {
@@ -353,9 +361,13 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
                     children: [
                       Expanded(
                         child: AppTextField(
-                          label: 'City',
+                          label: 'City *',
                           hint: 'Bengaluru',
                           controller: _cityCtrl,
+                          validator: (v) =>
+                              (v == null || v.trim().isEmpty)
+                                  ? 'City is required'
+                                  : null,
                         ),
                       ),
                       const SizedBox(width: 10),

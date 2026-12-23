@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/sale_record_model.dart';
 
@@ -10,10 +11,163 @@ class SaleOverviewTab extends StatelessWidget {
 
   const SaleOverviewTab({super.key, required this.sale});
 
+  static String _formatDateTime(DateTime dt) {
+    if (dt.millisecondsSinceEpoch == 0) return 'N/A';
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    final min = dt.minute.toString().padLeft(2, '0');
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year} at $hour12:$min $period';
+  }
+
+  static String _formatQty(double q) {
+    if ((q - q.roundToDouble()).abs() < 0.001) return q.round().toString();
+    return q.toStringAsFixed(2);
+  }
+
+  static bool _isCreditMethod(String method) =>
+      method.trim().toLowerCase().contains('credit');
+
   @override
   Widget build(BuildContext context) {
     final customer = sale.customer;
     final totals = sale.calculationInfos;
+    final isOnline = sale.origin.toUpperCase() == 'ONLINE';
+    final isWalkIn = customer == null || customer.isWalkIn;
+    final originLabel = isOnline
+        ? 'Online Store'
+        : sale.origin == 'OFFLINE_SALES_RETURN'
+        ? 'Sales Return'
+        : 'In-Store';
+
+    // Discounts & GST breakdown matching React SaleDetailPage.tsx
+    final baseGross = totals.baseSubtotal > 0
+        ? totals.baseSubtotal
+        : sale.items.fold<double>(
+            0.0,
+            (s, i) => s + (i.unitPrice * i.quantity),
+          );
+    final productDiscount = totals.productDiscountTotal > 0
+        ? totals.productDiscountTotal
+        : sale.items.fold<double>(0.0, (s, i) => s + i.productDiscountAmount);
+    final lineDiscount = totals.lineDiscountTotal > 0
+        ? totals.lineDiscountTotal
+        : sale.items.fold<double>(0.0, (s, i) => s + i.lineDiscountAmount);
+    final billDiscount = totals.billDiscountTotal > 0
+        ? totals.billDiscountTotal
+        : sale.items.fold<double>(0.0, (s, i) => s + i.billDiscountShare);
+    final totalDiscount = totals.totalDiscountGiven > 0
+        ? totals.totalDiscountGiven
+        : (productDiscount + lineDiscount + billDiscount);
+    final billedSubtotal = totals.subtotal > 0
+        ? totals.subtotal
+        : (baseGross - totalDiscount).clamp(0.0, double.infinity);
+
+    final itemsTaxable = sale.items.fold<double>(
+      0.0,
+      (s, i) => s + i.taxableValue,
+    );
+    final itemsGst = sale.items.fold<double>(0.0, (s, i) => s + i.gstAmount);
+    final taxableAmount = itemsTaxable > 0 ? itemsTaxable : totals.totalTaxable;
+    final gstAmount = itemsGst > 0 ? itemsGst : totals.totalGst;
+
+    final totalMrp = totals.totalMrp > 0
+        ? totals.totalMrp
+        : sale.items.fold<double>(
+            0.0,
+            (s, i) => s + ((i.mrp ?? i.unitPrice) * i.quantity),
+          );
+    final mrpSavings = (totalMrp - baseGross).clamp(0.0, double.infinity);
+    final customerSavings = totals.totalSavings > 0
+        ? totals.totalSavings
+        : (mrpSavings + totalDiscount);
+
+    // Return / Exchange adjustments matching React
+    final refundsList = sale.returns
+        .where((r) => r.mode.toLowerCase() != 'exchange')
+        .toList();
+    final exchangesList = sale.returns
+        .where((r) => r.mode.toLowerCase() == 'exchange')
+        .toList();
+    final totalRefunds = refundsList.fold<double>(0.0, (s, r) => s + r.amount);
+    final totalExchangedReturned = exchangesList.fold<double>(
+      0.0,
+      (s, r) => s + r.amount,
+    );
+    final totalReplacements = exchangesList.fold<double>(
+      0.0,
+      (s, r) => s + r.replacementAmount,
+    );
+    final totalReturnedAmount = totalRefunds + totalExchangedReturned;
+    final refundedItemCount = sale.items
+        .where((i) => i.status?.toUpperCase() == 'REFUNDED')
+        .length;
+    final exchangedItemCount = sale.items
+        .where((i) => i.status?.toUpperCase() == 'EXCHANGED')
+        .length;
+
+    final hasBackendTotals =
+        sale.paidAmount != null && sale.remainingAmount != null;
+    final originalOrderTotal =
+        hasBackendTotals && totalReturnedAmount > 0
+        ? (totals.payable + totalReturnedAmount - totalReplacements).clamp(
+            0.0,
+            double.infinity,
+          )
+        : totals.payable;
+    final netOrderTotal = hasBackendTotals
+        ? totals.payable.clamp(0.0, double.infinity)
+        : (totals.payable - totalReturnedAmount + totalReplacements).clamp(
+            0.0,
+            double.infinity,
+          );
+
+    // Paid / Outstanding calculation
+    final initialNonCredit = sale.paymentInfos.entries
+        .where((e) => !_isCreditMethod(e.key))
+        .fold<double>(0.0, (s, e) => s + e.value);
+    final paidAmount = sale.paidAmount ?? initialNonCredit;
+    final outstanding =
+        sale.remainingAmount ??
+        (netOrderTotal - paidAmount).clamp(0.0, double.infinity);
+
+    final paymentStatusLabel = outstanding <= 0.01
+        ? 'Paid'
+        : paidAmount <= 0.01
+        ? 'Pending'
+        : 'Partially Paid';
+    final paymentStatusColor = outstanding <= 0.01
+        ? AppColors.success
+        : paidAmount <= 0.01
+        ? AppColors.error
+        : AppColors.warning;
+
+    final paymentModesText = sale.paymentInfos.isEmpty
+        ? '—'
+        : sale.paymentInfos.keys.join(', ');
+    final returnRefundModes = refundsList
+        .map((r) => r.paymentMode)
+        .where((m) => m.isNotEmpty)
+        .toSet()
+        .join(', ');
+    final exchangePaymentModes = exchangesList
+        .map((r) => r.paymentMode)
+        .where((m) => m.isNotEmpty)
+        .toSet()
+        .join(', ');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -29,42 +183,95 @@ class SaleOverviewTab extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('CUSTOMER INFORMATION', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: (customer == null || customer.isWalkIn)
-                            ? AppColors.border
-                            : AppColors.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(4),
+                    Text(
+                      'CUSTOMER INFORMATION',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
                       ),
-                      child: Text(
-                        (customer == null || customer.isWalkIn) ? 'Walk-in' : 'Registered',
-                        style: AppTypography.caption.copyWith(
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          color: (customer == null || customer.isWalkIn)
+                    ),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        _tagBadge(
+                          isOnline
+                              ? 'Online'
+                              : isWalkIn
+                              ? 'Walk-in · In-Store'
+                              : 'Registered',
+                          isOnline
+                              ? AppColors.info
+                              : isWalkIn
                               ? AppColors.textSecondary
                               : AppColors.primary,
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Text(
                   customer?.name ?? 'Walk-in Customer',
-                  style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                  style: AppTypography.bodyMedium.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                if (customer != null && customer.phone.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text('Phone: ${customer.phone}', style: AppTypography.caption),
+                const SizedBox(height: 8),
+                _metadataRow('Order ID', sale.uiId),
+                if (customer != null && customer.phone.isNotEmpty)
+                  _metadataRow('Contact Number', customer.phone),
+                if (customer != null &&
+                    customer.email != null &&
+                    customer.email!.isNotEmpty)
+                  _metadataRow('Email Address', customer.email!),
+                if (customer != null &&
+                    !isWalkIn &&
+                    customer.uiId.isNotEmpty &&
+                    !isOnline)
+                  _metadataRow('Customer ID', customer.uiId),
+                _metadataRow('Date & Time', _formatDateTime(sale.date)),
+                _metadataRow('Order Origin', originLabel),
+                if (sale.deliveryFee > 0)
+                  _metadataRow(
+                    'Delivery Fee',
+                    CurrencyFormatter.format(sale.deliveryFee),
+                  ),
+                if (customer != null &&
+                    customer.address != null &&
+                    customer.address!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isOnline ? 'DELIVERY ADDRESS' : 'CUSTOMER ADDRESS',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          customer.address!.trim(),
+                          style: AppTypography.caption.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-                if (customer != null && customer.email != null && customer.email!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text('Email: ${customer.email}', style: AppTypography.caption),
-                ],
-                if (customer != null && !customer.isWalkIn) ...[
+                if (customer != null && !isWalkIn) ...[
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.all(8),
@@ -78,7 +285,7 @@ class SaleOverviewTab extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            'Credit Limit: ₹${customer.creditLimit.toStringAsFixed(0)}',
+                            'Credit Limit: ${CurrencyFormatter.format(customer.creditLimit)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.caption,
@@ -87,11 +294,13 @@ class SaleOverviewTab extends StatelessWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'Outstanding: ₹${customer.outstanding.toStringAsFixed(0)}',
+                            'Customer Due: ${CurrencyFormatter.format(customer.outstanding)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.right,
-                            style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+                            style: AppTypography.caption.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -109,44 +318,140 @@ class SaleOverviewTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('FINANCIAL SUMMARY', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+                Text(
+                  'FINANCIAL SUMMARY',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
                 const SizedBox(height: 10),
-                _summaryRow('Base Subtotal', '₹${totals.baseSubtotal.toStringAsFixed(2)}'),
-                if (totals.productDiscountTotal > 0)
-                  _summaryRow('Product Discounts', '−₹${totals.productDiscountTotal.toStringAsFixed(2)}', isDiscount: true),
-                if (totals.lineDiscountTotal > 0)
-                  _summaryRow('Line Discounts', '−₹${totals.lineDiscountTotal.toStringAsFixed(2)}', isDiscount: true),
-                if (totals.billDiscountTotal > 0)
-                  _summaryRow('Bill Discount', '−₹${totals.billDiscountTotal.toStringAsFixed(2)}', isDiscount: true),
-                _summaryRow('Taxable Value', '₹${totals.totalTaxable.toStringAsFixed(2)}'),
-                _summaryRow('GST Tax Total', '₹${totals.totalGst.toStringAsFixed(2)}'),
+                _summaryRow(
+                  'Base Subtotal',
+                  CurrencyFormatter.format(baseGross),
+                ),
+                if (productDiscount > 0)
+                  _summaryRow(
+                    'Product Offers / Discount',
+                    '−${CurrencyFormatter.format(productDiscount)}',
+                    valueColor: AppColors.success,
+                  ),
+                if (lineDiscount > 0)
+                  _summaryRow(
+                    'Line Item Discounts',
+                    '−${CurrencyFormatter.format(lineDiscount)}',
+                    valueColor: AppColors.success,
+                  ),
+                if (billDiscount > 0)
+                  _summaryRow(
+                    'Bill / Cart Discount',
+                    '−${CurrencyFormatter.format(billDiscount)}',
+                    valueColor: AppColors.success,
+                  ),
+                if (totalDiscount > 0 &&
+                    productDiscount == 0 &&
+                    lineDiscount == 0 &&
+                    billDiscount == 0)
+                  _summaryRow(
+                    'Discount Applied',
+                    '−${CurrencyFormatter.format(totalDiscount)}',
+                    valueColor: AppColors.success,
+                  ),
+                if (totalDiscount > 0)
+                  _summaryRow(
+                    'Billed Amount (After Discount)',
+                    CurrencyFormatter.format(billedSubtotal),
+                    isBold: true,
+                  ),
+                if (taxableAmount > 0)
+                  _summaryRow(
+                    'Taxable Base',
+                    CurrencyFormatter.format(taxableAmount),
+                  ),
+                if (gstAmount > 0)
+                  _summaryRow(
+                    'GST Amount (Inclusive)',
+                    CurrencyFormatter.format(gstAmount),
+                    valueColor: const Color(0xFF4F46E5),
+                  ),
+                if (sale.deliveryFee > 0)
+                  _summaryRow(
+                    'Delivery Fee',
+                    '+${CurrencyFormatter.format(sale.deliveryFee)}',
+                  ),
                 if (totals.roundOff != 0)
-                  _summaryRow('Round Off', '${totals.roundOff >= 0 ? "+" : ""}₹${totals.roundOff.toStringAsFixed(2)}'),
+                  _summaryRow(
+                    'Round Off',
+                    '${totals.roundOff >= 0 ? "+" : ""}${CurrencyFormatter.format(totals.roundOff)}',
+                  ),
                 const Divider(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(child: Text('Grand Total', style: AppTypography.h3)),
+                    Expanded(
+                      child: Text('Grand Total', style: AppTypography.h3),
+                    ),
                     const SizedBox(width: 8),
                     Text(
-                      '₹${totals.payable.toStringAsFixed(2)}',
-                      style: AppTypography.monoBold.copyWith(fontSize: 18, color: AppColors.primary),
+                      CurrencyFormatter.format(netOrderTotal),
+                      style: AppTypography.monoBold.copyWith(
+                        fontSize: 18,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ],
                 ),
-                if (totals.totalSavings > 0) ...[
-                  const SizedBox(height: 8),
+                if (customerSavings > 0) ...[
+                  const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.success.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.success.withValues(alpha: 0.25),
+                      ),
                     ),
-                    child: Text(
-                      'Customer Savings: ₹${totals.totalSavings.toStringAsFixed(2)}',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, color: AppColors.success),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Customer Total Savings',
+                                style: AppTypography.caption.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                              Text(
+                                totalDiscount > 0 && mrpSavings > 0
+                                    ? '${CurrencyFormatter.format(totalDiscount)} discount + ${CurrencyFormatter.format(mrpSavings)} MRP savings'
+                                    : totalDiscount > 0
+                                    ? '${CurrencyFormatter.format(totalDiscount)} total discount applied'
+                                    : 'Saved ${CurrencyFormatter.format(customerSavings)} against MRP',
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 10,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          CurrencyFormatter.format(customerSavings),
+                          style: AppTypography.monoBold.copyWith(
+                            color: AppColors.success,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -155,44 +460,148 @@ class SaleOverviewTab extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Payment Summary Card
+          // Payment Summary Card (matches React Payment Summary)
           AppCard(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('PAYMENT DISTRIBUTION', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
-                const SizedBox(height: 8),
-                ...sale.paymentInfos.entries.map((e) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'PAYMENT SUMMARY',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    _tagBadge(paymentStatusLabel, paymentStatusColor),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (totalReturnedAmount > 0) ...[
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
                       children: [
-                        Expanded(child: Text(e.key, style: AppTypography.bodySmall)),
-                        Text('₹${e.value.toStringAsFixed(2)}', style: AppTypography.monoBold),
+                        _summaryRow(
+                          'Original',
+                          CurrencyFormatter.format(originalOrderTotal),
+                        ),
+                        _summaryRow(
+                          'Returned',
+                          '−${CurrencyFormatter.format(totalReturnedAmount)}',
+                          valueColor: AppColors.error,
+                        ),
+                        const Divider(height: 10),
+                        _summaryRow(
+                          'Net',
+                          CurrencyFormatter.format(netOrderTotal),
+                          isBold: true,
+                        ),
                       ],
                     ),
-                  );
-                }),
+                  ),
+                  const SizedBox(height: 8),
+                ] else
+                  _summaryRow(
+                    'Total Amount',
+                    CurrencyFormatter.format(originalOrderTotal),
+                    isBold: true,
+                  ),
+                _summaryRow(
+                  'Paid Amount',
+                  CurrencyFormatter.format(paidAmount),
+                ),
+                const Divider(height: 14),
+                _summaryRow(
+                  'Outstanding',
+                  CurrencyFormatter.format(outstanding),
+                  isBold: true,
+                  valueColor: outstanding > 0.01
+                      ? AppColors.warning
+                      : AppColors.success,
+                ),
+                if (sale.paymentInfos.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'PAYMENT DISTRIBUTION',
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textSecondary,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ...sale.paymentInfos.entries.map(
+                    (e) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2.5),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(e.key, style: AppTypography.bodySmall),
+                          ),
+                          Text(
+                            CurrencyFormatter.format(e.value),
+                            style: AppTypography.monoBold,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Sale Metadata Card
+          // Sale Info Card (matches React Sale Info)
           AppCard(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('ORDER METADATA', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold, letterSpacing: 1)),
+                Text(
+                  'SALE INFO',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                _metadataRow('Order UI ID', sale.uiId),
-                _metadataRow('Date & Time', '${sale.date.day}/${sale.date.month}/${sale.date.year} ${sale.date.hour}:${sale.date.minute.toString().padLeft(2, '0')}'),
-                _metadataRow('Sales Origin', sale.origin),
-                _metadataRow('Billing Type', sale.billingType == 'INVOICE' ? 'Tax Invoice' : 'Thermal Bill'),
+                _metadataRow('Order No', sale.uiId),
+                if (sale.invoiceNo != null && sale.invoiceNo!.isNotEmpty)
+                  _metadataRow('Invoice No', sale.invoiceNo!),
+                _metadataRow('Total Items', '${sale.items.length}'),
+                _metadataRow('Total Quantity', _formatQty(sale.totalUnits)),
+                _metadataRow('Origin', originLabel),
+                _metadataRow(
+                  'Billing Type',
+                  sale.billingType == 'INVOICE' ? 'Tax Invoice' : 'Thermal Bill',
+                ),
                 _metadataRow('Order Status', sale.status),
+                if (sale.deliveryFee > 0)
+                  _metadataRow(
+                    'Delivery Fee',
+                    CurrencyFormatter.format(sale.deliveryFee),
+                  ),
+                _metadataRow('Payment Mode', paymentModesText),
+                if (returnRefundModes.isNotEmpty)
+                  _metadataRow('Return Refund Mode', returnRefundModes),
+                if (exchangePaymentModes.isNotEmpty)
+                  _metadataRow('Exchange Payment Mode', exchangePaymentModes),
+                if (refundedItemCount > 0)
+                  _metadataRow('Refunded Items', '$refundedItemCount'),
+                if (exchangedItemCount > 0)
+                  _metadataRow('Exchanged Items', '$exchangedItemCount'),
               ],
             ),
           ),
@@ -201,18 +610,49 @@ class SaleOverviewTab extends StatelessWidget {
     );
   }
 
-  Widget _summaryRow(String label, String value, {bool isDiscount = false}) {
+  Widget _tagBadge(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.caption.copyWith(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryRow(
+    String label,
+    String value, {
+    bool isBold = false,
+    Color? valueColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label, style: AppTypography.bodySmall)),
+          Expanded(
+            child: Text(
+              label,
+              style: AppTypography.bodySmall.copyWith(
+                fontWeight: isBold ? FontWeight.w700 : FontWeight.w400,
+              ),
+            ),
+          ),
           const SizedBox(width: 8),
           Text(
             value,
             style: AppTypography.monoMedium.copyWith(
-              color: isDiscount ? AppColors.success : AppColors.textPrimary,
+              fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
+              color: valueColor ?? AppColors.textPrimary,
             ),
           ),
         ],
@@ -226,7 +666,14 @@ class SaleOverviewTab extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label, style: AppTypography.caption.copyWith(color: AppColors.textSecondary))),
+          Expanded(
+            child: Text(
+              label,
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
           const SizedBox(width: 8),
           Flexible(
             child: Text(

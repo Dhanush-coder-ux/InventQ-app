@@ -298,17 +298,57 @@ class ProductDetailScreen extends ConsumerWidget {
     );
   }
 
+  String _formatPriceRange(
+    List<double> values, {
+    required double fallback,
+    required bool showSetOnPurchase,
+  }) {
+    final valid = values.where((v) => v.isFinite && v > 0).toList();
+    if (valid.isEmpty) {
+      if (fallback > 0) return '₹${fallback.toStringAsFixed(2)}';
+      return showSetOnPurchase ? 'Set on purchase' : '₹0.00';
+    }
+    valid.sort();
+    final minVal = valid.first;
+    final maxVal = valid.last;
+    if ((maxVal - minVal).abs() < 0.01) {
+      return '₹${minVal.toStringAsFixed(2)}';
+    }
+    return '₹${minVal.toStringAsFixed(2)} – ₹${maxVal.toStringAsFixed(2)}';
+  }
+
   Widget _buildGeneralTab(
     BuildContext context,
     WidgetRef ref,
     ProductModel p,
     List<CustomFieldDefinition> cfDefs,
   ) {
-    final stockColor = p.isOutOfStock
+    final stockColor = p.isUnlimitedNonTracked
+        ? AppColors.info
+        : p.isOutOfStock
         ? AppColors.error
         : p.isLowStock
             ? AppColors.warning
             : AppColors.primary;
+    final stockDisplay = p.isUnlimitedNonTracked
+        ? 'Unlimited'
+        : '${p.effectiveStock % 1 == 0 ? p.effectiveStock.toInt() : p.effectiveStock.toStringAsFixed(2)} ${p.unitName}${p.isLimitedNonTracked ? ' (Ltd)' : ''}';
+    final sellPriceDisplay = p.hasVariants && p.variants.isNotEmpty
+        ? _formatPriceRange(
+            (p.variants.where((v) => v.isActive).isNotEmpty
+                    ? p.variants.where((v) => v.isActive)
+                    : p.variants)
+                .map((v) => v.sellingPrice)
+                .toList(),
+            fallback: p.sellingPrice,
+            showSetOnPurchase: p.trackStock,
+          )
+        : (p.sellingPrice <= 0 && p.trackStock
+              ? 'Set on purchase'
+              : '₹${p.sellingPrice.toStringAsFixed(2)}');
+    final hasDiscount =
+        (p.discountType == 'price' && p.discountAmount > 0) ||
+        (p.discountType != 'price' && p.discountPercent > 0);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -357,6 +397,24 @@ class ProductDetailScreen extends ConsumerWidget {
                             if (p.hasVariants) const AttributeBadge.variant(),
                             if (p.batchTracking) const AttributeBadge.batch(),
                             if (p.serialTracking) const AttributeBadge.serialTracked(),
+                            if (hasDiscount)
+                              StatusBadge(
+                                label: p.discountType == 'price'
+                                    ? '₹${p.discountAmount.toStringAsFixed(0)} off'
+                                    : '${p.discountPercent.toStringAsFixed(0)}% off',
+                                style: PurchaseStatusColors.completed,
+                                compact: true,
+                                showDot: false,
+                              ),
+                            if (!p.trackStock)
+                              StatusBadge(
+                                label: p.isLimitedNonTracked
+                                    ? 'Limited'
+                                    : 'Unlimited',
+                                style: PurchaseStatusColors.draft,
+                                compact: true,
+                                showDot: false,
+                              ),
                             if (p.sku.isNotEmpty)
                               _monoChip('SKU: ${p.sku}'),
                             if (p.barcode.isNotEmpty)
@@ -385,7 +443,7 @@ class ProductDetailScreen extends ConsumerWidget {
                       Expanded(
                         child: _metricTile(
                           label: 'In Stock',
-                          value: '${p.effectiveStock.toInt()} ${p.unitName}',
+                          value: stockDisplay,
                           valueColor: stockColor,
                         ),
                       ),
@@ -396,7 +454,7 @@ class ProductDetailScreen extends ConsumerWidget {
                       Expanded(
                         child: _metricTile(
                           label: 'Selling Price',
-                          value: '₹${p.sellingPrice.toStringAsFixed(2)}',
+                          value: sellPriceDisplay,
                         ),
                       ),
                       const VerticalDivider(
@@ -466,8 +524,12 @@ class ProductDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               _buildDetailRow(
-                'Tracking Status',
-                p.trackStock ? 'Stocked Item' : 'Service / Made-to-order',
+                'Purchase Tracking',
+                p.trackStock
+                    ? 'Enabled (Stocked Item)'
+                    : p.isLimitedNonTracked
+                        ? 'Disabled · Limited ($stockDisplay)'
+                        : 'Disabled · Unlimited',
               ),
               _rowDivider(),
               _buildDetailRow(
@@ -1213,6 +1275,11 @@ class ProductDetailScreen extends ConsumerWidget {
     );
   }
 
+  String _fmtQty(double q) =>
+      (q - q.roundToDouble()).abs() < 0.001
+          ? q.round().toString()
+          : q.toStringAsFixed(2);
+
   Widget _buildMovementsTab(BuildContext context, ProductModel p) {
     if (p.stockMovements.isEmpty) {
       return Center(
@@ -1227,77 +1294,89 @@ class ProductDetailScreen extends ConsumerWidget {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      itemCount: p.stockMovements.length,
-      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.xs),
-      itemBuilder: (context, index) {
-        final m = p.stockMovements[index];
-        final isIn = m.quantity > 0;
+    final totalIn = p.stockMovements
+        .where((m) => m.quantity > 0)
+        .fold<double>(0.0, (s, m) => s + m.quantity);
+    final totalOut = p.stockMovements
+        .where((m) => m.quantity < 0)
+        .fold<double>(0.0, (s, m) => s + m.quantity.abs());
 
-        return AppCard(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      children: [
+        // Summary Strip (Records, Total In, Total Out)
+        Container(
+          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            border: Border.all(color: AppColors.borderLight),
+          ),
           child: Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isIn ? AppColors.successLight : AppColors.errorLight,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isIn ? Icons.arrow_downward : Icons.arrow_upward,
-                  size: 18,
-                  color: isIn ? AppColors.success : AppColors.error,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            m.type.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.captionBold.copyWith(
-                              color: isIn ? AppColors.success : AppColors.error,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${isIn ? '+' : ''}${m.quantity.toInt()} ${p.unitName}',
-                          style: AppTypography.bodySmall.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: isIn ? AppColors.success : AppColors.error,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
                     Text(
-                      'Ref: ${m.referenceNo}',
+                      'MOVEMENTS',
                       style: AppTypography.caption.copyWith(
-                        fontFamily: AppTypography.fontMono,
-                        fontSize: 11,
-                      ),
-                    ),
-                    if (m.note != null)
-                      Text(
-                        m.note!,
-                        style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-                      ),
-                    Text(
-                      DateFormat('dd MMM yyyy, hh:mm a').format(m.timestamp),
-                      style: AppTypography.caption.copyWith(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
                         color: AppColors.textSecondary,
-                        fontSize: 10,
+                      ),
+                    ),
+                    Text(
+                      '${p.stockMovements.length}',
+                      style: AppTypography.monoBold.copyWith(fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      'TOTAL IN',
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.success,
+                      ),
+                    ),
+                    Text(
+                      '+${_fmtQty(totalIn)} ${p.unitName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.monoBold.copyWith(
+                        fontSize: 13,
+                        color: AppColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'TOTAL OUT',
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.error,
+                      ),
+                    ),
+                    Text(
+                      '−${_fmtQty(totalOut)} ${p.unitName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.monoBold.copyWith(
+                        fontSize: 13,
+                        color: AppColors.error,
                       ),
                     ),
                   ],
@@ -1305,8 +1384,158 @@ class ProductDetailScreen extends ConsumerWidget {
               ),
             ],
           ),
-        );
-      },
+        ),
+
+        // Movement Records
+        ...List.generate(p.stockMovements.length, (index) {
+          final m = p.stockMovements[index];
+          final isIn = m.quantity >= 0;
+          final accentColor = isIn ? AppColors.success : AppColors.error;
+          final sourceColor = switch (m.sourceCategory) {
+            'purchase' => AppColors.primary,
+            'sales' => AppColors.info,
+            'return' => AppColors.error,
+            'exchange' => const Color(0xFF4F46E5),
+            _ => AppColors.textSecondary,
+          };
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: AppCard(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: isIn ? AppColors.successLight : AppColors.errorLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isIn ? Icons.arrow_downward : Icons.arrow_upward,
+                      size: 18,
+                      color: accentColor,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: sourceColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      m.type,
+                                      style: AppTypography.captionBold.copyWith(
+                                        fontSize: 10,
+                                        color: sourceColor,
+                                      ),
+                                    ),
+                                  ),
+                                  if (m.variantName != null &&
+                                      m.variantName!.isNotEmpty)
+                                    AttributeBadge.variant(
+                                      label: m.variantName!,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${isIn ? '+' : '−'}${_fmtQty(m.quantity.abs())} ${p.unitName}',
+                              style: AppTypography.monoBold.copyWith(
+                                fontSize: 13,
+                                color: accentColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        if (m.beforeQty != null || m.afterQty != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: AppColors.borderLight),
+                            ),
+                            child: Text(
+                              'Stock: ${m.beforeQty != null ? _fmtQty(m.beforeQty!) : '—'} → ${m.afterQty != null ? _fmtQty(m.afterQty!) : '—'} ${p.unitName}',
+                              style: AppTypography.caption.copyWith(
+                                fontFamily: AppTypography.fontMono,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        if (m.note != null && m.note!.trim().isNotEmpty) ...[
+                          Text(
+                            m.note!.trim(),
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                        ],
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Ref: ${m.referenceNo}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.caption.copyWith(
+                                  fontFamily: AppTypography.fontMono,
+                                  fontSize: 10.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              DateFormat('dd MMM yyyy, hh:mm a')
+                                  .format(m.timestamp),
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.textSecondary,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
     );
   }
 

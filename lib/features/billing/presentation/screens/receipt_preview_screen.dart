@@ -38,10 +38,16 @@ class ReceiptPreviewScreen extends ConsumerWidget {
   }
 
   Future<void> _handleShare(BuildContext context, WidgetRef ref) async {
-    final tpl =
-        ref.read(receiptTemplateProvider).valueOrNull ??
-        const ReceiptTemplateConfig();
-    final gst = ref.read(gstConfigProvider).valueOrNull;
+    final tpl = await ref
+        .read(receiptTemplateProvider.future)
+        .catchError((_) => const ReceiptTemplateConfig());
+    GstConfigSettings? gst;
+    try {
+      gst = await ref.read(gstConfigProvider.future);
+    } catch (_) {
+      gst = ref.read(gstConfigProvider).valueOrNull;
+    }
+    if (!context.mounted) return;
     final res = await ref.read(receiptPrintServiceProvider).shareSalePdf(
           sale: sale,
           shopInfo: _shopInfo(ref),
@@ -54,9 +60,9 @@ class ReceiptPreviewScreen extends ConsumerWidget {
   }
 
   Future<void> _handlePrint(BuildContext context, WidgetRef ref) async {
-    final tpl =
-        ref.read(receiptTemplateProvider).valueOrNull ??
-        const ReceiptTemplateConfig();
+    final tpl = await ref
+        .read(receiptTemplateProvider.future)
+        .catchError((_) => const ReceiptTemplateConfig());
     final gst = ref.read(gstConfigProvider).valueOrNull;
     final shopInfo = _shopInfo(ref);
     final service = ref.read(receiptPrintServiceProvider);
@@ -129,7 +135,12 @@ class ReceiptPreviewScreen extends ConsumerWidget {
                         variant: AppButtonVariant.outline,
                         isFullWidth: true,
                         onPressed: () {
-                          ref.read(posControllerProvider.notifier).startNextBill();
+                          if (ref.read(posControllerProvider).lastConfirmedSale !=
+                              null) {
+                            ref
+                                .read(posControllerProvider.notifier)
+                                .startNextBill();
+                          }
                           Navigator.pop(context);
                         },
                       ),

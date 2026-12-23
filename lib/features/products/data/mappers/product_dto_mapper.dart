@@ -1,3 +1,4 @@
+import '../../../../core/utils/asset_url.dart';
 import '../models/product_model.dart';
 
 /// Bidirectional DTO mapper translating `Hyperlocal-Inventory-Service` nested
@@ -168,14 +169,16 @@ class ProductDtoMapper {
                 .replaceAll("'", '');
             if (cleanPart.isNotEmpty &&
                 !cleanPart.toLowerCase().contains('placeholder')) {
-              imageSet.add(cleanPart);
+              final resolved = AssetUrl.resolve(cleanPart);
+              if (resolved.isNotEmpty) imageSet.add(resolved);
             }
           }
         }
         return;
       }
       if (!str.toLowerCase().contains('placeholder')) {
-        imageSet.add(str);
+        final resolved = AssetUrl.resolve(str);
+        if (resolved.isNotEmpty) imageSet.add(resolved);
       }
     }
 
@@ -313,8 +316,9 @@ class ProductDtoMapper {
           : p.discountPercent,
       'is_online': p.visibleOnline,
       'have_tracking': p.trackStock,
-      if (!p.trackStock)
-        'not_tracked_type': (p.notTrackedType ?? 'UNLIMITED').toUpperCase(),
+      'not_tracked_type': p.trackStock
+          ? null
+          : (p.notTrackedType ?? 'UNLIMITED').toUpperCase(),
       'rop': p.reorderPoint.round(),
       if ((p.location ?? '').trim().isNotEmpty)
         'storage_location': p.location!.trim(),
@@ -728,12 +732,38 @@ class ProductDtoMapper {
       final qty =
           _toDoubleOrNull(doc['change_qty'] ?? doc['qty'] ?? doc['stocks']) ??
           0.0;
+      final beforeQty = _toDoubleOrNull(
+        doc['before_qty'] ?? doc['stocks_before'] ?? doc['previous_qty'],
+      );
+      final afterQty =
+          _toDoubleOrNull(
+            doc['after_qty'] ?? doc['stocks_after'] ?? doc['new_qty'],
+          ) ??
+          (beforeQty != null ? beforeQty + qty : null);
+      final variantName = _firstNonEmpty([
+        doc['variant_name'],
+        doc['variant_label'],
+      ]);
+      final sourceCategory = sourceType.contains('PURCHASE') ||
+              sourceType.contains('OPENING')
+          ? 'purchase'
+          : sourceType.contains('EXCHANGE')
+          ? 'exchange'
+          : sourceType.contains('RETURN')
+          ? 'return'
+          : sourceType.contains('SALE') || sourceType.contains('ORDER')
+          ? 'sales'
+          : 'stock';
 
       rows.add(
         StockMovementModel(
           id: id,
           type: displayType.isEmpty ? 'Adjustment' : displayType,
+          sourceCategory: sourceCategory,
           quantity: qty,
+          beforeQty: beforeQty,
+          afterQty: afterQty,
+          variantName: variantName,
           referenceNo: ref,
           timestamp: ts,
           note: _firstNonEmpty([

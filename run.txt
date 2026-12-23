@@ -37,6 +37,4 @@ flutter run
 (If it's a fresh pull, run flutter pub get first.)
 
 
-& 'C:/AndroidStudio_sdk/Sdk/platform-tools/adb.exe' -s 39c2f769 reverse tcp:8080 tcp:8080
-
-UsbFfs tcp:8080 tcp:8080
+"C:\AndroidStudio_sdk\Sdk\platform-tools\adb.exe" reverse tcp:8080 tcp:8080

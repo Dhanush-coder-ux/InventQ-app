@@ -531,7 +531,15 @@ class _SupplierCard extends ConsumerWidget {
                       runSpacing: 2,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(supplier.phone, style: AppTypography.caption),
+                        if (supplier.uiId.isNotEmpty)
+                          Text(
+                            '${supplier.uiId} ·',
+                            style: AppTypography.caption.copyWith(
+                              fontFamily: AppTypography.fontMono,
+                            ),
+                          ),
+                        if (supplier.phone.isNotEmpty)
+                          Text(supplier.phone, style: AppTypography.caption),
                         if (supplier.address.shortLocation.isNotEmpty)
                           Text(
                             '· ${supplier.address.shortLocation}',
@@ -541,6 +549,17 @@ class _SupplierCard extends ConsumerWidget {
                           ),
                       ],
                     ),
+                    if (supplier.email != null &&
+                        supplier.email!.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Text(
+                          supplier.email!.trim(),
+                          style: AppTypography.caption.copyWith(fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -559,8 +578,28 @@ class _SupplierCard extends ConsumerWidget {
               ),
             ],
           ),
-          if (supplier.gstNumber != null) ...[
-            const SizedBox(height: 8),
+          if (supplier.contactPerson != null &&
+              supplier.contactPerson!.name.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              [
+                'POC: ${supplier.contactPerson!.name.trim()}',
+                if ((supplier.contactPerson!.mobileNumber ?? '').trim().isNotEmpty)
+                  supplier.contactPerson!.mobileNumber!.trim(),
+                if ((supplier.contactPerson!.email ?? '').trim().isNotEmpty)
+                  supplier.contactPerson!.email!.trim(),
+              ].join(' · '),
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textSecondary,
+                fontSize: 11,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (supplier.gstNumber != null &&
+              supplier.gstNumber!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
             Text(
               'GSTIN: ${supplier.gstNumber}',
               style: AppTypography.caption.copyWith(fontFamily: 'monospace'),

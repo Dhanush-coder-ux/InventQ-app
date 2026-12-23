@@ -307,6 +307,37 @@ class OrderDtoMapper {
           batchInfos['exp_date'] ??
           matchedCalc?['expiry_date'] ??
           matchedSnap?['expiryDate'];
+      final mfgRaw =
+          m['mfg_date'] ??
+          batchInfos['mfg_date'] ??
+          batchInfos['manufacturing_date'] ??
+          matchedCalc?['mfg_date'];
+      final prodDiscount =
+          _toDouble(
+            m['product_discount_amount'] ??
+                matchedCalc?['product_discount_amount'],
+          ) ??
+          0.0;
+      final lineDiscount =
+          _toDouble(
+            m['line_discount_amount'] ?? matchedCalc?['line_discount_amount'],
+          ) ??
+          0.0;
+      final billShare =
+          _toDouble(
+            m['bill_discount_share'] ?? matchedCalc?['bill_discount_share'],
+          ) ??
+          0.0;
+      final categoryInfos = _asMap(m['category_infos'] ?? m['category_info']);
+      final categoryName = _str(
+        categoryInfos['name'] ??
+            m['category'] ??
+            m['category_name'] ??
+            matchedCalc?['category_name'],
+      );
+      final imageUrl = _str(
+        m['image_url'] ?? m['image'] ?? matchedSnap?['imageUrl'],
+      );
 
       return SaleItemModel(
         id: _str(m['id'] ?? m['order_item_id']) ?? '',
@@ -346,6 +377,7 @@ class OrderDtoMapper {
               matchedCalc?['batch_name'] ??
               matchedSnap?['batchName'],
         ),
+        mfgDate: mfgRaw != null ? _parseDate(mfgRaw) : null,
         expiryDate: expRaw != null ? _parseDate(expRaw) : null,
         serialNumbers: serials,
         serialIds: serialIds,
@@ -372,6 +404,12 @@ class OrderDtoMapper {
                   matchedSnap?['hsnCode'],
             ) ??
             '',
+        categoryName: categoryName,
+        productDiscountAmount: prodDiscount,
+        lineDiscountAmount: lineDiscount,
+        billDiscountShare: billShare,
+        reason: _str(m['reason']),
+        imageUrl: imageUrl,
         status: _str(m['status']),
       );
     }).toList();
@@ -486,16 +524,56 @@ class OrderDtoMapper {
     );
 
     final customerFields = _customerFields(json);
+    final addrInfo = _asMap(
+      customerFields.info['address_infos'] ??
+          json['shipping_address'] ??
+          json['delivery_address'] ??
+          _asMap(json['online_details'])['delivery_address'] ??
+          additional['delivery_address'],
+    );
+    final addrParts = <String>[
+      if (_str(customerFields.info['address']) != null)
+        _str(customerFields.info['address'])!,
+      if (_str(addrInfo['address'] ?? addrInfo['line1'] ?? addrInfo['street']) !=
+          null)
+        _str(addrInfo['address'] ?? addrInfo['line1'] ?? addrInfo['street'])!,
+      if (_str(addrInfo['city'] ?? customerFields.info['city']) != null)
+        _str(addrInfo['city'] ?? customerFields.info['city'])!,
+      if (_str(addrInfo['state'] ?? customerFields.info['state']) != null)
+        _str(addrInfo['state'] ?? customerFields.info['state'])!,
+      if (_str(
+            addrInfo['pincode'] ??
+                addrInfo['postcode'] ??
+                customerFields.info['pincode'],
+          ) !=
+          null)
+        _str(
+          addrInfo['pincode'] ??
+              addrInfo['postcode'] ??
+              customerFields.info['pincode'],
+        )!,
+    ];
+    final combinedAddress = addrParts.toSet().join(', ');
+
     billing.CustomerModel? customer;
     if (fallbackCustomer != null &&
         (fallbackCustomer.id == customerFields.id ||
             (!json.containsKey('customer_id') && customerFields.id == null)) &&
         customerFields.name == null) {
-      customer = fallbackCustomer;
+      customer = combinedAddress.isNotEmpty &&
+              (fallbackCustomer.address == null ||
+                  fallbackCustomer.address!.isEmpty)
+          ? fallbackCustomer.copyWith(address: combinedAddress)
+          : fallbackCustomer;
     } else if (customerFields.name != null || customerFields.id != null) {
       customer = billing.CustomerModel.fromJson({
         ...customerFields.info,
         'id': customerFields.id ?? 'walk-in',
+        'ui_id':
+            customerFields.info['ui_id'] ??
+            customerFields.info['customer_ui_id'] ??
+            additional['customer_ui_id'] ??
+            '',
         'name': customerFields.name ?? 'Registered customer',
         'phone':
             customerFields.info['phone'] ??
@@ -504,6 +582,11 @@ class OrderDtoMapper {
             additional['customer_phone'] ??
             json['phone'] ??
             '',
+        'email':
+            customerFields.info['email'] ??
+            _asMap(customerFields.info['contact_infos'])['email'] ??
+            additional['customer_email'],
+        if (combinedAddress.isNotEmpty) 'address': combinedAddress,
         'is_walk_in': customerFields.id == null,
       });
     }
@@ -614,6 +697,25 @@ class OrderDtoMapper {
       );
     }
 
+    final chargesInfos = _asMap(json['charges_infos']);
+    final deliveryOpt = _asMap(additional['delivery_option']);
+    final onlineDetails = _asMap(json['online_details']);
+    final deliveryFee =
+        _toDouble(
+          calc['delivery_fee'] ??
+              calc['delivery_charge'] ??
+              chargesInfos['delivery_charge'] ??
+              chargesInfos['delivery_fee'] ??
+              additional['delivery_charge'] ??
+              additional['delivery_fee'] ??
+              deliveryOpt['delivery_charge'] ??
+              onlineDetails['delivery_fee'] ??
+              onlineDetails['delivery_charge'] ??
+              json['delivery_fee'] ??
+              json['delivery_charge'],
+        ) ??
+        0.0;
+
     return SaleRecordModel(
       id: _str(json['id'] ?? json['order_id']) ?? '',
       uiId: _str(json['ui_id'] ?? json['invoice_no']) ?? '',
@@ -630,14 +732,80 @@ class OrderDtoMapper {
                         additional['billing_type'] ??
                         calc['billing_type'],
                   ) ??
-                  'BILL')
+                  ((_str(json['notes'] ?? json['note']) ?? '')
+                          .toLowerCase()
+                          .contains('tax invoice')
+                      ? 'INVOICE'
+                      : 'BILL'))
               .toUpperCase(),
       customer: customer,
       items: items,
       calculationInfos: totals,
       paymentInfos: paymentMap,
       returns: returnHistory ?? returns,
+      deliveryFee: deliveryFee,
+      paidAmount: _toDouble(json['paid_amount']),
+      remainingAmount: _toDouble(
+        json['remaining_amount'] ?? json['pending_amount'],
+      ),
+      paymentStatus: _str(json['payment_status']),
+      invoiceNo: _str(json['invoice_no']),
       additionalInfos: additional,
+    );
+  }
+
+  static SaleReturnItemModel _mapReturnItem(Map<String, dynamic> m) {
+    final variantInfos = _asMap(m['variant_infos'] ?? m['variant_info']);
+    final batchInfos = _asMap(m['batch_infos'] ?? m['batch_info']);
+    final rawSerials = m['serialno_infos'] ?? m['serial_numbers'];
+    final serials = <String>[];
+    if (rawSerials is List) {
+      for (final s in rawSerials) {
+        if (s is String && s.trim().isNotEmpty) {
+          serials.add(s.trim());
+        } else if (s is Map) {
+          final nm = _str(_asMap(s)['name'] ?? _asMap(s)['serial_number']);
+          if (nm != null) serials.add(nm);
+        }
+      }
+    }
+    final qty =
+        _toDouble(m['entered_qty'] ?? m['return_qty'] ?? m['quantity'] ?? m['qty']) ??
+        1.0;
+    final amount =
+        _toDouble(
+          m['refund_amount'] ??
+              m['exchange_amount'] ??
+              m['total_amount'] ??
+              m['amount'],
+        ) ??
+        0.0;
+    final unitPrice =
+        _toDouble(m['unit_price'] ?? m['sell_price'] ?? m['price']) ??
+        (qty > 0 ? amount / qty : 0.0);
+    final dtRaw = m['created_at'] ?? m['date'];
+    return SaleReturnItemModel(
+      id: _str(m['id'] ?? m['order_item_id']) ?? '',
+      name:
+          _str(m['product_name'] ?? m['name'] ?? m['product_id']) ??
+          'Item',
+      uiId: _str(m['ui_id']) ?? '',
+      quantity: qty,
+      unit: _str(m['entered_unit'] ?? m['unit']) ?? '',
+      amount: amount,
+      gstAmount: _toDouble(m['gst_amount'] ?? m['total_gst_amount']) ?? 0.0,
+      unitPrice: unitPrice,
+      variantName: _str(
+        m['variant_name'] ??
+            variantInfos['variant_name'] ??
+            variantInfos['name'],
+      ),
+      batchName: _str(
+        m['batch_name'] ?? batchInfos['batch_name'] ?? batchInfos['name'],
+      ),
+      serialNumbers: serials,
+      reason: _str(m['reason'] ?? m['note']) ?? '',
+      date: dtRaw != null ? _parseDate(dtRaw) : null,
     );
   }
 
@@ -645,27 +813,40 @@ class OrderDtoMapper {
     Map<String, dynamic> json,
   ) {
     final isExchange = json['record_type'] == 'EXCHANGE';
-    final items = json['returned_items'];
+    final rawRetItems = json['returned_items'];
+    final rawExchItems = json['exchange_items'] ?? json['replaced_items'];
+    final retItems = rawRetItems is List
+        ? rawRetItems
+              .whereType<Map>()
+              .map((item) => _mapReturnItem(_asMap(item)))
+              .toList()
+        : const <SaleReturnItemModel>[];
+    final exchItems = rawExchItems is List
+        ? rawExchItems
+              .whereType<Map>()
+              .map((item) => _mapReturnItem(_asMap(item)))
+              .toList()
+        : const <SaleReturnItemModel>[];
+    final splits = extractPaymentMap(
+      json['payment_splits'] ?? json['payment_infos'],
+    );
     return SaleReturnRecordModel(
       id: _str(json['id']) ?? '',
       returnUiId: _str(json['ui_id']) ?? '',
       date: _parseDate(json['created_at']),
       mode: isExchange ? 'exchange' : 'refund',
+      status: _str(json['status']) ?? 'COMPLETED',
       amount: _toDouble(json['returned_total']) ?? 0,
       replacementAmount: _toDouble(json['exchange_total']) ?? 0,
       creditAddedAmount: _toDouble(json['credit_amount']) ?? 0,
       nonCreditPaidAmount: _toDouble(json['non_credit_amount']) ?? 0,
-      paymentMode: _str(json['payment_method']) ?? '',
-      reason: _str(json['note']) ?? '',
-      returnedItemNames: items is List
-          ? items
-                .whereType<Map>()
-                .map(
-                  (item) =>
-                      _str(item['product_name'] ?? item['product_id']) ?? '',
-                )
-                .toList()
-          : const [],
+      paymentMode: _str(json['payment_method']) ??
+          (splits.isNotEmpty ? splits.keys.first : ''),
+      paymentSplits: splits,
+      reason: _str(json['note'] ?? json['reason']) ?? '',
+      returnedItemNames: retItems.map((i) => i.name).toList(),
+      returnedItems: retItems,
+      replacementItems: exchItems,
     );
   }
 }

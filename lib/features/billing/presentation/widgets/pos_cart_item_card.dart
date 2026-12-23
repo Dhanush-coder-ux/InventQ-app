@@ -75,8 +75,62 @@ class PosCartItemCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'SKU: ${item.code}',
+                        [
+                          'SKU: ${item.code}',
+                          '₹${item.price.toStringAsFixed(2)}/${item.unit}',
+                          if (item.isStockTracked && item.maxStock != null)
+                            'Stock: ${item.maxStock! % 1 == 0 ? item.maxStock!.toStringAsFixed(0) : item.maxStock!.toStringAsFixed(2)}',
+                        ].join(' · '),
                         style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (item.mrp != null && item.mrp! > item.price)
+                            Text(
+                              'MRP: ₹${item.mrp!.toStringAsFixed(2)}',
+                              style: AppTypography.caption.copyWith(
+                                fontSize: 10,
+                                color: AppColors.textMuted,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                          if (item.gstRate > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF4F46E5).withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'GST ${item.gstRate % 1 == 0 ? item.gstRate.toStringAsFixed(0) : item.gstRate.toStringAsFixed(1)}%',
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF4F46E5),
+                                ),
+                              ),
+                            ),
+                          if (item.productDiscountAmount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: AppColors.success.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'Offer −₹${item.productDiscountAmount.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       ConstrainedBox(

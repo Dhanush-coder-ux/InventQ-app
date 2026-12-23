@@ -32,8 +32,16 @@ class _PosScreenState extends ConsumerState<PosScreen> with SingleTickerProvider
   }
 
   void _handleCheckoutSuccess() {
+    final notifier = ref.read(posControllerProvider.notifier);
     final lastSale = ref.read(posControllerProvider).lastConfirmedSale;
     if (lastSale == null) return;
+
+    // Immediately reset Billing to a fresh empty bill on the Cart tab so
+    // returning via Back, swipe-back, Done, or Next Bill always shows a new bill.
+    notifier.startNextBill();
+    if (_tabController.index != 0) {
+      _tabController.animateTo(0);
+    }
 
     if (lastSale.billingType == 'INVOICE') {
       Navigator.push(

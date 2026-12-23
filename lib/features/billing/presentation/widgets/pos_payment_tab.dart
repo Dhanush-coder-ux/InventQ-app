@@ -5,6 +5,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../settings/data/models/settings_model.dart';
 import '../../../settings/data/providers/settings_providers.dart';
 import '../../data/models/payment_split_model.dart';
 import '../../data/providers/pos_controller.dart';
@@ -28,12 +29,57 @@ class PosPaymentTab extends ConsumerWidget {
     final posNotifier = ref.read(posControllerProvider.notifier);
     final totals = posState.billTotals;
     final customer = posState.customer;
+    // Eagerly keep receipt/invoice templates warm so checkout reflects saved settings immediately
+    final invTpl = ref.watch(invoiceTemplateProvider).valueOrNull;
+    final billTpl = ref.watch(receiptTemplateProvider).valueOrNull;
+    final invAskCount = invTpl == null
+        ? 0
+        : DocumentFieldResolver.askableFields(invTpl.fields).length;
+    final billAskCount = billTpl == null
+        ? 0
+        : DocumentFieldResolver.askableFields(billTpl.customFields).length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Back to Items shortcut (mirrors React BillingHeader mobile bar)
+          InkWell(
+            onTap: onBackToCart,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.arrow_back_rounded,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Back to Items (${posState.items.length})',
+                    style: AppTypography.bodySmall.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'STEP 2: PAY & SETTLE',
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textSecondary,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
           // Customer Card
           AppCard(
             padding: const EdgeInsets.all(14),
@@ -125,19 +171,52 @@ class PosPaymentTab extends ConsumerWidget {
                         color: AppColors.primary.withValues(alpha: 0.2),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Column(
                       children: [
-                        Text(
-                          'Credit Limit: ₹${customer.creditLimit.toStringAsFixed(0)}',
-                          style: AppTypography.caption,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Credit limit', style: AppTypography.caption),
+                            Text(
+                              '₹${customer.creditLimit.toStringAsFixed(2)}',
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          'Available: ₹${customer.availableCredit.toStringAsFixed(0)}',
-                          style: AppTypography.caption.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.success,
-                          ),
+                        const SizedBox(height: 3),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Already owed', style: AppTypography.caption),
+                            Text(
+                              '₹${customer.outstanding.toStringAsFixed(2)}',
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Available to use',
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              '₹${customer.availableCredit.toStringAsFixed(2)}',
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.success,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -200,39 +279,135 @@ class PosPaymentTab extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _summaryRow(
-                  'Base Subtotal (${posState.items.length} items)',
+                  'Items count',
+                  '${posState.items.length} items (${posState.totalUnits % 1 == 0 ? posState.totalUnits.toStringAsFixed(0) : posState.totalUnits.toStringAsFixed(2)} units)',
+                ),
+                _summaryRow(
+                  'Base Subtotal',
                   '₹${totals.baseSubtotal.toStringAsFixed(2)}',
                 ),
                 if (totals.productDiscountTotal > 0)
                   _summaryRow(
-                    'Product Discounts',
+                    'Discount Offer',
                     '−₹${totals.productDiscountTotal.toStringAsFixed(2)}',
                     isDiscount: true,
                   ),
                 if (totals.lineDiscountTotal > 0)
                   _summaryRow(
-                    'Line Discounts',
+                    'Item Discounts',
                     '−₹${totals.lineDiscountTotal.toStringAsFixed(2)}',
                     isDiscount: true,
                   ),
-                if (totals.billDiscountTotal > 0)
+                if (totals.billDiscountTotal > 0) ...[
                   _summaryRow(
-                    'Bill Discount',
+                    'Bill Discount Applied',
                     '−₹${totals.billDiscountTotal.toStringAsFixed(2)}',
                     isDiscount: true,
                   ),
+                  if (totals.lines.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'SPLIT ACROSS ITEMS (BY VALUE)',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          ...totals.lines.map(
+                            (ln) => Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 1),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${ln.name} · ${ln.gstRate % 1 == 0 ? ln.gstRate.toStringAsFixed(0) : ln.gstRate.toStringAsFixed(1)}% GST',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.caption.copyWith(
+                                        fontSize: 10.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '−₹${ln.billDiscountShare.toStringAsFixed(2)}',
+                                    style: AppTypography.caption.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.success,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
                 _summaryRow(
                   'Taxable Value',
                   '₹${totals.totalTaxable.toStringAsFixed(2)}',
                 ),
-                _summaryRow(
-                  'Estimated GST',
-                  '₹${totals.totalGst.toStringAsFixed(2)}',
-                ),
-                if (totals.roundOff != 0)
+                if (totals.taxGroups.isNotEmpty)
+                  ...totals.taxGroups.map(
+                    (g) => Padding(
+                      padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'GST ${g.rate % 1 == 0 ? g.rate.toStringAsFixed(0) : g.rate.toStringAsFixed(1)}% (CGST ${g.cgst.toStringAsFixed(2)} + SGST ${g.sgst.toStringAsFixed(2)})',
+                              style: AppTypography.caption.copyWith(
+                                fontSize: 10.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '+₹${g.gstAmount.toStringAsFixed(2)}',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (posState.includeGst)
                   _summaryRow(
-                    'Round Off',
-                    '${totals.roundOff >= 0 ? "+" : ""}₹${totals.roundOff.toStringAsFixed(2)}',
+                    'Tax / GST',
+                    '+₹${totals.totalGst.toStringAsFixed(2)}',
+                  ),
+                const SizedBox(height: 6),
+                _ManualRoundOffControl(
+                  roundOffType: posState.roundOffType,
+                  roundOffAmount: posState.roundOffAmount,
+                  maxNegative: posState.maxNegativeRoundOff,
+                  onChanged: posNotifier.setRoundOff,
+                ),
+                if (totals.roundOff.abs() > 0.001)
+                  _summaryRow(
+                    'Round Off Applied',
+                    '${totals.roundOff >= 0 ? "+" : "−"}₹${totals.roundOff.abs().toStringAsFixed(2)}',
                   ),
                 const Divider(height: 20),
                 Row(
@@ -382,7 +557,11 @@ class PosPaymentTab extends ConsumerWidget {
                     Text('Total Tendered:', style: AppTypography.caption),
                     Text(
                       '₹${posState.totalTendered.toStringAsFixed(2)}',
-                      style: AppTypography.monoBold,
+                      style: AppTypography.monoBold.copyWith(
+                        color: posState.isOverpaid
+                            ? AppColors.error
+                            : AppColors.textPrimary,
+                      ),
                     ),
                   ],
                 ),
@@ -390,9 +569,18 @@ class PosPaymentTab extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Balance Due:', style: AppTypography.caption),
                     Text(
-                      '₹${posState.balanceDue.toStringAsFixed(2)}',
+                      posState.isOverpaid ? 'Exceeded By:' : 'Balance Due:',
+                      style: AppTypography.caption.copyWith(
+                        color: posState.isOverpaid
+                            ? AppColors.error
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      posState.isOverpaid
+                          ? '+₹${(posState.totalTendered - totals.payable).toStringAsFixed(2)}'
+                          : '₹${posState.balanceDue.toStringAsFixed(2)}',
                       style: AppTypography.monoBold.copyWith(
                         color: posState.isPaidInFull
                             ? AppColors.success
@@ -402,7 +590,27 @@ class PosPaymentTab extends ConsumerWidget {
                   ],
                 ),
 
-                if (!posState.isPaidInFull && posState.items.isNotEmpty) ...[
+                if (posState.isOverpaid && posState.items.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: AppColors.error.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Text(
+                      'Total paid amount (₹${posState.totalTendered.toStringAsFixed(2)}) cannot exceed the bill amount (₹${totals.payable.toStringAsFixed(2)}).',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ] else if (!posState.isPaidInFull && posState.items.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
                     'Split total (₹${posState.totalTendered.toStringAsFixed(2)}) must equal Grand Total (₹${totals.payable.toStringAsFixed(2)}).',
@@ -432,6 +640,36 @@ class PosPaymentTab extends ConsumerWidget {
           const SizedBox(height: AppSpacing.lg),
 
           // Primary Actions
+          if (customer.isWalkIn && posState.items.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'Attach a customer above to enable Tax Invoice generation.',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+          if ((billAskCount > 0 || invAskCount > 0) &&
+              posState.items.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                [
+                  if (billAskCount > 0)
+                    '$billAskCount bill field${billAskCount == 1 ? '' : 's'}',
+                  if (invAskCount > 0 && !customer.isWalkIn)
+                    '$invAskCount invoice field${invAskCount == 1 ? '' : 's'}',
+                ].join(' · ') +
+                    ' will be requested at checkout.',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
           Row(
             children: [
               Expanded(
@@ -439,18 +677,22 @@ class PosPaymentTab extends ConsumerWidget {
                   text: 'Generate Invoice',
                   variant: AppButtonVariant.outline,
                   isLoading: posState.isLoading,
-                  onPressed: posState.isLoading
+                  onPressed: posState.isLoading ||
+                          posState.items.isEmpty ||
+                          customer.isWalkIn ||
+                          !posState.isPaidInFull ||
+                          !posState.isCreditTenderValid
                       ? null
                       : () async {
-                          final invFields =
-                              ref
-                                  .read(invoiceTemplateProvider)
-                                  .valueOrNull
-                                  ?.fields ??
-                              const [];
+                          final invCfg = await ref
+                              .read(invoiceTemplateProvider.future)
+                              .catchError(
+                                (_) => const InvoiceTemplateSettingsData(),
+                              );
+                          if (!context.mounted) return;
                           final answers = await promptDocumentCustomFields(
                             context,
-                            fields: invFields,
+                            fields: invCfg.fields,
                             title: 'Invoice Details',
                           );
                           if (answers == null) return;
@@ -467,18 +709,19 @@ class PosPaymentTab extends ConsumerWidget {
                   text: 'Complete Bill',
                   variant: AppButtonVariant.primary,
                   isLoading: posState.isLoading,
-                  onPressed: posState.isLoading
+                  onPressed: posState.isLoading ||
+                          posState.items.isEmpty ||
+                          !posState.isPaidInFull ||
+                          !posState.isCreditTenderValid
                       ? null
                       : () async {
-                          final billFields =
-                              ref
-                                  .read(receiptTemplateProvider)
-                                  .valueOrNull
-                                  ?.customFields ??
-                              const [];
+                          final billCfg = await ref
+                              .read(receiptTemplateProvider.future)
+                              .catchError((_) => const ReceiptTemplateConfig());
+                          if (!context.mounted) return;
                           final answers = await promptDocumentCustomFields(
                             context,
-                            fields: billFields,
+                            fields: billCfg.customFields,
                             title: 'Bill / Receipt Details',
                           );
                           if (answers == null) return;
@@ -560,6 +803,208 @@ class PosPaymentTab extends ConsumerWidget {
             value,
             style: AppTypography.monoMedium.copyWith(
               color: isDiscount ? AppColors.success : AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ManualRoundOffControl extends StatefulWidget {
+  final String roundOffType;
+  final double roundOffAmount;
+  final double maxNegative;
+  final void Function(String type, double amount) onChanged;
+
+  const _ManualRoundOffControl({
+    required this.roundOffType,
+    required this.roundOffAmount,
+    required this.maxNegative,
+    required this.onChanged,
+  });
+
+  @override
+  State<_ManualRoundOffControl> createState() =>
+      _ManualRoundOffControlState();
+}
+
+class _ManualRoundOffControlState extends State<_ManualRoundOffControl> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.roundOffAmount > 0
+          ? widget.roundOffAmount.toStringAsFixed(2)
+          : '',
+    );
+    _focusNode = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ManualRoundOffControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus) {
+      final parsed = double.tryParse(_controller.text.trim()) ?? 0.0;
+      if ((parsed - widget.roundOffAmount).abs() > 0.005) {
+        _controller.text = widget.roundOffAmount > 0
+            ? widget.roundOffAmount.toStringAsFixed(2)
+            : '';
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue =
+        widget.roundOffType != 'NONE' || widget.roundOffAmount > 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Text(
+            'Round Off',
+            style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+          ),
+          if (hasValue) ...[
+            const SizedBox(width: 4),
+            InkWell(
+              onTap: () {
+                _controller.clear();
+                widget.onChanged('NONE', 0.0);
+              },
+              child: const Icon(
+                Icons.close,
+                size: 14,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+          const Spacer(),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: () {
+                    final clamped = widget.roundOffAmount.clamp(
+                      0.0,
+                      widget.maxNegative,
+                    );
+                    final nextType =
+                        widget.roundOffType == '-' && clamped > 0 ? 'NONE' : '-';
+                    widget.onChanged(
+                      nextType,
+                      nextType == 'NONE' ? 0.0 : clamped,
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: widget.roundOffType == '-'
+                          ? AppColors.error.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Icon(
+                      Icons.remove,
+                      size: 14,
+                      color: widget.roundOffType == '-'
+                          ? AppColors.error
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () {
+                    final nextType =
+                        widget.roundOffType == '+' &&
+                                widget.roundOffAmount > 0
+                            ? 'NONE'
+                            : '+';
+                    widget.onChanged(
+                      nextType,
+                      nextType == 'NONE' ? 0.0 : widget.roundOffAmount,
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: widget.roundOffType == '+'
+                          ? AppColors.success.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Icon(
+                      Icons.add,
+                      size: 14,
+                      color: widget.roundOffType == '+'
+                          ? AppColors.success
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 80,
+            child: TextFormField(
+              controller: _controller,
+              focusNode: _focusNode,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              textAlign: TextAlign.right,
+              style: AppTypography.monoBold.copyWith(fontSize: 12),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 5,
+                ),
+                prefixText: '₹',
+                hintText: '0.00',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (val) {
+                final trimmed = val.trim();
+                if (trimmed.isEmpty) {
+                  widget.onChanged('NONE', 0.0);
+                  return;
+                }
+                final parsed = double.tryParse(trimmed);
+                if (parsed == null || !parsed.isFinite || parsed < 0) return;
+                final activeType = widget.roundOffType == '-' ? '-' : '+';
+                widget.onChanged(activeType, parsed);
+              },
             ),
           ),
         ],

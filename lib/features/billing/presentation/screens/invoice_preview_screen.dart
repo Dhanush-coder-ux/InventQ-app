@@ -50,13 +50,14 @@ class InvoicePreviewScreen extends ConsumerWidget {
   }
 
   Future<void> _handleShare(BuildContext context, WidgetRef ref) async {
-    final tpl =
-        ref.read(receiptTemplateProvider).valueOrNull ??
-        const ReceiptTemplateConfig();
-    final inv =
-        ref.read(invoiceTemplateProvider).valueOrNull ??
-        const InvoiceTemplateSettingsData();
+    final tpl = await ref
+        .read(receiptTemplateProvider.future)
+        .catchError((_) => const ReceiptTemplateConfig());
+    final inv = await ref
+        .read(invoiceTemplateProvider.future)
+        .catchError((_) => const InvoiceTemplateSettingsData());
     final gst = ref.read(gstConfigProvider).valueOrNull;
+    if (!context.mounted) return;
     final res = await ref.read(receiptPrintServiceProvider).shareSalePdf(
           sale: sale,
           shopInfo: _shopInfo(ref),
@@ -70,12 +71,12 @@ class InvoicePreviewScreen extends ConsumerWidget {
   }
 
   Future<void> _handlePrint(BuildContext context, WidgetRef ref) async {
-    final tpl =
-        ref.read(receiptTemplateProvider).valueOrNull ??
-        const ReceiptTemplateConfig();
-    final inv =
-        ref.read(invoiceTemplateProvider).valueOrNull ??
-        const InvoiceTemplateSettingsData();
+    final tpl = await ref
+        .read(receiptTemplateProvider.future)
+        .catchError((_) => const ReceiptTemplateConfig());
+    final inv = await ref
+        .read(invoiceTemplateProvider.future)
+        .catchError((_) => const InvoiceTemplateSettingsData());
     final gst = ref.read(gstConfigProvider).valueOrNull;
     final shopInfo = _shopInfo(ref);
     final service = ref.read(receiptPrintServiceProvider);
@@ -559,7 +560,7 @@ class InvoicePreviewScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.xl),
               AppButton(
-                text: 'Done & Return to Billing',
+                text: 'Done & Start New Bill',
                 variant: AppButtonVariant.primary,
                 isFullWidth: true,
                 onPressed: () => Navigator.pop(context),

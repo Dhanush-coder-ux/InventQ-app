@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/dashboard_models.dart';
@@ -9,141 +7,112 @@ import '../../data/models/dashboard_models.dart';
 class CategorySalesChartCard extends StatelessWidget {
   final List<CategorySalesItem> categories;
 
-  const CategorySalesChartCard({
-    super.key,
-    required this.categories,
-  });
+  const CategorySalesChartCard({super.key, required this.categories});
 
-  Color _getCategoryColor(int index) {
-    const palette = [
-      AppColors.primary, // Forest Green
-      AppColors.accentTeal, // Teal
-      Color(0xFF6366F1), // Indigo
-      AppColors.accentGold, // Gold
-      Color(0xFFEC4899), // Pink
-      Color(0xFF8B5CF6), // Purple
-    ];
-    return palette[index % palette.length];
-  }
+  static const Color _borderColor = Color(0xFFE5EAF0);
+  static const Color _titleColor = Color(0xFF27364B);
+  static const Color _mutedColor = Color(0xFF74839A);
+  static const Color _barTrack = Color(0xFFEAF2E8);
+  static const Color _barFill = Color(0xFF88B878);
 
   @override
   Widget build(BuildContext context) {
-    if (categories.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final top = categories.take(5).toList();
+    final maxRevenue = top.isNotEmpty
+        ? top.map((c) => c.amount).reduce((a, b) => a > b ? a : b)
+        : 1.0;
 
     return AppCard(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  'Category-wise Sales',
-                  style: AppTypography.h4,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: _borderColor)),
+            ),
+            child: Text(
+              'Sales by Category',
+              style: AppTypography.h4.copyWith(
+                color: _titleColor,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Text(
-                  'By Contribution',
-                  style: AppTypography.caption.copyWith(color: AppColors.textTertiary),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Horizontal stacked multi-color bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-            child: SizedBox(
-              height: 10,
-              child: Row(
-                children: categories.asMap().entries.map((entry) {
-                  final i = entry.key;
-                  final item = entry.value;
-                  final color = _getCategoryColor(i);
-                  return Flexible(
-                    flex: (item.percentage * 10).round().clamp(1, 1000),
-                    child: Container(
-                      color: color,
-                      margin: const EdgeInsets.symmetric(horizontal: 0.5),
+          if (top.isEmpty)
+            SizedBox(
+              height: 140,
+              width: double.infinity,
+              child: Center(
+                child: Text(
+                  'No category data for this period',
+                  style: AppTypography.caption.copyWith(
+                    color: _mutedColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                children: top.map((item) {
+                  final fraction = maxRevenue > 0
+                      ? (item.amount / maxRevenue).clamp(0.02, 1.0)
+                      : 0.02;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.categoryName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.caption.copyWith(
+                                  color: _titleColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              CurrencyFormatter.format(item.amount),
+                              style: AppTypography.caption.copyWith(
+                                color: _titleColor,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: fraction,
+                            minHeight: 8,
+                            backgroundColor: _barTrack,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              _barFill,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 }).toList(),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Detailed List of Categories
-          Column(
-            children: categories.asMap().entries.map((entry) {
-              final i = entry.key;
-              final item = entry.value;
-              final color = _getCategoryColor(i);
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.categoryName,
-                            style: AppTypography.captionBold.copyWith(
-                              color: AppColors.textPrimary,
-                              fontSize: 12,
-                            ),
-                          ),
-                          Text(
-                            '${item.itemsSold} items sold',
-                            style: AppTypography.caption.copyWith(
-                              fontSize: 10,
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          CurrencyFormatter.format(item.amount),
-                          style: AppTypography.monoBold.copyWith(fontSize: 12),
-                        ),
-                        Text(
-                          '${item.percentage.toStringAsFixed(1)}%',
-                          style: AppTypography.captionBold.copyWith(
-                            color: color,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
         ],
       ),
     );

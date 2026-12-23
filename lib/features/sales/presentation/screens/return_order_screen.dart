@@ -144,7 +144,7 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text('Return: ${sale.uiId}', style: AppTypography.h3),
+        title: Text('Return & Exchange: ${sale.uiId}', style: AppTypography.h3),
         backgroundColor: Colors.white,
         elevation: 0,
       ),
@@ -297,9 +297,61 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Eligible for Return: $available / ${item.quantity} ${item.unit}',
+                        [
+                          'Eligible: ${available.toStringAsFixed(available % 1 == 0 ? 0 : 2)} / ${item.quantity.toStringAsFixed(item.quantity % 1 == 0 ? 0 : 2)} ${item.unit}',
+                          '₹${item.unitPrice.toStringAsFixed(2)}/${item.unit}',
+                          if (item.gstRate > 0)
+                            'GST ${item.gstRate.toStringAsFixed(0)}%',
+                        ].join(' · '),
                         style: AppTypography.caption,
                       ),
+                      if ((item.variantName ?? '').isNotEmpty ||
+                          (item.batchName ?? '').isNotEmpty ||
+                          item.barcode.isNotEmpty ||
+                          item.returnedQuantity > 0) ...[
+                        const SizedBox(height: 3),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 2,
+                          children: [
+                            if (item.barcode.isNotEmpty)
+                              Text(
+                                'SKU: ${item.barcode}',
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 10,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            if ((item.variantName ?? '').isNotEmpty)
+                              Text(
+                                item.variantName!,
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.info,
+                                ),
+                              ),
+                            if ((item.batchName ?? '').isNotEmpty)
+                              Text(
+                                'B: ${item.batchName!}',
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            if (item.returnedQuantity > 0)
+                              Text(
+                                'Returned: ${item.returnedQuantity.toStringAsFixed(item.returnedQuantity % 1 == 0 ? 0 : 2)} ${item.unit}',
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.error,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                       if (isSelected && sel != null) ...[
                         const SizedBox(height: 8),
                         Row(
@@ -417,9 +469,27 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                       ),
                     ),
                     Text(
-                      'Returning ${sel.returnQty} ${orig.unit}',
+                      [
+                        'Returning ${sel.returnQty.toStringAsFixed(sel.returnQty % 1 == 0 ? 0 : 2)} ${orig.unit}',
+                        'Credit: ₹${((orig.finalInclusive / (orig.quantity > 0 ? orig.quantity : 1)) * sel.returnQty).toStringAsFixed(2)}',
+                        if ((orig.variantName ?? '').isNotEmpty)
+                          orig.variantName!,
+                        if ((orig.batchName ?? '').isNotEmpty)
+                          'B: ${orig.batchName!}',
+                      ].join(' · '),
                       style: AppTypography.caption,
                     ),
+                    if (sel.selectedSerials.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Serials: ${sel.selectedSerials.join(", ")}',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 10,
+                            color: AppColors.info,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<ReturnReason>(
                       initialValue: sel.reason,
@@ -712,10 +782,111 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'RETURN SETTLEMENT SUMMARY',
+              state.mode == ReturnMode.exchange
+                  ? 'RETURN & EXCHANGE SUMMARY'
+                  : 'RETURN SETTLEMENT SUMMARY',
               style: AppTypography.caption.copyWith(
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1,
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Order: ${sale.uiId}',
+                        style: AppTypography.monoBold.copyWith(fontSize: 12),
+                      ),
+                      Text(
+                        state.mode == ReturnMode.exchange
+                            ? 'EXCHANGE'
+                            : 'REFUND',
+                        style: AppTypography.captionBold.copyWith(
+                          color: state.mode == ReturnMode.exchange
+                              ? AppColors.info
+                              : AppColors.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Customer: ${sale.customer?.name ?? "Walk-in Customer"} · Paid via: ${sale.primaryPaymentMode}',
+                    style: AppTypography.caption,
+                  ),
+                  const Divider(height: 16),
+                  Text(
+                    'Returned Items (${state.selectedItems.length})',
+                    style: AppTypography.caption.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.error,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ...state.selectedItems.values.map((sel) {
+                    final orig = sale.items.firstWhere(
+                      (i) => i.id == sel.itemId,
+                    );
+                    final lineCredit =
+                        (orig.finalInclusive /
+                            (orig.quantity > 0 ? orig.quantity : 1)) *
+                        sel.returnQty;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${orig.name} × ${sel.returnQty.toStringAsFixed(sel.returnQty % 1 == 0 ? 0 : 2)} ${orig.unit} (${sel.reason.displayName})',
+                              style: AppTypography.caption,
+                            ),
+                          ),
+                          Text(
+                            '₹${lineCredit.toStringAsFixed(2)}',
+                            style: AppTypography.captionBold,
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  if (state.mode == ReturnMode.exchange &&
+                      state.replacementItems.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Replacement Items (${state.replacementItems.length})',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.success,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    ...state.replacementItems.map((rep) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${rep.name} × ${rep.qty.toStringAsFixed(rep.qty % 1 == 0 ? 0 : 2)} ${rep.unit}',
+                                style: AppTypography.caption,
+                              ),
+                            ),
+                            Text(
+                              '₹${(rep.price * rep.qty).toStringAsFixed(2)}',
+                              style: AppTypography.captionBold,
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -761,9 +932,11 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                       children: [
                         Expanded(
                           child: Text(
-                            state.netDifference >= 0
+                            state.netDifference > 0.01
                                 ? 'Customer Pays Extra:'
-                                : 'Shop Refunds Customer:',
+                                : state.netDifference < -0.01
+                                ? 'Shop Refunds Customer:'
+                                : 'Even Value Exchange:',
                             style: AppTypography.bodyMedium.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -774,9 +947,11 @@ class _ReturnWizardBodyState extends ConsumerState<_ReturnWizardBody> {
                           '₹${state.netDifference.abs().toStringAsFixed(2)}',
                           style: AppTypography.monoBold.copyWith(
                             fontSize: 16,
-                            color: state.netDifference >= 0
+                            color: state.netDifference > 0.01
                                 ? AppColors.warning
-                                : AppColors.success,
+                                : state.netDifference < -0.01
+                                ? AppColors.success
+                                : AppColors.info,
                           ),
                         ),
                       ],

@@ -16,6 +16,7 @@ import '../widgets/profitability_quick_stats_card.dart';
 import '../widgets/revenue_trend_chart_card.dart';
 import '../widgets/payment_methods_chart_card.dart';
 import '../widgets/category_sales_chart_card.dart';
+import '../widgets/top_products_suppliers_cards.dart';
 import '../widgets/business_intelligence_section.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -127,12 +128,19 @@ class DashboardScreen extends ConsumerWidget {
                         ProfitabilityQuickStatsCard(kpis: data.kpis),
                         const SizedBox(height: AppSpacing.lg),
 
-                        // Payment Methods Distribution (Donut Chart)
+                        // Row 3: Sales by Payment & Top Selling Products (matches React AnalyticDashboard.tsx)
                         PaymentMethodsChartCard(paymentMethods: data.paymentBreakdown),
                         const SizedBox(height: AppSpacing.lg),
+                        TopSellingProductsCard(
+                          topProducts: data.topProducts,
+                          kpis: data.kpis,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
 
-                        // Category-wise Sales Distribution
+                        // Row 4: Sales by Category & Top Suppliers by Performance (matches React AnalyticDashboard.tsx)
                         CategorySalesChartCard(categories: data.categorySales),
+                        const SizedBox(height: AppSpacing.lg),
+                        TopSuppliersCard(topSuppliers: data.topSuppliers),
                         const SizedBox(height: AppSpacing.xl),
 
                         // Business Intelligence Tabs (Top Products, Low Stock, Recent Sales, Customers, Purchases)

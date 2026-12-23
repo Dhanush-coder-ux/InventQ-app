@@ -19,11 +19,18 @@ class SaleItemModel {
   final String? variantName;
   final String? batchId;
   final String? batchName;
+  final DateTime? mfgDate;
   final DateTime? expiryDate;
   final List<String> serialNumbers;
   final Map<String, String> serialIds;
   final String unit;
   final String hsnCode;
+  final String? categoryName;
+  final double productDiscountAmount;
+  final double lineDiscountAmount;
+  final double billDiscountShare;
+  final String? reason;
+  final String? imageUrl;
   final String? status; // 'REFUNDED', 'EXCHANGED', null
 
   const SaleItemModel({
@@ -44,11 +51,18 @@ class SaleItemModel {
     this.variantName,
     this.batchId,
     this.batchName,
+    this.mfgDate,
     this.expiryDate,
     this.serialNumbers = const [],
     this.serialIds = const {},
     this.unit = 'pcs',
     this.hsnCode = '',
+    this.categoryName,
+    this.productDiscountAmount = 0.0,
+    this.lineDiscountAmount = 0.0,
+    this.billDiscountShare = 0.0,
+    this.reason,
+    this.imageUrl,
     this.status,
   });
 
@@ -126,31 +140,71 @@ class SaleItemModel {
   );
 }
 
+class SaleReturnItemModel {
+  final String id;
+  final String name;
+  final String uiId;
+  final double quantity;
+  final String unit;
+  final double amount;
+  final double gstAmount;
+  final double unitPrice;
+  final String? variantName;
+  final String? batchName;
+  final List<String> serialNumbers;
+  final String reason;
+  final DateTime? date;
+
+  const SaleReturnItemModel({
+    this.id = '',
+    required this.name,
+    this.uiId = '',
+    this.quantity = 1.0,
+    this.unit = '',
+    this.amount = 0.0,
+    this.gstAmount = 0.0,
+    this.unitPrice = 0.0,
+    this.variantName,
+    this.batchName,
+    this.serialNumbers = const [],
+    this.reason = '',
+    this.date,
+  });
+}
+
 class SaleReturnRecordModel {
   final String id;
   final String returnUiId;
   final DateTime date;
   final String mode; // 'refund' or 'exchange'
+  final String status;
   final double amount;
   final double replacementAmount;
   final double creditAddedAmount;
   final double nonCreditPaidAmount;
   final String paymentMode;
+  final Map<String, double> paymentSplits;
   final String reason;
   final List<String> returnedItemNames;
+  final List<SaleReturnItemModel> returnedItems;
+  final List<SaleReturnItemModel> replacementItems;
 
   const SaleReturnRecordModel({
     required this.id,
     required this.returnUiId,
     required this.date,
     required this.mode,
+    this.status = 'COMPLETED',
     required this.amount,
     this.replacementAmount = 0.0,
     this.creditAddedAmount = 0.0,
     this.nonCreditPaidAmount = 0.0,
     required this.paymentMode,
+    this.paymentSplits = const {},
     required this.reason,
     required this.returnedItemNames,
+    this.returnedItems = const [],
+    this.replacementItems = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -205,6 +259,11 @@ class SaleRecordModel {
   final BillTotals calculationInfos;
   final Map<String, double> paymentInfos;
   final List<SaleReturnRecordModel> returns;
+  final double deliveryFee;
+  final double? paidAmount;
+  final double? remainingAmount;
+  final String? paymentStatus;
+  final String? invoiceNo;
   final Map<String, dynamic> additionalInfos;
 
   const SaleRecordModel({
@@ -219,6 +278,11 @@ class SaleRecordModel {
     required this.calculationInfos,
     required this.paymentInfos,
     this.returns = const [],
+    this.deliveryFee = 0.0,
+    this.paidAmount,
+    this.remainingAmount,
+    this.paymentStatus,
+    this.invoiceNo,
     this.additionalInfos = const {},
   });
 
@@ -300,6 +364,11 @@ class SaleRecordModel {
     BillTotals? calculationInfos,
     Map<String, double>? paymentInfos,
     List<SaleReturnRecordModel>? returns,
+    double? deliveryFee,
+    double? paidAmount,
+    double? remainingAmount,
+    String? paymentStatus,
+    String? invoiceNo,
     Map<String, dynamic>? additionalInfos,
   }) {
     return SaleRecordModel(
@@ -314,6 +383,11 @@ class SaleRecordModel {
       calculationInfos: calculationInfos ?? this.calculationInfos,
       paymentInfos: paymentInfos ?? this.paymentInfos,
       returns: returns ?? this.returns,
+      deliveryFee: deliveryFee ?? this.deliveryFee,
+      paidAmount: paidAmount ?? this.paidAmount,
+      remainingAmount: remainingAmount ?? this.remainingAmount,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      invoiceNo: invoiceNo ?? this.invoiceNo,
       additionalInfos: additionalInfos ?? this.additionalInfos,
     );
   }

@@ -85,16 +85,36 @@ class DocumentFieldResolver {
     SaleRecordModel? sale,
     Map<String, String>? overrides,
   }) {
-    if (overrides != null && (overrides[field.id] ?? '').trim().isNotEmpty) {
-      return overrides[field.id]!.trim();
+    final targetId = field.id.trim();
+    final targetLabel = field.label.trim();
+    final targetLabelLower = targetLabel.toLowerCase();
+
+    String? lookup(Map<String, String> source) {
+      if (targetId.isNotEmpty && (source[targetId] ?? '').trim().isNotEmpty) {
+        return source[targetId]!.trim();
+      }
+      if (targetLabel.isNotEmpty &&
+          (source[targetLabel] ?? '').trim().isNotEmpty) {
+        return source[targetLabel]!.trim();
+      }
+      if (targetLabelLower.isNotEmpty) {
+        for (final entry in source.entries) {
+          if (entry.key.trim().toLowerCase() == targetLabelLower &&
+              entry.value.trim().isNotEmpty) {
+            return entry.value.trim();
+          }
+        }
+      }
+      return null;
+    }
+
+    if (overrides != null) {
+      final hit = lookup(overrides);
+      if (hit != null) return hit;
     }
     final saleValues = extractSaleCustomValues(sale);
-    if ((saleValues[field.id] ?? '').trim().isNotEmpty) {
-      return saleValues[field.id]!.trim();
-    }
-    if ((saleValues[field.label] ?? '').trim().isNotEmpty) {
-      return saleValues[field.label]!.trim();
-    }
+    final saleHit = lookup(saleValues);
+    if (saleHit != null) return saleHit;
     if (field.mode == 'fixed' || field.value.trim().isNotEmpty) {
       return field.value.trim();
     }
@@ -206,40 +226,79 @@ Future<Map<String, String>?> promptDocumentCustomFields(
   BuildContext context, {
   required List<DocumentCustomField> fields,
   String title = 'Enter Document Details',
-}) async {
+}) {
   final askFields = DocumentFieldResolver.askableFields(fields);
-  if (askFields.isEmpty) return const <String, String>{};
+  if (askFields.isEmpty) {
+    return Future.value(const <String, String>{});
+  }
 
-  final controllers = <String, TextEditingController>{
-    for (final f in askFields) f.id: TextEditingController(text: f.value),
-  };
-  final formKey = GlobalKey<FormState>();
-
-  final result = await AppBottomSheet.show<Map<String, String>>(
+  return AppBottomSheet.show<Map<String, String>>(
     context: context,
     title: title,
-    child: SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          MediaQuery.of(context).viewInsets.bottom + 20,
+    child: _DocumentCustomFieldsPromptSheet(askFields: askFields),
+  );
+}
+
+/// Self-contained stateful sheet owning its own FormState GlobalKey and
+/// TextEditingControllers to prevent duplicate GlobalKey errors and premature
+/// controller disposal during keyboard/route exit animations.
+class _DocumentCustomFieldsPromptSheet extends StatefulWidget {
+  final List<DocumentCustomField> askFields;
+
+  const _DocumentCustomFieldsPromptSheet({required this.askFields});
+
+  @override
+  State<_DocumentCustomFieldsPromptSheet> createState() =>
+      _DocumentCustomFieldsPromptSheetState();
+}
+
+class _DocumentCustomFieldsPromptSheetState
+    extends State<_DocumentCustomFieldsPromptSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final Map<String, TextEditingController> _controllers;
+
+  @override
+  void initState() {
+    super.initState();
+    _controllers = <String, TextEditingController>{
+      for (var i = 0; i < widget.askFields.length; i++)
+        _keyFor(widget.askFields[i], i): TextEditingController(
+          text: widget.askFields[i].value,
         ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Fill in the configured fields to display on the generated document.',
-                style: AppTypography.caption,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              ...askFields.map((f) {
+    };
+  }
+
+  String _keyFor(DocumentCustomField f, int index) =>
+      f.id.trim().isNotEmpty ? f.id.trim() : '__idx_$index';
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Fill in the configured fields to display on the generated document.',
+              style: AppTypography.caption,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            for (var i = 0; i < widget.askFields.length; i++) ...[
+              () {
+                final f = widget.askFields[i];
                 final label = f.required ? '${f.label} *' : f.label;
-                final ctrl = controllers[f.id]!;
+                final ctrl = _controllers[_keyFor(f, i)]!;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: f.type == 'date'
@@ -248,7 +307,8 @@ Future<Map<String, String>?> promptDocumentCustomFields(
                             final picked = await showDatePicker(
                               context: context,
                               initialDate:
-                                  DateTime.tryParse(ctrl.text) ?? DateTime.now(),
+                                  DateTime.tryParse(ctrl.text) ??
+                                  DateTime.now(),
                               firstDate: DateTime(2000),
                               lastDate: DateTime(2100),
                             );
@@ -287,29 +347,31 @@ Future<Map<String, String>?> promptDocumentCustomFields(
                               : null,
                         ),
                 );
-              }),
-              const SizedBox(height: AppSpacing.sm),
-              AppButton(
-                text: 'Continue',
-                isFullWidth: true,
-                onPressed: () {
-                  if (!(formKey.currentState?.validate() ?? false)) return;
-                  Navigator.of(context).pop(<String, String>{
-                    for (final f in askFields) f.id: controllers[f.id]!.text.trim(),
-                  });
-                },
-              ),
+              }(),
             ],
-          ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              text: 'Continue',
+              isFullWidth: true,
+              onPressed: () {
+                if (!(_formKey.currentState?.validate() ?? false)) return;
+                final result = <String, String>{};
+                for (var i = 0; i < widget.askFields.length; i++) {
+                  final f = widget.askFields[i];
+                  final val = _controllers[_keyFor(f, i)]!.text.trim();
+                  if (f.id.trim().isNotEmpty) result[f.id.trim()] = val;
+                  if (f.label.trim().isNotEmpty) {
+                    result[f.label.trim()] = val;
+                  }
+                }
+                Navigator.of(context).pop(result);
+              },
+            ),
+          ],
         ),
       ),
-    ),
-  );
-
-  for (final c in controllers.values) {
-    c.dispose();
+    );
   }
-  return result;
 }
 
 /// Real scannable QR code renderer powered by package:pdf/barcode without extra dependencies.

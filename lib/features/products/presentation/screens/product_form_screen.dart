@@ -466,6 +466,38 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       return;
     }
 
+    // Purchase tracking OFF rules (matches React ProductForm.tsx)
+    if (!_trackStock) {
+      if (!_hasVariants) {
+        if (sellingPrice <= 0) {
+          ToastService.error('Sell price is required when purchase tracking is turned off.');
+          return;
+        }
+        if (costPrice <= 0) {
+          ToastService.error('Cost to make (buy price) is required when purchase tracking is turned off.');
+          return;
+        }
+        if (_notTrackedType == 'LIMITED') {
+          final parsedQty = double.tryParse(_openingStockController.text.trim());
+          if (parsedQty == null || parsedQty < 0) {
+            ToastService.error('Stock quantity (0 or more) is required for Limited mode.');
+            return;
+          }
+        }
+      } else {
+        for (final v in _variants) {
+          if (v.sellingPrice <= 0 || v.costPrice <= 0) {
+            ToastService.error('Sell price and buy price are required for all variants when purchase tracking is turned off.');
+            return;
+          }
+          if (_notTrackedType == 'LIMITED' && v.stock < 0) {
+            ToastService.error('Stock quantity (0 or more) is required for all variants when Limited mode is selected.');
+            return;
+          }
+        }
+      }
+    }
+
     // Rule 2 validation: Selling price <= MRP
     final mrpViolation = PricingCalculator.validateSellingPriceVsMrp(mrp, sellingPrice);
     if (mrpViolation != null) {
@@ -940,7 +972,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Track Inventory Stock', style: TextStyle(fontSize: 14)),
+                  title: const Text('Purchase Tracking', style: TextStyle(fontSize: 14)),
                   subtitle: const Text('Untick for services, labor or made-to-order items',
                       style: TextStyle(fontSize: 11)),
                   value: _trackStock,
@@ -1167,9 +1199,23 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       Expanded(
                         child: AppTextField(
                           controller: _costPriceController,
-                          label: 'Buy / Cost Price (₹)',
-                          hint: 'Vendor purchase cost',
+                          label: _trackStock
+                              ? 'Buy / Cost Price (₹)'
+                              : 'Cost to Make / Buy Price (₹) *',
+                          hint: _trackStock
+                              ? 'Vendor purchase cost'
+                              : 'Required recipe/unit cost',
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          validator: (val) {
+                            final cp = double.tryParse((val ?? '').trim());
+                            if (!_trackStock && (cp == null || cp <= 0)) {
+                              return 'Cost to make (buy price) must be > 0';
+                            }
+                            if (cp != null && cp < 0) {
+                              return 'Cost cannot be negative';
+                            }
+                            return null;
+                          },
                           onChanged: (_) => setState(() {}),
                         ),
                       ),

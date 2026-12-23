@@ -632,6 +632,12 @@ class _SupplierLedgerTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncLedger = ref.watch(supplierLedgerProvider(supplier.id));
+    final purchases =
+        ref.watch(purchasesBySupplierProvider(supplier.id)).valueOrNull ?? const [];
+    final purchaseLabelById = <String, String>{
+      for (final p in purchases)
+        p.id: p.invoiceNo.isNotEmpty ? '${p.uiId} · ${p.invoiceNo}' : p.uiId,
+    };
 
     return asyncLedger.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -641,76 +647,309 @@ class _SupplierLedgerTab extends ConsumerWidget {
           return const AppEmptyState(
             icon: Icons.menu_book_outlined,
             title: 'No ledger entries',
-            description: 'Purchases, payments, returns, and balance adjustments appear here chronologically.',
+            description:
+                'Purchases, payments, returns, and balance adjustments appear here chronologically.',
           );
         }
 
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: entries.length,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (_, i) {
-            final entry = entries[i];
-            final badgeType = _badgeForEntry(entry);
-            final sign = entry.type.isCreditToPayable
-                ? '+'
-                : (entry.type == SupplierLedgerEntryType.balanceDirectSet ? '=' : '−');
-            final amtColor = entry.type.isCreditToPayable ? AppColors.error : AppColors.success;
+        final totalPaid = entries
+            .where((e) => e.type == SupplierLedgerEntryType.payment)
+            .fold<double>(0.0, (s, e) => s + e.amount);
+        final totalReturns = entries
+            .where(
+              (e) =>
+                  e.type == SupplierLedgerEntryType.purchaseReturnAdjusted ||
+                  e.type == SupplierLedgerEntryType.purchaseReturnRefund,
+            )
+            .fold<double>(0.0, (s, e) => s + e.amount);
+        final totalPurchased = entries
+            .where(
+              (e) =>
+                  e.type == SupplierLedgerEntryType.purchase ||
+                  e.type == SupplierLedgerEntryType.poReceipt,
+            )
+            .fold<double>(0.0, (s, e) => s + e.amount);
 
-            return AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            // Summary Strip
+            Container(
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      AppBadge(label: entry.type.badgeLabel, type: badgeType),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          entry.referenceNo,
-                          style: AppTypography.monoBold.copyWith(fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ENTRIES',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                      Text(
-                        '$sign${_inr.format(entry.amount)}',
-                        style: AppTypography.monoBold.copyWith(color: amtColor),
-                      ),
-                    ],
+                        Text(
+                          '${entries.length}',
+                          style: AppTypography.monoBold.copyWith(fontSize: 13),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 6),
-                  if (entry.notes != null && entry.notes!.isNotEmpty)
-                    Text(entry.notes!, style: AppTypography.bodySmall),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          DateFormat('dd MMM yyyy, hh:mm a').format(entry.timestamp),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          'TOTAL PAID',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.success,
+                          ),
+                        ),
+                        Text(
+                          _inr.format(totalPaid),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption,
+                          style: AppTypography.monoBold.copyWith(
+                            fontSize: 12,
+                            color: AppColors.success,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Bal: ${_inr.format(entry.runningSupplierBalance)}',
-                        style: AppTypography.captionBold,
-                      ),
-                    ],
-                  ),
-                  if (entry.runningInvoiceBalance != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      'Invoice Remaining: ${_inr.format(entry.runningInvoiceBalance)}',
-                      style: AppTypography.caption,
+                      ],
                     ),
-                  ],
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          totalReturns > 0 ? 'RETURNS' : 'BILLED',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: totalReturns > 0
+                                ? AppColors.warning
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          _inr.format(
+                            totalReturns > 0 ? totalReturns : totalPurchased,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.monoBold.copyWith(
+                            fontSize: 12,
+                            color: totalReturns > 0
+                                ? AppColors.warning
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            );
-          },
+            ),
+
+            // Chronological Entries
+            ...List.generate(entries.length, (i) {
+              final entry = entries[i];
+              final badgeType = _badgeForEntry(entry);
+              final sign = entry.type.isCreditToPayable
+                  ? '+'
+                  : (entry.type == SupplierLedgerEntryType.balanceDirectSet
+                        ? '='
+                        : '−');
+              final amtColor = entry.type.isCreditToPayable
+                  ? AppColors.error
+                  : AppColors.success;
+              final resolvedRef =
+                  (entry.purchaseId != null &&
+                      purchaseLabelById.containsKey(entry.purchaseId))
+                  ? purchaseLabelById[entry.purchaseId]!
+                  : entry.referenceNo;
+              final canOpenPurchase =
+                  entry.purchaseId != null &&
+                  entry.purchaseId!.isNotEmpty &&
+                  purchaseLabelById.containsKey(entry.purchaseId);
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: AppCard(
+                  onTap: canOpenPurchase
+                      ? () => context.push('/purchases/${entry.purchaseId}')
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          AppBadge(
+                            label: entry.type.badgeLabel,
+                            type: badgeType,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              resolvedRef,
+                              style: AppTypography.monoBold.copyWith(
+                                fontSize: 12,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '$sign${_inr.format(entry.amount)}',
+                            style: AppTypography.monoBold.copyWith(
+                              color: amtColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if ((entry.paymentMethod != null &&
+                              entry.paymentMethod!.isNotEmpty) ||
+                          (entry.transactionRef != null &&
+                              entry.transactionRef!.isNotEmpty) ||
+                          entry.adjustedAmount > 0 ||
+                          entry.cashRefundAmount > 0) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (entry.paymentMethod != null &&
+                                entry.paymentMethod!.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLighter,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'Mode: ${entry.paymentMethod!}',
+                                  style: AppTypography.captionBold.copyWith(
+                                    fontSize: 10,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                              ),
+                            if (entry.transactionRef != null &&
+                                entry.transactionRef!.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: AppColors.borderLight,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Ref: ${entry.transactionRef!}',
+                                  style: AppTypography.caption.copyWith(
+                                    fontFamily: AppTypography.fontMono,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
+                            if (entry.adjustedAmount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.warningBg,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'Adjusted: ${_inr.format(entry.adjustedAmount)}',
+                                  style: AppTypography.captionBold.copyWith(
+                                    fontSize: 10,
+                                    color: AppColors.warning,
+                                  ),
+                                ),
+                              ),
+                            if (entry.cashRefundAmount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.successLight,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'Refund: ${_inr.format(entry.cashRefundAmount)}',
+                                  style: AppTypography.captionBold.copyWith(
+                                    fontSize: 10,
+                                    color: AppColors.success,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (entry.notes != null && entry.notes!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(entry.notes!, style: AppTypography.bodySmall),
+                      ],
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              DateFormat(
+                                'dd MMM yyyy, hh:mm a',
+                              ).format(entry.timestamp),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.caption,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Bal: ${_inr.format(entry.runningSupplierBalance)}',
+                            style: AppTypography.captionBold,
+                          ),
+                        ],
+                      ),
+                      if (entry.runningInvoiceBalance != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Invoice Remaining: ${_inr.format(entry.runningInvoiceBalance)}',
+                          style: AppTypography.caption.copyWith(
+                            color: entry.runningInvoiceBalance! > 0.009
+                                ? AppColors.error
+                                : AppColors.success,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
         );
       },
     );
