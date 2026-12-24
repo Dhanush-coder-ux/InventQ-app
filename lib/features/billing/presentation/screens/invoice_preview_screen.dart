@@ -388,57 +388,122 @@ class InvoicePreviewScreen extends ConsumerWidget {
                       const SizedBox(height: 16),
                     ],
 
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 260),
-                              child: Column(
-                                children: [
-                                  _totalRow('Base Subtotal:', '₹${totals.baseSubtotal.toStringAsFixed(2)}'),
-                                  if (totals.totalDiscountGiven > 0)
-                                    _totalRow('Total Discount:', '−₹${totals.totalDiscountGiven.toStringAsFixed(2)}', isDiscount: true),
-                                  if (isGstEnabled && totals.totalGst > 0) ...[
-                                    _totalRow('Total Taxable Value:', '₹${totals.totalTaxable.toStringAsFixed(2)}'),
-                                    _totalRow('Total GST Tax:', '₹${totals.totalGst.toStringAsFixed(2)}'),
-                                  ],
-                                  if (totals.roundOff != 0)
-                                    _totalRow('Round Off:', '₹${totals.roundOff.toStringAsFixed(2)}'),
-                                  const Divider(height: 14),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth >= 520;
+                        final paymentCol = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (sale.paymentInfos.isNotEmpty) ...[
+                              Text(
+                                'PAYMENT',
+                                style: AppTypography.caption.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                  color: AppColors.textMuted,
+                                  fontSize: 9,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              for (final entry in sale.paymentInfos.entries)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Expanded(
-                                        child: Text(
-                                          'FINAL PAYABLE',
-                                          style: AppTypography.monoBold.copyWith(fontSize: 12),
-                                        ),
+                                      const Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 13,
+                                        color: AppColors.success,
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: 5),
                                       Text(
-                                        '₹${totals.payable.toStringAsFixed(2)}',
-                                        style: AppTypography.monoBold.copyWith(fontSize: 16, color: accent),
+                                        entry.key.toUpperCase(),
+                                        style: AppTypography.caption,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        '₹${entry.value.toStringAsFixed(2)}',
+                                        style: AppTypography.monoBold.copyWith(
+                                          fontSize: 11,
+                                        ),
                                       ),
                                     ],
                                   ),
+                                ),
+                            ],
+                            if (inv.amountInWords) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Amount in words: ${DocumentFieldResolver.amountInWordsInr(totals.payable)}',
+                                style: AppTypography.caption.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+
+                        final totalsCol = ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 260),
+                          child: Column(
+                            children: [
+                              _totalRow('Base Subtotal:', '₹${totals.baseSubtotal.toStringAsFixed(2)}'),
+                              if (totals.totalDiscountGiven > 0)
+                                _totalRow('Total Discount:', '−₹${totals.totalDiscountGiven.toStringAsFixed(2)}', isDiscount: true),
+                              if (isGstEnabled && totals.totalGst > 0) ...[
+                                _totalRow('Total Taxable Value:', '₹${totals.totalTaxable.toStringAsFixed(2)}'),
+                                _totalRow('Total GST Tax:', '₹${totals.totalGst.toStringAsFixed(2)}'),
+                              ],
+                              if (sale.deliveryFee > 0)
+                                _totalRow('Delivery Fee:', '+₹${sale.deliveryFee.toStringAsFixed(2)}'),
+                              if (totals.roundOff != 0)
+                                _totalRow('Round Off:', '₹${totals.roundOff.toStringAsFixed(2)}'),
+                              const Divider(height: 14),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'FINAL PAYABLE',
+                                      style: AppTypography.monoBold.copyWith(fontSize: 12),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '₹${totals.payable.toStringAsFixed(2)}',
+                                    style: AppTypography.monoBold.copyWith(fontSize: 16, color: accent),
+                                  ),
                                 ],
                               ),
-                            ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
+                        );
 
-                    if (inv.amountInWords) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'Amount in words: ${DocumentFieldResolver.amountInWordsInr(totals.payable)}',
-                        style: AppTypography.caption.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                        if (isWide) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(child: paymentCol),
+                              const SizedBox(width: 24),
+                              totalsCol,
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            totalsCol,
+                            if (sale.paymentInfos.isNotEmpty || inv.amountInWords) ...[
+                              const SizedBox(height: 12),
+                              paymentCol,
+                            ],
+                          ],
+                        );
+                      },
+                    ),
 
                     for (final f in belowFields)
                       if (DocumentFieldResolver.resolveCustomFieldValue(f, sale: sale).isNotEmpty)

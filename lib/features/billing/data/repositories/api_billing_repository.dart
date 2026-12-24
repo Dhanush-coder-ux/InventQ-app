@@ -123,7 +123,8 @@ class ApiBillingRepository implements IBillingRepository {
       if (item.batchNumber?.isNotEmpty == true) 'batch_name': item.batchNumber,
       'serial_numbers': serials,
       'qty': item.qty.round(),
-      'discount_enabled': true,
+      'discount_enabled': !item.sellAtMrp && item.productDiscountEnabled,
+      'sell_at_mrp': item.sellAtMrp,
       'expected_unit_price': item.qty <= 0
           ? item.price
           : (item.baseTotal - item.productDiscountAmount) / item.qty,
@@ -177,6 +178,13 @@ class ApiBillingRepository implements IBillingRepository {
     final sellingPrice = (variant != null && variant.sellingPrice > 0)
         ? variant.sellingPrice
         : product.sellingPrice;
+    final resolvedDiscountPct = product.discountType == 'price'
+        ? (sellingPrice > 0 && product.discountAmount > 0
+              ? (product.discountAmount.clamp(0.0, sellingPrice) /
+                        sellingPrice) *
+                    100.0
+              : 0.0)
+        : product.discountPercent;
     final maxStock = product.trackStock ? stock : null;
 
     return CartItemModel(
@@ -189,7 +197,9 @@ class ApiBillingRepository implements IBillingRepository {
       price: sellingPrice,
       mrp: variant?.mrp ?? product.mrp,
       costPrice: variant?.costPrice ?? product.costPrice,
-      productDiscountPercent: product.discountPercent,
+      productDiscountPercent: resolvedDiscountPct,
+      productDiscountEnabled: true,
+      sellAtMrp: false,
       gstRate: product.gstRate,
       variantId: variant?.id,
       variantName: variant?.displayName,
@@ -246,7 +256,11 @@ class ApiBillingRepository implements IBillingRepository {
   @override
   Future<List<CustomerModel>> searchCustomers(String query) async {
     final list = await _customerRepository.getCustomers(query: query);
-    final mapped = list.map(CustomerAdapter.toBillingModel).toList();
+    // Block selecting inactive customers in Billing (matches React)
+    final mapped = list
+        .where((c) => c.isActive)
+        .map(CustomerAdapter.toBillingModel)
+        .toList();
     final q = query.trim().toLowerCase();
     if (q.isEmpty || 'walk-in customer'.contains(q)) {
       return [CustomerModel.walkIn(), ...mapped];

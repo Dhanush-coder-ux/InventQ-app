@@ -339,6 +339,14 @@ class OrderDtoMapper {
         m['image_url'] ?? m['image'] ?? matchedSnap?['imageUrl'],
       );
 
+      final hasCalcPrice = matchedCalc?['price'] != null;
+      final displayUnitPrice = (!hasCalcPrice &&
+              billShare > 0 &&
+              qty > 0 &&
+              ((unitPrice * qty) - finalIncl).abs() < 0.05)
+          ? unitPrice + (billShare / qty)
+          : unitPrice;
+
       return SaleItemModel(
         id: _str(m['id'] ?? m['order_item_id']) ?? '',
         productId: prodId,
@@ -353,7 +361,7 @@ class OrderDtoMapper {
         quantity: qty,
         returnedQuantity:
             _toDouble(m['returned_quantity'] ?? m['returned_qty']) ?? 0.0,
-        unitPrice: unitPrice,
+        unitPrice: displayUnitPrice,
         mrp: _toDouble(m['mrp'] ?? matchedCalc?['mrp'] ?? matchedSnap?['mrp']),
         discountAmount: discountAmt,
         finalInclusive: finalIncl,

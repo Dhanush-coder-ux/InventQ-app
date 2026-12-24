@@ -257,13 +257,20 @@ void main() {
       );
     });
 
-    test('delete, bulkDelete and direct verify are unsupported', () async {
-      final repo = _buildRepo((_) async => _json({}));
-      await expectLater(repo.deleteEmployee('e1'), throwsA(isA<ApiException>()));
-      await expectLater(
-        repo.bulkDeleteEmployees(['e1']),
-        throwsA(isA<ApiException>()),
-      );
+    test('delete & bulkDelete call DELETE /employees/{id}; direct verify is unsupported', () async {
+      final calls = <String>[];
+      final repo = _buildRepo((req) async {
+        calls.add('${req.method} ${req.path}?shop_id=${req.queryParameters['shop_id']}');
+        return _json({'deleted': true});
+      });
+      await repo.deleteEmployee('e1');
+      final bulk = await repo.bulkDeleteEmployees(['e2']);
+      expect(bulk.deletedCount, 1);
+      expect(bulk.failedCount, 0);
+      expect(calls, [
+        'DELETE /employees/e1?shop_id=shop_1',
+        'DELETE /employees/e2?shop_id=shop_1',
+      ]);
       await expectLater(
         repo.verifyEmployeeInvite('token'),
         throwsA(isA<ApiException>()),

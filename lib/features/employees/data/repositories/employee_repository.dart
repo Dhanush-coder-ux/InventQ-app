@@ -14,6 +14,7 @@ abstract class IEmployeeRepository {
   Future<EmployeeSeatQuota> updateSeatQuotaForTest({int? maxUsers, bool? isExpired});
   Future<EmployeeModel> createEmployee(EmployeeModel employee);
   Future<EmployeeModel> updateEmployee(EmployeeModel employee);
+  Future<EmployeeModel> setEmployeeActive(String employeeId, bool isActive);
   Future<void> deleteEmployee(String id);
   Future<BulkDeleteResult> bulkDeleteEmployees(List<String> ids);
   Future<EmployeeModel> resendVerificationInvite(String id);
@@ -308,6 +309,24 @@ class MockEmployeeRepository implements IEmployeeRepository {
       updatedAt: DateTime.now(),
     );
 
+    _employees[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<EmployeeModel> setEmployeeActive(String employeeId, bool isActive) async {
+    final index = _employees.indexWhere((e) => e.id == employeeId);
+    if (index == -1) {
+      throw StateError('Employee record not found.');
+    }
+    final existing = _employees[index];
+    if (!isActive && existing.role == EmployeeRole.owner) {
+      throw StateError('The shop owner account cannot be deactivated.');
+    }
+    final updated = existing.copyWith(
+      isActive: isActive,
+      updatedAt: DateTime.now(),
+    );
     _employees[index] = updated;
     return updated;
   }

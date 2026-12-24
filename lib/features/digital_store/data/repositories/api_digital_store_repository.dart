@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../mappers/digital_store_dto_mapper.dart';
@@ -19,10 +20,6 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
 
   final Map<String, Map<String, dynamic>> _cachedShopRawByShop =
       <String, Map<String, dynamic>>{};
-  final Map<String, Map<String, int>> _operatingHourIdsByShop =
-      <String, Map<String, int>>{};
-  final Map<String, int?> _pickupDeliveryIdByShop = <String, int?>{};
-  final Map<String, int?> _standardDeliveryIdByShop = <String, int?>{};
   final Map<String, Set<String>> _pinnedAnnouncementIdsByShop =
       <String, Set<String>>{};
   final Map<String, Map<String, ProductOnlineOverride>> _productOverridesByShop =
@@ -46,9 +43,6 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     return shopId;
   }
 
-  Map<String, int> _hourIdsFor(String shopId) =>
-      _operatingHourIdsByShop.putIfAbsent(shopId, () => <String, int>{});
-
   Set<String> _pinnedIdsFor(String shopId) =>
       _pinnedAnnouncementIdsByShop.putIfAbsent(shopId, () => <String>{});
 
@@ -58,17 +52,8 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
         () => <String, ProductOnlineOverride>{},
       );
 
-  Future<List<Map<String, dynamic>>> _safeGetList(String path) async {
-    try {
-      final res = await _apiClient.get(path);
-      return ApiResponseParser.extractList(res);
-    } catch (_) {
-      return const <Map<String, dynamic>>[];
-    }
-  }
-
   Future<Map<String, dynamic>> _fetchRawShop(String shopId) async {
-    final res = await _apiClient.get(ApiEndpoints.shopById(shopId));
+    final res = await _apiClient.get(ApiEndpoints.shopWithDigital(shopId));
     final map = ApiResponseParser.extractMap(res);
     if (map == null || map.isEmpty) {
       throw StateError('Shop record not found for $shopId.');
@@ -84,52 +69,78 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     return <String, dynamic>{};
   }
 
+  Future<Map<String, dynamic>> _ensureRawShop(String shopId) async {
+    final cached = _cachedShopRawByShop[shopId];
+    if (cached != null && cached.isNotEmpty) return cached;
+    return _fetchRawShop(shopId);
+  }
+
+  Future<void> _putDigitalStore(
+    String shopId,
+    Map<String, dynamic> patch, {
+    bool includeIdentity = true,
+  }) async {
+    final payload = <String, dynamic>{...patch};
+    if (includeIdentity) {
+      final existing = await _ensureRawShop(shopId);
+      final ds = _asMap(existing['digital_store']);
+      final storeDetails = _asMap(ds['store_details']);
+      final basic = _asMap(existing['basic_details']);
+      final fallbackName = (storeDetails['name'] ??
+              ds['store_name'] ??
+              basic['name'] ??
+              existing['name'] ??
+              'Store')
+          .toString()
+          .trim();
+      final rawSlug = (storeDetails['slug'] ?? ds['store_slug'] ?? '')
+          .toString()
+          .trim();
+      final slug = rawSlug.isNotEmpty
+          ? rawSlug
+          : fallbackName
+                .toLowerCase()
+                .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+                .replaceAll(RegExp(r'^-|-$'), '');
+      payload.putIfAbsent('store_name', () => fallbackName);
+      payload.putIfAbsent('store_slug', () => slug.isEmpty ? shopId : slug);
+    }
+    await _apiClient.put(
+      ApiEndpoints.shopDigitalStore(shopId),
+      data: payload,
+    );
+  }
+
   @override
   Future<DigitalStoreProfile> getStoreProfile() async {
     final shopId = _requireShopId();
 
-    final results = await Future.wait<dynamic>([
-      _fetchRawShop(shopId),
-      _safeGetList('${ApiEndpoints.shops}/$shopId/operating-hours'),
-      _safeGetList('${ApiEndpoints.shops}/$shopId/delivery'),
-      _safeGetList('${ApiEndpoints.shops}/followers/shop/$shopId'),
-    ]);
-
-    final shop = results[0] as Map<String, dynamic>;
-    final rawHours = results[1] as List<Map<String, dynamic>>;
-    final rawDelivery = results[2] as List<Map<String, dynamic>>;
-    final followers = results[3] as List<Map<String, dynamic>>;
-
-    final hourIds = _hourIdsFor(shopId)..clear();
-    for (final h in rawHours) {
-      final day = (h['day'] ?? '').toString().trim().toUpperCase();
-      final id = h['id'];
-      if (day.isNotEmpty && id is num) {
-        hourIds[day] = id.toInt();
-      }
+    Map<String, dynamic>? followersMap;
+    Future<void> loadFollowers() async {
+      try {
+        final res = await _apiClient.get(ApiEndpoints.shopFollowers(shopId));
+        followersMap = ApiResponseParser.extractMap(res);
+      } catch (_) {}
     }
 
-    int? pickupId;
-    int? deliveryId;
-    const pickupTypes = {'PICKUP_ONLY', 'STORE_PICKUP', 'PICKUP'};
-    for (final d in rawDelivery) {
-      final t = (d['type'] ?? '').toString().trim().toUpperCase();
-      final id = d['id'];
-      if (id is! num) continue;
-      if (pickupTypes.contains(t)) {
-        pickupId ??= id.toInt();
-      } else {
-        deliveryId ??= id.toInt();
+    final shopFuture = _fetchRawShop(shopId);
+    await Future.wait<dynamic>([shopFuture, loadFollowers()]);
+    final shop = await shopFuture;
+
+    int? followersCount;
+    final fm = followersMap;
+    if (fm != null) {
+      final fc = fm['follower_count'] ?? fm['followers_count'] ?? fm['count'];
+      if (fc is num) {
+        followersCount = fc.toInt();
+      } else if (fm['followers'] is List) {
+        followersCount = (fm['followers'] as List).length;
       }
     }
-    _pickupDeliveryIdByShop[shopId] = pickupId;
-    _standardDeliveryIdByShop[shopId] = deliveryId;
 
     return DigitalStoreDtoMapper.profileFromApi(
       shop: shop,
-      operatingHours: rawHours,
-      deliveryOptions: rawDelivery,
-      followersCount: followers.isNotEmpty ? followers.length : null,
+      followersCount: followersCount,
     );
   }
 
@@ -156,65 +167,37 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       throw ArgumentError('Store name cannot be empty.');
     }
     final shopId = _requireShopId();
-    final cached = _cachedShopRawByShop[shopId];
-    final existing =
-        (cached != null && cached.isNotEmpty) ? cached : await _fetchRawShop(shopId);
-
-    final bizInfos = _asMap(existing['business_infos']);
-    final gstInfos = _asMap(bizInfos['gst_infos']);
-    gstInfos['registered'] = gstRegistered;
-    if (gstRegistered && gstNumber != null && gstNumber.trim().isNotEmpty) {
-      gstInfos['number'] = gstNumber.trim().toUpperCase();
-    } else if (!gstRegistered) {
-      gstInfos.remove('number');
-    }
-    bizInfos['gst_infos'] = gstInfos;
-
-    final addInfos = _asMap(existing['additional_infos']);
-    if (contactEmail.trim().isNotEmpty) {
-      addInfos['emails'] = [contactEmail.trim()];
-    }
-    if (contactPhone.trim().isNotEmpty) {
-      addInfos['mobile_numbers'] = [contactPhone.trim()];
-    }
-    if (website != null) {
-      addInfos['website'] = website.trim().isEmpty ? null : website.trim();
-    }
-    if (instagram != null) {
-      addInfos['instagram'] = instagram.trim().isEmpty ? null : instagram.trim();
-    }
-    if (facebook != null) {
-      addInfos['facebook'] = facebook.trim().isEmpty ? null : facebook.trim();
-    }
-    if (logoUrl != null && logoUrl.trim().isNotEmpty) {
-      addInfos['logo_url'] = logoUrl.trim();
-    }
-    if (bannerUrl != null && bannerUrl.trim().isNotEmpty) {
-      addInfos['banner_url'] = bannerUrl.trim();
-    }
-
-    final existingAddr = _asMap(existing['address']);
-    existingAddr['full_address'] = address.trim();
-    if (latitude != null) existingAddr['latitude'] = latitude;
-    if (longitude != null) existingAddr['longitude'] = longitude;
-
-    final payload = <String, dynamic>{
-      'id': shopId,
+    final shopPatch = <String, dynamic>{
       'name': name.trim(),
-      'tagline': tagline.trim(),
-      'description': description.trim(),
-      'address': existingAddr,
-      'business_infos': bizInfos,
-      'additional_infos': addInfos,
+      if (address.trim().isNotEmpty) 'address': address.trim(),
+      if (contactPhone.trim().isNotEmpty) 'phone': contactPhone.trim(),
+      'is_gst_registered': gstRegistered,
+      'gst_number': gstRegistered && (gstNumber ?? '').trim().isNotEmpty
+          ? gstNumber!.trim().toUpperCase()
+          : null,
+      if (latitude != null && longitude != null) ...{
+        'latitude': latitude,
+        'longitude': longitude,
+      },
       if (category != null && category.trim().isNotEmpty)
         'categories': [category.trim()],
-      if (logoUrl != null && logoUrl.trim().isNotEmpty)
-        'logo_url': logoUrl.trim(),
-      if (bannerUrl != null && bannerUrl.trim().isNotEmpty)
-        'banner_url': bannerUrl.trim(),
     };
-
-    await _apiClient.put(ApiEndpoints.shops, data: payload);
+    await _apiClient.patch(
+      ApiEndpoints.shopById(shopId),
+      data: shopPatch,
+    );
+    await _putDigitalStore(shopId, <String, dynamic>{
+      'store_name': name.trim(),
+      if (tagline.trim().isNotEmpty) 'tagline': tagline.trim(),
+      if (description.trim().isNotEmpty) 'description': description.trim(),
+      if (contactEmail.trim().isNotEmpty) 'email': contactEmail.trim(),
+      if (website != null && website.trim().isNotEmpty)
+        'website': website.trim(),
+      if (instagram != null && instagram.trim().isNotEmpty)
+        'instagram': instagram.trim(),
+      if (facebook != null && facebook.trim().isNotEmpty)
+        'facebook': facebook.trim(),
+    });
     return getStoreProfile();
   }
 
@@ -258,13 +241,7 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
   @override
   Future<DigitalStoreProfile> setStoreVisibility(bool visible) async {
     final shopId = _requireShopId();
-    await _apiClient.put(
-      ApiEndpoints.shops,
-      data: <String, dynamic>{
-        'id': shopId,
-        'visible_online': visible,
-      },
-    );
+    await _putDigitalStore(shopId, <String, dynamic>{'is_active': visible});
     return getStoreProfile();
   }
 
@@ -276,34 +253,29 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       throw ArgumentError('Operating hours must include all 7 days.');
     }
     final shopId = _requireShopId();
-    final hourIds = _hourIdsFor(shopId);
+    const dayKeys = {
+      WeekDay.monday: 'mon',
+      WeekDay.tuesday: 'tue',
+      WeekDay.wednesday: 'wed',
+      WeekDay.thursday: 'thu',
+      WeekDay.friday: 'fri',
+      WeekDay.saturday: 'sat',
+      WeekDay.sunday: 'sun',
+    };
+    String fmtHm(TimeOfDay t) =>
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-    for (final h in hours) {
-      final existingId = hourIds[h.day.apiValue];
-      if (h.isOpen) {
-        final payload = <String, dynamic>{
-          'day': h.day.apiValue,
-          'open_at': DigitalStoreDtoMapper.formatApiTime(h.openTime),
-          'close_at': DigitalStoreDtoMapper.formatApiTime(h.closeTime),
-        };
-        if (existingId != null) {
-          await _apiClient.put(
-            '${ApiEndpoints.shops}/operating-hours/$existingId',
-            data: <String, dynamic>{'id': existingId, ...payload},
-          );
-        } else {
-          await _apiClient.post(
-            '${ApiEndpoints.shops}/$shopId/operating-hours',
-            data: payload,
-          );
-        }
-      } else if (existingId != null) {
-        await _apiClient.delete(
-          '${ApiEndpoints.shops}/operating-hours/$existingId',
-        );
-      }
-    }
-
+    final workingHours = <String, dynamic>{
+      for (final h in hours)
+        dayKeys[h.day]!: <String, dynamic>{
+          'open_time': fmtHm(h.openTime),
+          'close_time': fmtHm(h.closeTime),
+          'is_closed': !h.isOpen,
+        },
+    };
+    await _putDigitalStore(shopId, <String, dynamic>{
+      'working_hours': workingHours,
+    });
     return getStoreProfile();
   }
 
@@ -337,9 +309,6 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     }
 
     final shopId = _requireShopId();
-    final pickupId = _pickupDeliveryIdByShop[shopId];
-    final deliveryId = _standardDeliveryIdByShop[shopId];
-
     final pickupPayload = <String, dynamic>{
       'type': 'PICKUP_ONLY',
       'enabled': config.pickupEnabled,
@@ -350,18 +319,6 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       'pricing_model': 'FLAT',
       'radius': config.pickupRadiusKm,
     };
-    if (pickupId != null) {
-      await _apiClient.put(
-        '${ApiEndpoints.shops}/delivery/$pickupId',
-        data: <String, dynamic>{'id': pickupId, ...pickupPayload},
-      );
-    } else {
-      await _apiClient.post(
-        '${ApiEndpoints.shops}/$shopId/delivery',
-        data: pickupPayload,
-      );
-    }
-
     final deliveryPayload = <String, dynamic>{
       'type': 'DELIVERY',
       'enabled': config.deliveryEnabled,
@@ -376,46 +333,27 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       'speed': config.estimatedSpeed,
       'delivery_by': config.deliveryBy.apiValue,
     };
-    if (deliveryId != null) {
-      await _apiClient.put(
-        '${ApiEndpoints.shops}/delivery/$deliveryId',
-        data: <String, dynamic>{'id': deliveryId, ...deliveryPayload},
-      );
-    } else {
-      await _apiClient.post(
-        '${ApiEndpoints.shops}/$shopId/delivery',
-        data: deliveryPayload,
-      );
-    }
-
+    await _putDigitalStore(shopId, <String, dynamic>{
+      'delivery_radius_km': config.maxRadiusKm,
+      'delivery_options': [pickupPayload, deliveryPayload],
+    });
     return getStoreProfile();
   }
 
   @override
   Future<DigitalStoreProfile> updateReturnPolicy(StoreReturnPolicy policy) async {
     final shopId = _requireShopId();
-    final cached = _cachedShopRawByShop[shopId];
-    final existing =
-        (cached != null && cached.isNotEmpty) ? cached : await _fetchRawShop(shopId);
-    final addInfos = _asMap(existing['additional_infos']);
-    addInfos.remove('refund_policy');
-    addInfos['return_policy'] = <String, dynamic>{
-      'type': policy.preset.apiValue,
-      'title': policy.preset.title,
-      'subtitle': policy.preset.subtitle,
-      'details': policy.details,
-      'allow_returns': policy.allowReturns,
-      'is_exchange_only': policy.isExchangeOnly,
-      'updated_at': DateTime.now().toIso8601String(),
-    };
-
-    await _apiClient.put(
-      ApiEndpoints.shops,
-      data: <String, dynamic>{
-        'id': shopId,
-        'additional_infos': addInfos,
+    await _putDigitalStore(shopId, <String, dynamic>{
+      'return_policy': <String, dynamic>{
+        'type': policy.preset.apiValue,
+        'title': policy.preset.title,
+        'subtitle': policy.preset.subtitle,
+        'details': policy.details,
+        'allow_returns': policy.allowReturns,
+        'is_exchange_only': policy.isExchangeOnly,
+        'updated_at': DateTime.now().toIso8601String(),
       },
-    );
+    });
     return getStoreProfile();
   }
 
@@ -424,28 +362,11 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     VacationSettings settings,
   ) async {
     final shopId = _requireShopId();
-    final cached = _cachedShopRawByShop[shopId];
-    final existing =
-        (cached != null && cached.isNotEmpty) ? cached : await _fetchRawShop(shopId);
-    final addInfos = _asMap(existing['additional_infos']);
-    final resumeDate = settings.resumeDate;
-
-    addInfos['vacation_mode'] = settings.enabled;
-    addInfos['vacation_message'] = settings.message;
-    addInfos['vacation_resume_date'] = resumeDate;
-    addInfos['vacation_infos'] = <String, dynamic>{
-      'enabled': settings.enabled,
-      'message': settings.message,
-      'resume_date': resumeDate,
-    };
-
-    await _apiClient.put(
-      ApiEndpoints.shops,
-      data: <String, dynamic>{
-        'id': shopId,
-        'additional_infos': addInfos,
-      },
-    );
+    await _putDigitalStore(shopId, <String, dynamic>{
+      'vacation_mode': settings.enabled,
+      'vacation_message': settings.message,
+      'vacation_resume_date': settings.resumeDate,
+    });
     return getStoreProfile();
   }
 
@@ -456,13 +377,12 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
         'Please type DELETE in uppercase to confirm store deletion request.',
       );
     }
-    final shopId = _requireShopId();
-    await _apiClient.post(
-      '${ApiEndpoints.shops}/$shopId/request-deletion',
-      data: const <String, dynamic>{},
+    throw const ApiException(
+      statusCode: 501,
+      title: 'Not Supported',
+      message:
+          'Store deletion requests are not supported by inventq-shop-service.',
     );
-    final profile = await getStoreProfile();
-    return profile.copyWith(deletionRequested: true, visibleOnline: false);
   }
 
   @override
@@ -471,16 +391,10 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     String query = '',
   }) async {
     final shopId = _requireShopId();
-    final pinnedIds = _pinnedIdsFor(shopId);
-    final res = await _apiClient.get('${ApiEndpoints.shops}/$shopId/announcements');
-    final items = ApiResponseParser.extractList(res)
-        .map((row) {
-          final mapped = DigitalStoreDtoMapper.announcementFromApi(row);
-          if (pinnedIds.contains(mapped.id)) {
-            return mapped.copyWith(isPinned: true);
-          }
-          return mapped;
-        })
+    final res = await _apiClient.get(ApiEndpoints.shopAnnouncements(shopId));
+    final map = ApiResponseParser.extractMap(res);
+    final items = ApiResponseParser.extractList(map?['announcements'] ?? res)
+        .map(DigitalStoreDtoMapper.announcementFromApi)
         .where((item) {
           if (status != null && item.status != status) return false;
           final q = query.trim().toLowerCase();
@@ -529,18 +443,20 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     final cleanImg = (imageUrl?.trim().isNotEmpty ?? false) ? imageUrl!.trim() : null;
 
     final res = await _apiClient.post(
-      '${ApiEndpoints.shops}/$shopId/announcements',
+      ApiEndpoints.shopAnnouncements(shopId),
       data: <String, dynamic>{
-        'type': DigitalStoreDtoMapper.announcementTypeToApi(type),
+        'title': (cleanTitle != null && cleanTitle.length >= 2)
+            ? cleanTitle
+            : (message.trim().length >= 2
+                  ? message.trim().substring(
+                      0,
+                      message.trim().length > 150 ? 150 : message.trim().length,
+                    )
+                  : 'Announcement'),
         'message': message.trim(),
-        'title': ?cleanTitle,
-        'call_to_action': null,
+        'category': DigitalStoreDtoMapper.announcementTypeToApi(type),
         'image_url': ?cleanImg,
-        if (scheduleAt != null) 'schedule_at': scheduleAt.toIso8601String(),
-        if (expireAt != null) 'expire_at': expireAt.toIso8601String(),
         'is_pinned': isPinned,
-        'send_to': 'ALL_FOLLOWED_USERS',
-        'status': DigitalStoreDtoMapper.announcementStatusToApi(status),
       },
     );
     final map = ApiResponseParser.extractMap(res);
@@ -567,30 +483,49 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     final cleanImg = (announcement.imageUrl?.trim().isNotEmpty ?? false)
         ? announcement.imageUrl!.trim()
         : null;
-    final parsedId = int.tryParse(announcement.id) ?? announcement.id;
 
-    final res = await _apiClient.put(
-      '${ApiEndpoints.shops}/$shopId/announcements',
+    final res = await _apiClient.patch(
+      ApiEndpoints.shopAnnouncementById(shopId, announcement.id),
       data: <String, dynamic>{
-        'id': parsedId,
-        'type': DigitalStoreDtoMapper.announcementTypeToApi(announcement.type),
-        'message': announcement.message.trim(),
         'title': ?cleanTitle,
-        'call_to_action': null,
-        'image_url': ?cleanImg,
-        if (announcement.scheduleAt != null)
-          'schedule_at': announcement.scheduleAt!.toIso8601String(),
-        if (announcement.expireAt != null)
-          'expire_at': announcement.expireAt!.toIso8601String(),
+        'message': announcement.message.trim(),
+        'category': DigitalStoreDtoMapper.announcementTypeToApi(announcement.type),
+        'image_url': cleanImg,
         'is_pinned': announcement.isPinned,
-        'status': DigitalStoreDtoMapper.announcementStatusToApi(announcement.status),
-        'send_to': 'ALL_FOLLOWED_USERS',
+        'is_active': announcement.status != StoreAnnouncementStatus.draft,
       },
     );
     final map = ApiResponseParser.extractMap(res);
     if (map == null) return announcement;
     return DigitalStoreDtoMapper.announcementFromApi(map)
         .copyWith(isPinned: announcement.isPinned);
+  }
+
+  Future<StoreAnnouncement> uploadAnnouncementImage({
+    required String shopId,
+    required String announcementId,
+    required String filePath,
+  }) async {
+    final cleanShopId = shopId.trim();
+    final cleanAnnouncementId = announcementId.trim();
+    if (cleanShopId.isEmpty || cleanShopId == 'string') {
+      throw ArgumentError('A valid shopId is required.');
+    }
+    if (cleanAnnouncementId.isEmpty) {
+      throw ArgumentError('A valid announcementId is required.');
+    }
+    final formData = FormData.fromMap({
+      'image': await ApiClient.multipartFileFromPath(filePath),
+    });
+    final res = await _apiClient.postMultipart(
+      ApiEndpoints.shopAnnouncementImage(cleanShopId, cleanAnnouncementId),
+      formData: formData,
+    );
+    final map = ApiResponseParser.extractMap(res);
+    if (map == null) {
+      throw StateError('Unexpected empty response uploading announcement image.');
+    }
+    return DigitalStoreDtoMapper.announcementFromApi(map);
   }
 
   @override
@@ -616,11 +551,9 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       pinnedIds.remove(id);
     }
 
-    final parsedId = int.tryParse(id) ?? id;
-    await _apiClient.put(
-      '${ApiEndpoints.shops}/$shopId/announcements',
+    await _apiClient.patch(
+      ApiEndpoints.shopAnnouncementById(shopId, id),
       data: <String, dynamic>{
-        'id': parsedId,
         'is_pinned': nextPinned,
       },
     );
@@ -638,13 +571,10 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
         'Product must have at least 1 image before being enabled in the Digital Store.',
       );
     }
-    await _apiClient.put(
-      ApiEndpoints.inventory,
-      data: <String, dynamic>{
-        'id': productId,
-        'shop_id': shopId,
-        'visible_online': nextVisible,
-      },
+    await _apiClient.patch(
+      ApiEndpoints.productById(productId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: <String, dynamic>{'is_online': nextVisible},
     );
   }
 
@@ -663,13 +593,10 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
         skipped++;
         continue;
       }
-      await _apiClient.put(
-        ApiEndpoints.inventory,
-        data: <String, dynamic>{
-          'id': pid,
-          'shop_id': shopId,
-          'visible_online': visible,
-        },
+      await _apiClient.patch(
+        ApiEndpoints.productById(pid),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
+        data: <String, dynamic>{'is_online': visible},
       );
       updated++;
     }
@@ -699,38 +626,17 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
 
     _overridesFor(shopId)[productId] = override;
 
-    final detailsList = override.additionalDetails
-        .take(3)
-        .map((d) => d.toJson())
-        .toList();
-    final policyPreset = override.returnPolicyOverride;
-    final policyPayload = policyPreset == null
-        ? null
-        : <String, dynamic>{
-            'type': policyPreset.apiValue,
-            'title': policyPreset.title,
-            'subtitle': policyPreset.subtitle,
-            'details': policyPreset.defaultDetails,
-            'allow_returns': policyPreset.defaultAllowReturns,
-            'is_exchange_only': policyPreset.defaultExchangeOnly,
-          };
-
-    await _apiClient.put(
-      ApiEndpoints.inventory,
-      data: <String, dynamic>{
-        'id': productId,
-        'shop_id': shopId,
-        if (override.visibleOnline != null)
-          'visible_online': override.visibleOnline,
-        if (override.description != null) 'description': override.description,
-        'online_sell_price': override.onlineSellingPrice,
-        'return_policy': policyPayload,
-        'additional_details': detailsList,
-        'additional_infos': <String, dynamic>{
-          'additional_details': detailsList,
-        },
-      },
-    );
+    final patchData = <String, dynamic>{
+      if (override.visibleOnline != null) 'is_online': override.visibleOnline,
+      if (override.description != null) 'description': override.description,
+    };
+    if (patchData.isNotEmpty) {
+      await _apiClient.patch(
+        ApiEndpoints.productById(productId),
+        queryParameters: <String, dynamic>{'shop_id': shopId},
+        data: patchData,
+      );
+    }
   }
 
   @override
@@ -744,7 +650,8 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
       queryParameters: const <String, dynamic>{'limit': 100, 'offset': 0},
     );
     final q = query.trim().toLowerCase();
-    return ApiResponseParser.extractList(res)
+    final map = ApiResponseParser.extractMap(res);
+    return ApiResponseParser.extractList(map?['reviews'] ?? res)
         .map(DigitalStoreDtoMapper.reviewFromApi)
         .where((r) {
           if (exactStars != null && r.rating != exactStars) return false;
@@ -761,16 +668,20 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
   @override
   Future<StoreReviewSummary> getReviewSummary() async {
     final shopId = _requireShopId();
-    try {
-      final res = await _apiClient.get(
-        '${ApiEndpoints.shopReviews(shopId)}/summary',
-      );
-      final map = ApiResponseParser.extractMap(res);
-      if (map != null) {
-        return DigitalStoreDtoMapper.reviewSummaryFromApi(map);
-      }
-    } catch (_) {}
-    final reviews = await getReviews();
+    final res = await _apiClient.get(
+      ApiEndpoints.shopReviews(shopId),
+      queryParameters: const <String, dynamic>{'limit': 100, 'offset': 0},
+    );
+    final map = ApiResponseParser.extractMap(res);
+    if (map != null &&
+        (map.containsKey('average_rating') ||
+            map.containsKey('review_count') ||
+            map.containsKey('star_counts'))) {
+      return DigitalStoreDtoMapper.reviewSummaryFromApi(map);
+    }
+    final reviews = ApiResponseParser.extractList(map?['reviews'] ?? res)
+        .map(DigitalStoreDtoMapper.reviewFromApi)
+        .toList();
     return DigitalStoreDtoMapper.reviewSummaryFromApi(
       const <String, dynamic>{},
       fallbackReviews: reviews,

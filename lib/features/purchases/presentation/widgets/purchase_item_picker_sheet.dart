@@ -58,7 +58,10 @@ Future<SupplierModel?> pickSupplierSheet(
               Expanded(
                 child: FutureBuilder<List<SupplierModel>>(
                   future: ref.read(supplierRepositoryProvider).getSuppliers(
-                        filter: SupplierFilterModel(searchQuery: query),
+                        filter: SupplierFilterModel(
+                          searchQuery: query,
+                          activeOnly: true,
+                        ),
                       ),
                   builder: (_, snap) {
                     if (!snap.hasData) {

@@ -436,6 +436,31 @@ class _ItemsTab extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Flexible(child: Text('Buy: ${_inr.format(item.buyPrice)}', style: AppTypography.bodySmall)),
+                  if (item.sellingPrice > 0) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Builder(
+                        builder: (_) {
+                          final sp = item.sellingPrice;
+                          final spBase = item.gstRate > 0
+                              ? sp / (1 + item.gstRate / 100)
+                              : sp;
+                          final spGst = sp - spBase;
+                          final label = po.isGstRegistered && item.gstRate > 0
+                              ? 'Sell: ${_inr.format(sp)} (${_inr.format(spBase)} + ${_inr.format(spGst)} GST)'
+                              : 'Sell: ${_inr.format(sp)}';
+                          return Text(
+                            label,
+                            textAlign: TextAlign.right,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.success,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                   if (item.landedCostPerUnit > 0) ...[
                     const SizedBox(width: 8),
                     Flexible(

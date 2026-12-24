@@ -324,7 +324,14 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
-      ToastService.success('Successfully imported $importedCount ${widget.entityType.entityLabel.toLowerCase()}.');
+      final isQueued =
+          widget.entityType == ImportEntityType.products ||
+          widget.entityType == ImportEntityType.inventory;
+      ToastService.success(
+        isQueued
+            ? 'Queued $importedCount ${widget.entityType.entityLabel.toLowerCase()} in background (batches of 100). You will receive a live notification and email with results.'
+            : 'Successfully imported $importedCount ${widget.entityType.entityLabel.toLowerCase()}.',
+      );
     } catch (e) {
       if (mounted) {
         setState(() => _errorText = 'Import failed: $e');

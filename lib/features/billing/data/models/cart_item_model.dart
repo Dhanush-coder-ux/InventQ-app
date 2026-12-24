@@ -11,6 +11,8 @@ class CartItemModel {
   final double? mrp;
   final double? costPrice;
   final double productDiscountPercent;
+  final bool productDiscountEnabled;
+  final bool sellAtMrp;
   final DiscountMode lineDiscountMode;
   final double lineDiscountValue;
   final double gstRate;
@@ -45,6 +47,8 @@ class CartItemModel {
     this.mrp,
     this.costPrice,
     this.productDiscountPercent = 0.0,
+    this.productDiscountEnabled = true,
+    this.sellAtMrp = false,
     this.lineDiscountMode = DiscountMode.fixedAmount,
     this.lineDiscountValue = 0.0,
     this.gstRate = 18.0,
@@ -73,11 +77,26 @@ class CartItemModel {
   /// Base price total for this line (Selling price * qty)
   double get baseTotal => price * qty;
 
-  /// Product discount amount
+  /// Whether this item has a product-level offer discount configured
+  bool get hasProductDiscount => productDiscountPercent > 0;
+
+  /// Whether a valid MRP is available to switch to
+  bool get hasMrpOption => mrp != null && mrp! > 0;
+
+  /// Product discount amount (respects ON/OFF toggle and MRP mode)
   double get productDiscountAmount {
+    if (sellAtMrp || !productDiscountEnabled) return 0.0;
     final pct = productDiscountPercent.clamp(0.0, 99.99);
     if (pct <= 0) return 0.0;
     return (baseTotal * (pct / 100.0) * 100).roundToDouble() / 100.0;
+  }
+
+  /// Product discount amount when enabled (used for preview label on OFF chip)
+  double get potentialProductDiscountAmount {
+    final pct = productDiscountPercent.clamp(0.0, 99.99);
+    if (pct <= 0) return 0.0;
+    final baseUnit = (basePrice ?? price);
+    return (baseUnit * qty * (pct / 100.0) * 100).roundToDouble() / 100.0;
   }
 
   /// Line discount amount
@@ -105,7 +124,8 @@ class CartItemModel {
       sellingPrice: price,
       mrp: mrp,
       gstRate: gstRate,
-      productDiscountPercent: productDiscountPercent,
+      productDiscountPercent:
+          (sellAtMrp || !productDiscountEnabled) ? 0.0 : productDiscountPercent,
       lineDiscountMode: lineDiscountMode,
       lineDiscountValue: lineDiscountValue,
       costPrice: costPrice,
@@ -122,6 +142,8 @@ class CartItemModel {
     double? mrp,
     double? costPrice,
     double? productDiscountPercent,
+    bool? productDiscountEnabled,
+    bool? sellAtMrp,
     DiscountMode? lineDiscountMode,
     double? lineDiscountValue,
     double? gstRate,
@@ -156,6 +178,9 @@ class CartItemModel {
       mrp: mrp ?? this.mrp,
       costPrice: costPrice ?? this.costPrice,
       productDiscountPercent: productDiscountPercent ?? this.productDiscountPercent,
+      productDiscountEnabled:
+          productDiscountEnabled ?? this.productDiscountEnabled,
+      sellAtMrp: sellAtMrp ?? this.sellAtMrp,
       lineDiscountMode: lineDiscountMode ?? this.lineDiscountMode,
       lineDiscountValue: lineDiscountValue ?? this.lineDiscountValue,
       gstRate: gstRate ?? this.gstRate,
@@ -192,6 +217,8 @@ class CartItemModel {
     'mrp': mrp,
     'cost_price': costPrice,
     'product_discount_percent': productDiscountPercent,
+    'product_discount_enabled': productDiscountEnabled,
+    'sell_at_mrp': sellAtMrp,
     'line_discount_mode': lineDiscountMode == DiscountMode.percentage ? '%' : '₹',
     'line_discount_value': lineDiscountValue,
     'gst_rate': gstRate,
@@ -223,6 +250,8 @@ class CartItemModel {
     mrp: (json['mrp'] as num?)?.toDouble(),
     costPrice: (json['cost_price'] ?? json['costPrice'] as num?)?.toDouble(),
     productDiscountPercent: (json['product_discount_percent'] as num?)?.toDouble() ?? 0.0,
+    productDiscountEnabled: json['product_discount_enabled'] as bool? ?? true,
+    sellAtMrp: json['sell_at_mrp'] as bool? ?? false,
     lineDiscountMode: json['line_discount_mode'] == '%' ? DiscountMode.percentage : DiscountMode.fixedAmount,
     lineDiscountValue: (json['line_discount_value'] as num?)?.toDouble() ?? 0.0,
     gstRate: (json['gst_rate'] as num?)?.toDouble() ?? 18.0,

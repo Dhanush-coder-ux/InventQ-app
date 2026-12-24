@@ -128,7 +128,7 @@ class _PurchaseOrderFormScreenState
       gstMode: _gstMode,
       isGstRegistered: settings.isGstRegistered,
       paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
-      includeChargesInGrandTotal: true,
+      includeChargesInGrandTotal: false,
     );
 
     setState(() => _submitting = true);
@@ -185,7 +185,7 @@ class _PurchaseOrderFormScreenState
       gstMode: _gstMode,
       isGstRegistered: ref.read(purchaseSettingsProvider).isGstRegistered,
       paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
-      includeChargesInGrandTotal: true,
+      includeChargesInGrandTotal: false,
     );
     final now = DateTime.now();
     final draft = PurchaseLocalDraft(
@@ -239,7 +239,7 @@ class _PurchaseOrderFormScreenState
       gstMode: _gstMode,
       isGstRegistered: settings.isGstRegistered,
       paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
-      includeChargesInGrandTotal: true,
+      includeChargesInGrandTotal: false,
     );
 
     return Scaffold(

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../../data/models/sale_record_model.dart';
 
-class SaleOverviewTab extends StatelessWidget {
+class SaleOverviewTab extends ConsumerWidget {
   final SaleRecordModel sale;
 
   const SaleOverviewTab({super.key, required this.sale});
@@ -42,7 +44,9 @@ class SaleOverviewTab extends StatelessWidget {
       method.trim().toLowerCase().contains('credit');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isGstRegistered =
+        ref.watch(gstConfigProvider).valueOrNull?.isGstRegistered ?? true;
     final customer = sale.customer;
     final totals = sale.calculationInfos;
     final isOnline = sale.origin.toUpperCase() == 'ONLINE';
@@ -363,12 +367,12 @@ class SaleOverviewTab extends StatelessWidget {
                     CurrencyFormatter.format(billedSubtotal),
                     isBold: true,
                   ),
-                if (taxableAmount > 0)
+                if (isGstRegistered && taxableAmount > 0)
                   _summaryRow(
                     'Taxable Base',
                     CurrencyFormatter.format(taxableAmount),
                   ),
-                if (gstAmount > 0)
+                if (isGstRegistered && gstAmount > 0)
                   _summaryRow(
                     'GST Amount (Inclusive)',
                     CurrencyFormatter.format(gstAmount),

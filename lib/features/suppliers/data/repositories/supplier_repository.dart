@@ -13,6 +13,7 @@ abstract class ISupplierRepository {
   Future<SupplierModel?> getSupplierById(String id);
   Future<SupplierModel> createSupplier(SupplierModel supplier);
   Future<SupplierModel> updateSupplier(SupplierModel supplier);
+  Future<SupplierModel> setSupplierActive(String supplierId, bool isActive);
   Future<void> deleteSupplier(String id);
   Future<void> bulkDeleteSuppliers(List<String> ids);
   Future<int> bulkImportSuppliers(List<Map<String, dynamic>> rows);
@@ -425,6 +426,9 @@ class MockSupplierRepository implements ISupplierRepository {
         final end = DateTime(filter.toDate!.year, filter.toDate!.month, filter.toDate!.day, 23, 59, 59);
         result = result.where((s) => !s.createdAt.isAfter(end));
       }
+      if (filter.activeOnly != null) {
+        result = result.where((s) => s.isActive == filter.activeOnly);
+      }
     }
 
     final list = result.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -476,6 +480,19 @@ class MockSupplierRepository implements ISupplierRepository {
     final updated = supplier.copyWith(updatedAt: DateTime.now());
     _suppliers[idx] = updated;
     _syncCustomFieldHasValues();
+    return updated;
+  }
+
+  @override
+  Future<SupplierModel> setSupplierActive(String supplierId, bool isActive) async {
+    await Future.delayed(const Duration(milliseconds: 120));
+    final idx = _suppliers.indexWhere((s) => s.id == supplierId);
+    if (idx == -1) throw StateError('Supplier not found');
+    final updated = _suppliers[idx].copyWith(
+      isActive: isActive,
+      updatedAt: DateTime.now(),
+    );
+    _suppliers[idx] = updated;
     return updated;
   }
 

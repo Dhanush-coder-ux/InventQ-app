@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/utils/device_file_ops.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../data/providers/notification_providers.dart';
@@ -100,7 +102,37 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       ),
     );
     if (confirmed == true) {
-      await notifier.clearAll();
+      try {
+        await notifier.clearAll();
+        if (mounted) {
+          ToastService.success('All notifications cleared permanently');
+        }
+      } catch (error) {
+        if (mounted) {
+          ToastService.error('Failed to clear notifications: $error');
+        }
+      }
+    }
+  }
+
+  Future<void> _downloadExportFile(AppNotificationItem item) async {
+    final url = item.downloadUrl;
+    if (url == null || url.isEmpty) return;
+    final filename = item.downloadFilename ?? 'export.xlsx';
+    try {
+      final api = ref.read(apiClientProvider);
+      final bytes = await api.downloadBytes(url, method: 'GET');
+      await DeviceFileOps.shareBytes(
+        fileName: filename,
+        bytes: bytes,
+        mimeType: filename.toLowerCase().endsWith('.csv')
+            ? 'text/csv'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        subject: filename,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ToastService.error('Failed to download export file: $error');
     }
   }
 
@@ -139,6 +171,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
               onPressed: () async {
                 try {
                   await notifier.markAllAsRead();
+                  if (!context.mounted) return;
+                  ToastService.success('All notifications marked as read');
                 } catch (error) {
                   if (!context.mounted) return;
                   ToastService.error('Could not mark notifications as read: $error');
@@ -146,7 +180,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
               },
               child: const Text('Mark all read'),
             ),
-          if (!isLiveMode && allNotifications.isNotEmpty)
+          if (allNotifications.isNotEmpty)
             IconButton(
               tooltip: 'Clear all',
               icon: const Icon(Icons.delete_sweep_outlined),
@@ -314,24 +348,32 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                                                 shape: BoxShape.circle,
                                               ),
                                             ),
-                                          if (!isLiveMode)
-                                            IconButton(
-                                              tooltip: 'Delete notification',
-                                              padding: EdgeInsets.zero,
-                                              constraints: const BoxConstraints(
-                                                minWidth: 28,
-                                                minHeight: 28,
-                                              ),
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              icon: Icon(
-                                                Icons.close_rounded,
-                                                size: 16,
-                                                color: AppColors.textMuted,
-                                              ),
-                                              onPressed: () => notifier
-                                                  .deleteNotification(item.id),
+                                          IconButton(
+                                            tooltip: 'Delete notification',
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 28,
+                                              minHeight: 28,
                                             ),
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: Icon(
+                                              Icons.close_rounded,
+                                              size: 16,
+                                              color: AppColors.textMuted,
+                                            ),
+                                            onPressed: () async {
+                                              try {
+                                                await notifier
+                                                    .deleteNotification(item.id);
+                                              } catch (error) {
+                                                if (!context.mounted) return;
+                                                ToastService.error(
+                                                  'Could not delete notification: $error',
+                                                );
+                                              }
+                                            },
+                                          ),
                                         ],
                                       ),
                                       const SizedBox(height: 2),
@@ -339,6 +381,33 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                                         item.message,
                                         style: AppTypography.bodySmall,
                                       ),
+                                      if (item.downloadUrl != null &&
+                                          item.downloadUrl!.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        FilledButton.icon(
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: AppColors.primary,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize:
+                                                MaterialTapTargetSize
+                                                    .shrinkWrap,
+                                          ),
+                                          onPressed: () =>
+                                              _downloadExportFile(item),
+                                          icon: const Icon(
+                                            Icons.download_rounded,
+                                            size: 15,
+                                          ),
+                                          label: Text(
+                                            'Download ${item.downloadFilename ?? 'export.xlsx'}',
+                                            style: const TextStyle(fontSize: 12),
+                                          ),
+                                        ),
+                                      ],
                                       const SizedBox(height: 4),
                                       Text(
                                         _formatTime(item.createdAt),

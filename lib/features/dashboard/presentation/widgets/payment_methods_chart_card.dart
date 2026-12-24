@@ -59,14 +59,19 @@ class _PaymentMethodsChartCardState extends State<PaymentMethodsChartCard> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Sales by Payment',
-                  style: AppTypography.h4.copyWith(
-                    color: _titleColor,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    'Sales by Payment',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.h4.copyWith(
+                      color: _titleColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                if (widget.paymentMethods.isNotEmpty)
+                if (widget.paymentMethods.isNotEmpty) ...[
+                  const SizedBox(width: 8),
                   Text(
                     CurrencyFormatter.formatShort(totalAmount),
                     style: AppTypography.monoBold.copyWith(
@@ -74,6 +79,7 @@ class _PaymentMethodsChartCardState extends State<PaymentMethodsChartCard> {
                       fontSize: 12,
                     ),
                   ),
+                ],
               ],
             ),
           ),

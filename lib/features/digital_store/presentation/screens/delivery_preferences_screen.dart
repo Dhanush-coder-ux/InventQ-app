@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/digital_store_model.dart';
 import '../../data/providers/digital_store_providers.dart';
+import '../widgets/delivery_samples.dart';
 
 class DeliveryPreferencesScreen extends ConsumerStatefulWidget {
   const DeliveryPreferencesScreen({super.key});
@@ -271,6 +272,7 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                                   onChanged: (_) => setState(() {}),
                                   decoration: const InputDecoration(
                                     labelText: 'Base Distance (km)',
+                                    helperText: 'Use km. Enter 0.5 for 500 m.',
                                   ),
                                 ),
                               ),
@@ -293,8 +295,17 @@ class _DeliveryPreferencesScreenState extends ConsumerState<DeliveryPreferencesS
                             keyboardType: TextInputType.number,
                             onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
-                              labelText: 'Extra Fee per Step (₹)',
+                              labelText: 'Fee per extra step (₹)',
+                              helperText: 'Charged once per started distance step',
                             ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          DeliverySamples(
+                            base: previewConfig.baseDistanceKm,
+                            step: previewConfig.extraDistanceStepKm,
+                            fee: previewConfig.baseCharge,
+                            extra: previewConfig.extraChargePerStep,
+                            radius: previewConfig.maxRadiusKm,
                           ),
                         ],
                         const SizedBox(height: AppSpacing.md),

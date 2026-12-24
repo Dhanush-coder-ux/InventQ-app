@@ -96,21 +96,17 @@ void main() {
     );
 
     test(
-      'manual analytics sync returns 503 without contacting the Gateway',
+      'manual analytics sync posts to /automations/jobs/analytics-sync',
       () async {
+        RequestOptions? captured;
         final repo = _buildRepo((request) async {
-          fail('Unexpected analytics sync request: ${request.path}');
+          captured = request;
+          return _json({'queued': true});
         });
-        await expectLater(
-          repo.syncDashboard(shopId: 'shop_1'),
-          throwsA(
-            isA<ApiException>().having(
-              (error) => error.statusCode,
-              'status',
-              503,
-            ),
-          ),
-        );
+        await repo.syncDashboard(shopId: 'shop_1');
+        expect(captured?.method, 'POST');
+        expect(captured?.path, '/automations/jobs/analytics-sync');
+        expect(captured?.queryParameters['shop_id'], 'shop_1');
       },
     );
     test(

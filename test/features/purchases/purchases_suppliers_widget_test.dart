@@ -45,7 +45,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Supplier name is required'), findsOneWidget);
-    expect(find.text('Mobile number is required'), findsOneWidget);
+    expect(find.text('Provide either a mobile number or an email address'), findsOneWidget);
   });
 
   testWidgets('SupplierDetailScreen displays General Info, Purchases, and Payment Ledger tabs',
@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ADJUSTED'), findsOneWidget);
-    expect(find.text('PRET-001'), findsOneWidget);
+    expect(find.textContaining('PRET-001'), findsOneWidget);
   });
 
   testWidgets('SupplierRecordPaymentSheet prevents overpayment above invoice balance',

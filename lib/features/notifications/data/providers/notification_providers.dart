@@ -23,6 +23,10 @@ class AppNotificationItem {
   final String? orderId;
   final String? returnRequestId;
   final String origin; // 'ONLINE' | 'SYSTEM'
+  final String? eventType;
+  final String? downloadUrl;
+  final String? downloadFilename;
+  final int failedCount;
 
   const AppNotificationItem({
     required this.id,
@@ -34,6 +38,10 @@ class AppNotificationItem {
     this.orderId,
     this.returnRequestId,
     this.origin = 'ONLINE',
+    this.eventType,
+    this.downloadUrl,
+    this.downloadFilename,
+    this.failedCount = 0,
   });
 
   AppNotificationItem copyWith({bool? isRead}) {
@@ -47,6 +55,10 @@ class AppNotificationItem {
       orderId: orderId,
       returnRequestId: returnRequestId,
       origin: origin,
+      eventType: eventType,
+      downloadUrl: downloadUrl,
+      downloadFilename: downloadFilename,
+      failedCount: failedCount,
     );
   }
 }
@@ -340,21 +352,17 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
     final repo = _repository;
     final uid = _effectiveUserId;
     if (repo != null && uid.isNotEmpty) {
-      try {
-        await repo.markAllAsRead(userId: uid, shopId: _shopId);
-      } finally {
-        await refresh();
-      }
-    } else if (repo == null) {
-      state = [for (final n in state) n.copyWith(isRead: true)];
+      await repo.markAllAsRead(userId: uid, shopId: _shopId);
+      if (_disposed) return;
     }
+    state = [for (final n in state) n.copyWith(isRead: true)];
   }
 
   Future<void> deleteNotification(String id) async {
     final repo = _repository;
     if (repo != null) {
       await repo.deleteNotification(id);
-      return;
+      if (_disposed) return;
     }
     state = state.where((n) => n.id != id).toList();
   }
@@ -364,9 +372,9 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
     final uid = _effectiveUserId;
     if (repo != null && uid.isNotEmpty) {
       await repo.clearAll(userId: uid, shopId: _shopId);
-    } else if (repo == null) {
-      state = const [];
+      if (_disposed) return;
     }
+    state = const [];
   }
 
   @override

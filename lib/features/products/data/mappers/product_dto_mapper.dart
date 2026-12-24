@@ -195,6 +195,23 @@ class ProductDtoMapper {
     final createdAt = _toDateTimeOrNull(raw['created_at']) ?? DateTime.now();
     final updatedAt = _toDateTimeOrNull(raw['updated_at']) ?? createdAt;
 
+    final rawGstType = (inventory['gst_type'] ??
+            raw['gst_type'] ??
+            _asMap(raw['pricing_infos'])['gst_type'] ??
+            '')
+        .toString()
+        .trim()
+        .toUpperCase();
+    final buyPriceTaxInclusive =
+        _toBool(
+          inventory['buy_price_tax_inclusive'] ??
+              raw['buy_price_tax_inclusive'] ??
+              raw['cost_price_tax_inclusive'] ??
+              _asMap(raw['pricing_infos'])['buy_price_tax_inclusive'] ??
+              _asMap(raw['pricing_infos'])['cost_price_tax_inclusive'],
+        ) ??
+        (rawGstType == 'EXCLUSIVE' ? false : true);
+
     return ProductModel(
       id: id,
       name: name,
@@ -212,7 +229,7 @@ class ProductDtoMapper {
       onlineSellingPrice: onlineSellingPrice,
       costPrice: costPrice,
       costPriceIsDefault: suppliedCost == null,
-      buyPriceTaxInclusive: false,
+      buyPriceTaxInclusive: buyPriceTaxInclusive,
       gstRate: gstRate,
       discountType: discountType,
       discountPercent: discountPercent,
@@ -282,6 +299,7 @@ class ProductDtoMapper {
       if ((p.location ?? '').trim().isNotEmpty)
         'storage_location': p.location!.trim(),
       if (!p.trackStock) 'buy_price': p.costPrice,
+      if (!p.trackStock) 'buy_price_tax_inclusive': p.buyPriceTaxInclusive,
       if (!p.trackStock) 'cost_to_make': p.costPrice,
       if (!p.trackStock &&
           !isVariant &&
@@ -323,6 +341,7 @@ class ProductDtoMapper {
       if ((p.location ?? '').trim().isNotEmpty)
         'storage_location': p.location!.trim(),
       if (!p.trackStock) 'buy_price': p.costPrice,
+      if (!p.trackStock) 'buy_price_tax_inclusive': p.buyPriceTaxInclusive,
       if (!p.trackStock) 'cost_to_make': p.costPrice,
       if (!p.trackStock &&
           !(p.hasVariants && p.variants.isNotEmpty) &&

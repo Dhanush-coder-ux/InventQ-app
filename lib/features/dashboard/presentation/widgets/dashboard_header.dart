@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -89,20 +90,7 @@ class DashboardHeader extends ConsumerWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
 
-              IconButton(
-                icon: const Icon(Icons.sync_rounded, size: 20),
-                color: AppColors.primary,
-                tooltip: 'Refresh analytics',
-                onPressed: () =>
-                    ref.read(dashboardControllerProvider.notifier).refresh(),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surfaceSubtle,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    side: BorderSide(color: AppColors.borderLight),
-                  ),
-                ),
-              ),
+              const _SyncAnalyticsButton(),
               const SizedBox(width: AppSpacing.xs),
 
               // Refresh action button
@@ -252,6 +240,68 @@ class DashboardHeader extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SyncAnalyticsButton extends ConsumerStatefulWidget {
+  const _SyncAnalyticsButton();
+
+  @override
+  ConsumerState<_SyncAnalyticsButton> createState() =>
+      _SyncAnalyticsButtonState();
+}
+
+class _SyncAnalyticsButtonState extends ConsumerState<_SyncAnalyticsButton> {
+  bool _syncing = false;
+
+  Future<void> _handleSync() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      await ref.read(dashboardControllerProvider.notifier).sync();
+      if (!mounted) return;
+      ToastService.success(
+        'Analytics sync started. Syncing this shop\'s analytics in the background.',
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ToastService.error(
+        e.message.isNotEmpty ? e.message : 'Failed to sync analytics.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ToastService.error('Failed to sync analytics.');
+    } finally {
+      if (mounted) {
+        setState(() => _syncing = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: _syncing
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.primary,
+              ),
+            )
+          : const Icon(Icons.sync_rounded, size: 20),
+      color: AppColors.primary,
+      tooltip: _syncing ? 'Syncing analytics...' : 'Sync Analytics',
+      onPressed: _syncing ? null : _handleSync,
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.surfaceSubtle,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          side: BorderSide(color: AppColors.borderLight),
+        ),
       ),
     );
   }

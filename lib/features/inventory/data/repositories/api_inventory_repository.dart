@@ -329,6 +329,7 @@ class ApiInventoryRepository implements IInventoryRepository {
     if (rows.isEmpty) return 0;
     final shopId = _requireShopId();
     final items = <Map<String, dynamic>>[];
+    final rowNumbers = <int>[];
 
     double parseNum(dynamic raw, [double fallback = 0.0]) {
       if (raw == null) return fallback;
@@ -337,50 +338,60 @@ class ApiInventoryRepository implements IInventoryRepository {
       return double.tryParse(cleaned) ?? fallback;
     }
 
-    for (final row in rows) {
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
       final name = '${row['name'] ?? row['Name'] ?? row['product_name'] ?? ''}'.trim();
       final productId = '${row['product_id'] ?? ''}'.trim();
       if (name.isEmpty && productId.isEmpty) continue;
 
       final category = '${row['category'] ?? row['Category'] ?? 'general'}'.trim();
-      final brand = '${row['brand'] ?? row['Brand'] ?? 'GEN'}'.trim();
+      final brand = '${row['brand'] ?? row['Brand'] ?? ''}'.trim();
       final unit = '${row['unit'] ?? row['Unit'] ?? 'pcs'}'.trim();
       final storage = '${row['storage_location'] ?? row['location'] ?? ''}'.trim();
       final mrpRaw = row['mrp'] ?? row['MRP'];
-      final qtyRaw = row['qty'] ?? row['opening_stock'] ?? row['stock_qty'] ?? 0;
+      final rawTracked = row['have_tracking'] ?? row['track_stock'];
+      final isTracked = rawTracked == null
+          ? true
+          : !const {'false', '0', 'no', 'n'}.contains('$rawTracked'.trim().toLowerCase());
+      final qtyRaw = row['qty'] ?? row['opening_stock'] ?? row['stock_qty'] ?? row['stocks'];
+      final hasQty = qtyRaw != null && '$qtyRaw'.trim().isNotEmpty;
+      final hasLimitedStock = !isTracked && hasQty && double.tryParse('$qtyRaw'.replaceAll(',', '').trim()) != null;
 
       items.add(<String, dynamic>{
         if (productId.isNotEmpty) 'product_id': productId,
         if (name.isNotEmpty) 'name': name,
-        'brand': brand.isEmpty ? 'GEN' : brand,
+        if (brand.isNotEmpty) 'brand': brand,
         'category': category.isEmpty ? 'general' : category,
         'unit': unit.isEmpty ? 'pcs' : unit,
         if (mrpRaw != null && '$mrpRaw'.trim().isNotEmpty) 'mrp': parseNum(mrpRaw),
-        'product_type': 'SIMPLE',
-        'have_tracking': true,
         'gst_percent': parseNum(row['gst_percent'] ?? row['gst'] ?? row['tax_rate']),
-        'qty': parseNum(qtyRaw),
+        'have_tracking': isTracked,
+        if (!isTracked) ...{
+          'not_tracked_type': hasLimitedStock ? 'LIMITED' : 'UNLIMITED',
+          if (hasLimitedStock) 'qty': parseNum(qtyRaw),
+        } else
+          'qty': parseNum(qtyRaw),
         'buy_price': parseNum(row['buy_price'] ?? row['cost_price']),
         'offline_sell_price': parseNum(row['offline_sell_price'] ?? row['sell_price']),
         'offline_rop': parseNum(row['offline_rop'] ?? row['reorder_point']).round(),
         if (storage.isNotEmpty) 'storage_location': storage,
       });
+      rowNumbers.add(i + 2);
     }
 
     if (items.isEmpty) return 0;
 
-    final raw = await _apiClient.post(
-      ApiEndpoints.inventoryBulkImport,
+    await _apiClient.post(
+      ApiEndpoints.automationImport,
       data: <String, dynamic>{
+        'service': 'inventory',
         'shop_id': shopId,
         'completed': false,
         'items': items,
+        'row_numbers': rowNumbers,
       },
       options: Options(headers: {'X-Idempotency-Key': _newIdempotencyKey()}),
     );
-    final map = ApiResponseParser.extractMap(raw);
-    final imported = map?['imported_count'] ?? map?['count'];
-    if (imported is num) return imported.toInt();
     return items.length;
   }
 }

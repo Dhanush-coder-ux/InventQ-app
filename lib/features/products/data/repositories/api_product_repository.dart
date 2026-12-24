@@ -371,24 +371,19 @@ class ApiProductRepository implements IProductRepository {
 
   @override
   Future<bool> deleteProduct(String id) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Deleting products is not supported by the inventq-product-service API.',
+    final shopId = _requireShopId();
+    await _apiClient.delete(
+      ApiEndpoints.productById(id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
+    return true;
   }
 
   @override
   Future<void> bulkDeleteProducts(List<String> ids) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Bulk product deletion is not supported by the inventq-product-service API.',
-    );
+    for (final id in ids) {
+      await deleteProduct(id);
+    }
   }
 
   @override
@@ -431,7 +426,9 @@ class ApiProductRepository implements IProductRepository {
     await _ensureCatalogMetadataLoaded(shopId);
 
     final items = <Map<String, dynamic>>[];
-    for (final row in rows) {
+    final rowNumbers = <int>[];
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
       final name = '${row['name'] ?? row['Name'] ?? row['product_name'] ?? ''}'
           .trim();
       if (name.isEmpty) continue;
@@ -457,11 +454,11 @@ class ApiProductRepository implements IProductRepository {
             '${row['sell_price'] ?? row['selling_price'] ?? row['Selling Price'] ?? 0}',
           ) ??
           0.0;
-      final buyPrice =
-          double.tryParse(
-            '${row['buy_price'] ?? row['cost_price'] ?? row['Cost Price'] ?? 0}',
-          ) ??
-          0.0;
+      final buyPriceRaw =
+          row['buy_price'] ?? row['cost_price'] ?? row['Cost Price'];
+      final buyPrice = buyPriceRaw != null && '$buyPriceRaw'.trim().isNotEmpty
+          ? double.tryParse('$buyPriceRaw')
+          : null;
       final gst =
           double.tryParse(
             '${row['gst'] ?? row['gst_rate'] ?? row['GST %'] ?? 0}'.replaceAll(
@@ -470,11 +467,15 @@ class ApiProductRepository implements IProductRepository {
             ),
           ) ??
           0.0;
-      final openingStock =
-          double.tryParse(
-            '${row['opening_stock'] ?? row['stock'] ?? row['Stock'] ?? 0}',
-          ) ??
-          0.0;
+      final rawTracked = row['have_tracking'] ?? row['track_stock'];
+      final isTracked = rawTracked == null
+          ? true
+          : !const {'false', '0', 'no', 'n'}.contains('$rawTracked'.trim().toLowerCase());
+      final rawStocks = row['opening_stock'] ?? row['stocks'] ?? row['stock'] ?? row['Stock'];
+      final parsedStocks = rawStocks != null && '$rawStocks'.trim().isNotEmpty
+          ? double.tryParse('$rawStocks')
+          : null;
+      final hasLimitedStock = !isTracked && parsedStocks != null;
       final parsedMrp = double.tryParse('${row['mrp'] ?? row['MRP'] ?? ''}');
       final effectiveMrp = (parsedMrp == null || parsedMrp <= 0)
           ? (sellPrice > 0 ? sellPrice : null)
@@ -482,25 +483,23 @@ class ApiProductRepository implements IProductRepository {
 
       items.add(<String, dynamic>{
         'name': name,
-        'brand': '${row['brand'] ?? row['Brand'] ?? ''}'.trim(),
+        if ('${row['brand'] ?? row['Brand'] ?? ''}'.trim().isNotEmpty)
+          'brand': '${row['brand'] ?? row['Brand'] ?? ''}'.trim(),
         'category': categoryCode,
         'unit': unitCode,
-        'description': '${row['description'] ?? row['Description'] ?? name}'
-            .trim(),
-        'mrp': effectiveMrp,
-        'product_type': 'SIMPLE',
-        'have_tracking': true,
+        if ('${row['description'] ?? row['Description'] ?? ''}'.trim().isNotEmpty)
+          'description': '${row['description'] ?? row['Description']}'.trim(),
+        'mrp': ?effectiveMrp,
+        if (!isTracked && buyPrice != null) 'buy_price': buyPrice,
+        'sell_price': sellPrice,
         'gst_percent': gst,
-        'qty': openingStock.round(),
-        'buy_price': buyPrice,
-        'offline_sell_price': sellPrice,
-        'offline_rop':
-            (double.tryParse(
-                      '${row['reorder_point'] ?? row['Reorder Point'] ?? 5}',
-                    ) ??
-                    5)
-                .round(),
+        'have_tracking': isTracked,
+        if (!isTracked) ...{
+          'not_tracked_type': hasLimitedStock ? 'LIMITED' : 'UNLIMITED',
+          if (hasLimitedStock) 'stock_qty': parsedStocks,
+        },
       });
+      rowNumbers.add(i + 2);
     }
 
     if (items.isEmpty) {
@@ -509,13 +508,16 @@ class ApiProductRepository implements IProductRepository {
       );
     }
 
-    final raw = await _apiClient.post(
-      ApiEndpoints.inventoryBulkImport,
-      data: <String, dynamic>{'shop_id': shopId, 'items': items},
+    await _apiClient.post(
+      ApiEndpoints.automationImport,
+      data: <String, dynamic>{
+        'service': 'product',
+        'shop_id': shopId,
+        'items': items,
+        'row_numbers': rowNumbers,
+        'completed': false,
+      },
     );
-    final map = ApiResponseParser.extractMap(raw);
-    final imported = map?['imported_count'];
-    if (imported is num) return imported.toInt();
     return items.length;
   }
 

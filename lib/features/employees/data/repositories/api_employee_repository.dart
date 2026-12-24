@@ -276,24 +276,56 @@ class ApiEmployeeRepository implements IEmployeeRepository {
   }
 
   @override
+  Future<EmployeeModel> setEmployeeActive(String employeeId, bool isActive) async {
+    final shopId = _requireShopId();
+    final shopName = _shopName();
+    final existing = await getEmployeeById(employeeId);
+    if (!isActive && existing != null && existing.role == EmployeeRole.owner) {
+      throw StateError('The shop owner account cannot be deactivated.');
+    }
+    final response = await _apiClient.patch(
+      ApiEndpoints.employeeById(employeeId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: <String, dynamic>{'is_active': isActive},
+    );
+    final map = ApiResponseParser.extractMap(response);
+    if (map == null) {
+      final refreshed = await getEmployeeById(employeeId);
+      if (refreshed != null) return refreshed;
+      throw StateError('Invalid employee status response from server.');
+    }
+    return EmployeeDtoMapper.fromApi(
+      map,
+      fallbackShopId: shopId,
+      fallbackShopName: shopName,
+    );
+  }
+
+  @override
   Future<void> deleteEmployee(String id) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Permanent employee deletion is not supported by the backend. Deactivate the employee instead.',
+    final shopId = _requireShopId();
+    await _apiClient.delete(
+      ApiEndpoints.employeeById(id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
   }
 
   @override
   Future<BulkDeleteResult> bulkDeleteEmployees(List<String> ids) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Bulk employee deletion is not supported by the backend. Deactivate employees individually instead.',
+    var deleted = 0;
+    final errors = <String>[];
+    for (final id in ids) {
+      try {
+        await deleteEmployee(id);
+        deleted++;
+      } catch (e) {
+        errors.add('$id: $e');
+      }
+    }
+    return (
+      deletedCount: deleted,
+      failedCount: errors.length,
+      errors: errors,
     );
   }
 

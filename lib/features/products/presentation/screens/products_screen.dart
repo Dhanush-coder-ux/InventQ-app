@@ -188,7 +188,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 } else {
                   BackendExportSheet.show(
                     context,
-                    servicePath: '/products',
+                    servicePath: '/inventory',
                     title: 'Export Products',
                     filters: {
                       if (filter.query.trim().isNotEmpty)
@@ -497,7 +497,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         }),
                         onTap: () => context.push('/products/${product.id}'),
                         onEdit: () => context.push('/products/${product.id}/edit'),
-                        onDelete: isDemo ? () => _confirmDelete(product) : null,
+                        onDelete: () => _confirmDelete(product),
                       );
                     },
                   ),

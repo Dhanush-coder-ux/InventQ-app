@@ -25,6 +25,8 @@ abstract class ICustomerRepository {
 
   Future<CustomerModel> updateCustomer(CustomerModel customer);
 
+  Future<CustomerModel> setCustomerActive(String customerId, bool isActive);
+
   Future<void> deleteCustomer(String id);
 
   Future<void> bulkDeleteCustomers(List<String> ids);
@@ -525,6 +527,16 @@ class MockCustomerRepository implements ICustomerRepository {
     }
     _customers[idx] = customer;
     return customer;
+  }
+
+  @override
+  Future<CustomerModel> setCustomerActive(String customerId, bool isActive) async {
+    await Future.delayed(const Duration(milliseconds: 30));
+    final idx = _customers.indexWhere((c) => c.id == customerId);
+    if (idx == -1) throw StateError('Customer not found');
+    final updated = _customers[idx].copyWith(isActive: isActive);
+    _customers[idx] = updated;
+    return updated;
   }
 
   @override

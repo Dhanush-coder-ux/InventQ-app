@@ -620,7 +620,7 @@ class _SupplierCard extends ConsumerWidget {
                     Text('Outstanding Payable', style: AppTypography.caption),
                     const SizedBox(height: 2),
                     Text(
-                      supplier.hasOutstanding ? _inr.format(supplier.outstanding) : 'Cleared',
+                      _inr.format(supplier.outstanding),
                       style: AppTypography.monoBold.copyWith(
                         color: supplier.hasOutstanding ? AppColors.error : AppColors.success,
                       ),
@@ -633,9 +633,13 @@ class _SupplierCard extends ConsumerWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     TextButton.icon(
-                      onPressed: () => context.push('/purchases/add?supplierId=${supplier.id}'),
+                      onPressed: supplier.isActive
+                          ? () => context.push(
+                              '/purchases/add?supplierId=${supplier.id}',
+                            )
+                          : null,
                       icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
-                      label: const Text('Purchase'),
+                      label: Text(supplier.isActive ? 'Purchase' : 'Inactive'),
                     ),
                     if (supplier.hasOutstanding)
                       TextButton.icon(

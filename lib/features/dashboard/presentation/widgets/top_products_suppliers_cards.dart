@@ -387,31 +387,38 @@ class TopSuppliersCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                CurrencyFormatter.format(s.totalVolume),
-                                style: AppTypography.caption.copyWith(
-                                  color: _titleColor,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
+                          Flexible(
+                            fit: FlexFit.loose,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  CurrencyFormatter.format(s.totalVolume),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.caption.copyWith(
+                                    color: _titleColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                s.pendingDues > 0
-                                    ? '${s.purchasesCount} buys · Due ${CurrencyFormatter.formatShort(s.pendingDues)}'
-                                    : '${s.purchasesCount} buys · Settled',
-                                style: AppTypography.caption.copyWith(
-                                  color: s.pendingDues > 0
-                                      ? const Color(0xFFD69A35)
-                                      : _profitColor,
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 10.5,
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.pendingDues > 0
+                                      ? '${s.purchasesCount} buys · Due ${CurrencyFormatter.formatShort(s.pendingDues)}'
+                                      : '${s.purchasesCount} buys · Settled',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.caption.copyWith(
+                                    color: s.pendingDues > 0
+                                        ? const Color(0xFFD69A35)
+                                        : _profitColor,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 10.5,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ),

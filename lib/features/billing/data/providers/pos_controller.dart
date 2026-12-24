@@ -466,6 +466,55 @@ class PosController extends StateNotifier<PosState> {
     }
   }
 
+  /// Toggles a cart line between its default Sell Price and MRP in 1 click.
+  /// Switching to MRP automatically disables the product offer discount;
+  /// switching back to Sell Price re-enables the product offer discount.
+  void toggleItemSellAtMrp(String id) {
+    final current = List<CartItemModel>.from(state.items);
+    final idx = current.indexWhere((i) => i.id == id);
+    if (idx == -1) return;
+    final item = current[idx];
+    final mrp = item.mrp;
+    if (mrp == null || mrp <= 0) return;
+
+    final nextSellAtMrp = !item.sellAtMrp;
+    final baseUnitPrice = item.basePrice ?? item.price;
+    final factor = item.unitFactor > 0 ? item.unitFactor : 1.0;
+    final nextPrice = nextSellAtMrp ? mrp * factor : baseUnitPrice * factor;
+
+    final updated = item.copyWith(
+      basePrice: baseUnitPrice,
+      price: ((nextPrice * 1000000).roundToDouble()) / 1000000.0,
+      sellAtMrp: nextSellAtMrp,
+      productDiscountEnabled: !nextSellAtMrp,
+    );
+    current[idx] = updated;
+    _updateStateWithAutoPayment(current, clearError: true);
+    unawaited(_syncCartAdd(updated));
+  }
+
+  /// Turns the product-level offer discount (from Add Product) ON or OFF.
+  void toggleItemProductDiscount(String id) {
+    final current = List<CartItemModel>.from(state.items);
+    final idx = current.indexWhere((i) => i.id == id);
+    if (idx == -1) return;
+    final item = current[idx];
+    if (!item.hasProductDiscount) return;
+
+    final nextEnabled = item.sellAtMrp ? true : !item.productDiscountEnabled;
+    final baseUnitPrice = item.basePrice ?? item.price;
+    final factor = item.unitFactor > 0 ? item.unitFactor : 1.0;
+    final updated = item.copyWith(
+      basePrice: baseUnitPrice,
+      price: item.sellAtMrp ? baseUnitPrice * factor : item.price,
+      sellAtMrp: false,
+      productDiscountEnabled: nextEnabled,
+    );
+    current[idx] = updated;
+    _updateStateWithAutoPayment(current, clearError: true);
+    unawaited(_syncCartAdd(updated));
+  }
+
   void removeItem(String id) {
     final removed = state.items.cast<CartItemModel?>().firstWhere(
       (i) => i?.id == id,

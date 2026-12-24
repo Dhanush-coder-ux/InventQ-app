@@ -72,6 +72,9 @@ class ApiSupplierRepository implements ISupplierRepository {
       } else if (filter.status == SupplierStatusFilter.cleared) {
         result = result.where((s) => !s.hasOutstanding);
       }
+      if (filter.activeOnly != null) {
+        result = result.where((s) => s.isActive == filter.activeOnly);
+      }
       if (filter.type != null) {
         result = result.where((s) => s.type == filter.type);
       }
@@ -277,25 +280,34 @@ class ApiSupplierRepository implements ISupplierRepository {
   }
 
   @override
+  Future<SupplierModel> setSupplierActive(String supplierId, bool isActive) async {
+    final shopId = _requireShopId();
+    await _apiClient.patch(
+      ApiEndpoints.supplierById(supplierId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: <String, dynamic>{'is_active': isActive},
+    );
+    final refreshed = await getSupplierById(supplierId);
+    if (refreshed == null) {
+      throw StateError('Supplier not found after status update: $supplierId');
+    }
+    return refreshed;
+  }
+
+  @override
   Future<void> deleteSupplier(String id) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Deleting suppliers is not supported by the backend. Deactivate the supplier instead.',
+    final shopId = _requireShopId();
+    await _apiClient.delete(
+      ApiEndpoints.supplierById(id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
   }
 
   @override
   Future<void> bulkDeleteSuppliers(List<String> ids) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Bulk deleting suppliers is not supported by the backend. Deactivate suppliers individually instead.',
-    );
+    for (final id in ids) {
+      await deleteSupplier(id);
+    }
   }
 
   @override

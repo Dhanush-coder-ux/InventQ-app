@@ -414,7 +414,7 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
       gstMode: GstPricingMode.exclusive,
       isGstRegistered: ref.read(purchaseSettingsProvider).isGstRegistered,
       paidAmount: double.tryParse(_paidAmountCtrl.text.trim()) ?? 0.0,
-      includeChargesInGrandTotal: true,
+      includeChargesInGrandTotal: false,
     );
 
     setState(() => _submitting = true);

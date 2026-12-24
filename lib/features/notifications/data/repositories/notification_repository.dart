@@ -103,11 +103,13 @@ class ApiNotificationRepository implements INotificationRepository {
     return id;
   }
 
-  static const _deletionUnavailable = ApiException(
-    statusCode: 501,
-    title: 'Notification deletion unavailable',
-    message: 'The Notification Service does not support deletion.',
-  );
+  static String _requireIdentifier(String? shopId, String? userId) {
+    final s = (shopId ?? '').trim();
+    if (s.isNotEmpty && s != 'string') return s;
+    final u = (userId ?? '').trim();
+    if (u.isNotEmpty && u != 'string') return u;
+    return '';
+  }
 
   Future<List<Map<String, dynamic>>> _inbox(
     String shopId, {
@@ -167,32 +169,65 @@ class ApiNotificationRepository implements INotificationRepository {
 
   @override
   Future<void> markAllAsRead({required String userId, String? shopId}) async {
-    final shop = _requireShop(shopId);
-    final ids = <String>{};
-    for (var offset = 0; ; offset += 200) {
-      final page = await _inbox(shop, unreadOnly: true, offset: offset);
-      ids.addAll(
-        page
-            .where((item) => _visibleTo(item, userId))
-            .map((item) => item['id'])
-            .whereType<String>()
-            .where((id) => id.isNotEmpty),
+    final effectiveShop = (shopId ?? _shopIdGetter?.call())?.trim() ?? '';
+    final cleanUser = userId.trim();
+    final params = <String, dynamic>{};
+    if (effectiveShop.isNotEmpty && effectiveShop != 'string') {
+      params['shop_id'] = effectiveShop;
+    } else if (cleanUser.isNotEmpty && cleanUser != 'string') {
+      params['user_id'] = cleanUser;
+    } else {
+      throw const ApiException(
+        statusCode: 400,
+        title: 'Validation Error',
+        message: 'Active shop_id or user_id is required to mark all notifications as read.',
       );
-      if (page.length < 200) break;
     }
-    for (final id in ids) {
-      await _markRead(id, shop);
-    }
+    await _apiClient.patch(
+      ApiEndpoints.notificationsReadAll,
+      queryParameters: params,
+    );
   }
 
   @override
   Future<void> deleteNotification(String notificationId) async {
-    throw _deletionUnavailable;
+    final cleanId = notificationId.trim();
+    if (cleanId.isEmpty) {
+      throw const ApiException(
+        statusCode: 400,
+        title: 'Validation Error',
+        message: 'notificationId is required to delete a notification.',
+      );
+    }
+    final shop = (_shopIdGetter?.call() ?? '').trim();
+    await _apiClient.delete(
+      ApiEndpoints.notificationById(cleanId),
+      queryParameters: {
+        if (shop.isNotEmpty && shop != 'string') 'shop_id': shop,
+      },
+    );
   }
 
   @override
   Future<void> clearAll({required String userId, String? shopId}) async {
-    throw _deletionUnavailable;
+    final effectiveShop = (shopId ?? _shopIdGetter?.call())?.trim() ?? '';
+    final cleanUser = userId.trim();
+    final params = <String, dynamic>{};
+    if (effectiveShop.isNotEmpty && effectiveShop != 'string') {
+      params['shop_id'] = effectiveShop;
+    } else if (cleanUser.isNotEmpty && cleanUser != 'string') {
+      params['user_id'] = cleanUser;
+    } else if (_requireIdentifier(effectiveShop, cleanUser).isEmpty) {
+      throw const ApiException(
+        statusCode: 400,
+        title: 'Validation Error',
+        message: 'Active shop_id or user_id is required to clear notifications.',
+      );
+    }
+    await _apiClient.delete(
+      ApiEndpoints.notificationsClearAll,
+      queryParameters: params,
+    );
   }
 
   @override

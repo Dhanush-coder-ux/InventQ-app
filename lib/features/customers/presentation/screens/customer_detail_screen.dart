@@ -160,6 +160,57 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
     ref.invalidate(customFieldDefinitionsProvider);
   }
 
+  Future<void> _confirmToggleActive(CustomerModel customer) async {
+    final nextActive = !customer.isActive;
+    final action = nextActive ? 'Activate' : 'Deactivate';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$action Customer?'),
+        content: Text(
+          nextActive
+              ? 'Allow "${customer.name}" to be selected again in Billing and orders?'
+              : 'Deactivating "${customer.name}" prevents selecting them in Billing.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  nextActive ? AppColors.primary : AppColors.warning,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(customerRepositoryProvider)
+          .setCustomerActive(customer.id, nextActive);
+      ref.invalidate(customerDetailProvider(customer.id));
+      ref.invalidate(customersListProvider);
+      ref.invalidate(customerDirectoryStatsProvider);
+      ref.invalidate(customerSearchResultsProvider);
+      if (mounted) {
+        ToastService.success(
+          nextActive
+              ? '${customer.name} activated'
+              : '${customer.name} deactivated',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ToastService.error('Could not update status: $e');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final customerAsync = ref.watch(customerDetailProvider(widget.customerId));
@@ -183,8 +234,41 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: Text(customer.uiId.isNotEmpty ? customer.uiId : 'Customer Profile'),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    customer.uiId.isNotEmpty
+                        ? customer.uiId
+                        : 'Customer Profile',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (!customer.isActive) ...[
+                  const SizedBox(width: 6),
+                  const AppBadge(
+                    label: 'Inactive',
+                    type: AppBadgeType.error,
+                  ),
+                ],
+              ],
+            ),
             actions: [
+              IconButton(
+                icon: Icon(
+                  customer.isActive
+                      ? Icons.person_off_outlined
+                      : Icons.person_add_alt_1_outlined,
+                  color: customer.isActive
+                      ? AppColors.warning
+                      : AppColors.success,
+                ),
+                tooltip: customer.isActive
+                    ? 'Deactivate Customer'
+                    : 'Activate Customer',
+                onPressed: () => _confirmToggleActive(customer),
+              ),
               IconButton(
                 icon: const Icon(Icons.edit_outlined),
                 tooltip: 'Edit Customer',

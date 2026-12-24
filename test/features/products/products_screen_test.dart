@@ -177,7 +177,7 @@ void main() {
     expect(find.text('Export Catalog (.xlsx / .csv)'), findsOneWidget);
   });
 
-  testWidgets('live product screens omit unsupported export and delete actions',
+  testWidgets('live product screens expose backend export and delete actions',
       (tester) async {
     final preferences = [
       appDataModeProvider.overrideWith((_) => DataSourceMode.live),
@@ -192,7 +192,7 @@ void main() {
     expect(find.byTooltip('Bulk Select'), findsNothing);
     await tester.tap(find.byTooltip('More Actions'));
     await tester.pumpAndSettle();
-    expect(find.text('Export Catalog (.xlsx / .csv)'), findsNothing);
+    expect(find.text('Export Catalog (.xlsx / .csv)'), findsOneWidget);
     expect(find.text('Bulk Import (.xlsx / .csv)'), findsOneWidget);
     Navigator.of(tester.element(find.text('Bulk Import (.xlsx / .csv)'))).pop();
     await tester.pumpAndSettle();
@@ -204,7 +204,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Edit Product'), findsOneWidget);
-    expect(find.byTooltip('Delete Product'), findsNothing);
+    expect(find.byTooltip('Delete Product'), findsOneWidget);
   });
 
   testWidgets('product detail reports a rejected custom field write',

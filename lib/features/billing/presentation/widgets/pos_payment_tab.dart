@@ -656,13 +656,12 @@ class PosPaymentTab extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                [
+                '${[
                   if (billAskCount > 0)
                     '$billAskCount bill field${billAskCount == 1 ? '' : 's'}',
                   if (invAskCount > 0 && !customer.isWalkIn)
                     '$invAskCount invoice field${invAskCount == 1 ? '' : 's'}',
-                ].join(' · ') +
-                    ' will be requested at checkout.',
+                ].join(' · ')} will be requested at checkout.',
                 style: AppTypography.caption.copyWith(
                   color: AppColors.primary,
                   fontWeight: FontWeight.w600,

@@ -168,6 +168,20 @@ class DigitalStoreDtoMapper {
     List<Map<String, dynamic>> deliveryOptions = const [],
     int? followersCount,
   }) {
+    final ds = _asMap(shop['digital_store']);
+    final basic = _asMap(shop['basic_details']);
+    final bizSettings = _asMap(shop['business_settings']);
+    final gstSettings = _asMap(bizSettings['gst']);
+    final loc = _asMap(shop['location']);
+    final coords = _asMap(loc['coordinates']);
+    final media = _asMap(shop['media']);
+    final mediaProfile = _asMap(media['profile']);
+    final mediaBanner = _asMap(media['banner']);
+    final storeDetails = _asMap(ds['store_details']);
+    final branding = _asMap(ds['branding']);
+    final dsVacation = _asMap(ds['vacation']);
+    final dsOrdering = _asMap(ds['ordering']);
+
     final shopId = (shop['id'] ?? shop['shop_id'] ?? '').toString();
     final bizInfos = _asMap(shop['business_infos'] ?? shop['businessInfos']);
     final gstInfos = _asMap(bizInfos['gst_infos'] ?? bizInfos['gstInfos']);
@@ -184,7 +198,8 @@ class DigitalStoreDtoMapper {
         : const <String>[];
 
     final rawReturnPolicy = _asMap(
-      shop['return_policy'] ??
+      ds['return_policy'] ??
+          shop['return_policy'] ??
           shop['refund_policy'] ??
           addInfos['return_policy'] ??
           addInfos['refund_policy'],
@@ -207,36 +222,90 @@ class DigitalStoreDtoMapper {
 
     final vacInfos = _asMap(shop['vacation_infos'] ?? addInfos['vacation_infos']);
     final vacation = VacationSettings(
-      enabled: (shop['vacation_mode'] ??
+      enabled: (dsVacation['is_enabled'] ??
+              ds['vacation_mode'] ??
+              shop['vacation_mode'] ??
               addInfos['vacation_mode'] ??
               vacInfos['enabled']) ==
           true,
-      message: (addInfos['vacation_message'] ??
+      message: (dsVacation['message'] ??
+              ds['vacation_message'] ??
+              addInfos['vacation_message'] ??
               vacInfos['message'] ??
               'We are temporarily taking a break. We will resume taking online orders shortly.')
           .toString(),
       resumeDate:
-          (addInfos['vacation_resume_date'] ?? vacInfos['resume_date'])
+          (dsVacation['resume_date'] ??
+                  ds['vacation_resume_date'] ??
+                  addInfos['vacation_resume_date'] ??
+                  vacInfos['resume_date'])
               ?.toString(),
     );
 
-    final gstNumber = (gstInfos['number'] ?? '').toString().trim();
-    final name = (shop['name'] ?? 'Retail Store').toString();
-    final slug = name
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-|-$'), '');
+    final gstRegistered = (gstSettings['is_registered'] ??
+            shop['is_gst_registered'] ??
+            gstInfos['registered']) ==
+        true;
+    final gstNumber = (gstSettings['gst_number'] ??
+            shop['gst_number'] ??
+            gstInfos['number'] ??
+            '')
+        .toString()
+        .trim();
+    final name = (basic['name'] ?? shop['name'] ?? storeDetails['name'] ?? ds['store_name'] ?? 'Retail Store').toString();
+    final explicitSlug = (storeDetails['slug'] ?? ds['store_slug'] ?? '').toString().trim();
+    final slug = explicitSlug.isNotEmpty
+        ? explicitSlug
+        : name
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+            .replaceAll(RegExp(r'^-|-$'), '');
     final storeUrl = (shop['store_url'] ??
             addInfos['website'] ??
             'https://inventq.store/${slug.isEmpty ? shopId : slug}')
         .toString();
 
+    List<Map<String, dynamic>> hoursFromWorkingHours(dynamic rawWh) {
+      if (rawWh is! Map) return const [];
+      const keyToDay = {
+        'mon': 'MONDAY',
+        'tue': 'TUESDAY',
+        'wed': 'WEDNESDAY',
+        'thu': 'THURSDAY',
+        'fri': 'FRIDAY',
+        'sat': 'SATURDAY',
+        'sun': 'SUNDAY',
+      };
+      final rows = <Map<String, dynamic>>[];
+      rawWh.forEach((k, v) {
+        if (v is! Map) return;
+        final mappedDay = keyToDay[k.toString().trim().toLowerCase()] ??
+            k.toString().trim().toUpperCase();
+        rows.add(<String, dynamic>{
+          'day': mappedDay,
+          'is_open': v['is_closed'] != true && v['is_open'] != false,
+          'open_at': v['open_time'] ?? v['open_at'] ?? '09:00',
+          'close_at': v['close_time'] ?? v['close_at'] ?? '21:00',
+        });
+      });
+      return rows;
+    }
+
     final embeddedHours = operatingHours.isNotEmpty
         ? operatingHours
-        : _asList(shop['operating_hours']);
+        : (ds['working_hours'] is Map
+              ? hoursFromWorkingHours(ds['working_hours'])
+              : (shop['working_hours'] is Map
+                    ? hoursFromWorkingHours(shop['working_hours'])
+                    : _asList(shop['operating_hours'])));
+    final dsDeliveryList = _asList(
+      dsOrdering['delivery_options'] ?? ds['delivery_options'],
+    );
     final embeddedDelivery = deliveryOptions.isNotEmpty
         ? deliveryOptions
-        : _asList(shop['delivery_options']);
+        : (dsDeliveryList.isNotEmpty
+              ? dsDeliveryList
+              : _asList(shop['delivery_options']));
     String? cleanMedia(dynamic v) {
       final s = v?.toString().trim() ?? '';
       if (s.isEmpty || s.toLowerCase() == 'null' || s.toLowerCase() == 'undefined') {
@@ -247,20 +316,32 @@ class DigitalStoreDtoMapper {
 
     final rawAddr = _asMap(shop['address']);
     final logoUrl = cleanMedia(
-      shop['logo_url'] ??
+      mediaProfile['url'] ??
+          shop['profile_image_url'] ??
+          shop['logo_url'] ??
           shop['logoUrl'] ??
           shop['logo'] ??
           addInfos['logo_url'] ??
           addInfos['logo'],
     );
     final bannerUrl = cleanMedia(
-      shop['banner_url'] ??
+      mediaBanner['url'] ??
+          shop['banner_image_url'] ??
+          shop['banner_url'] ??
           shop['bannerUrl'] ??
           shop['banner'] ??
           addInfos['banner_url'] ??
           addInfos['banner'],
     );
-    final isConfigured = shop['visible_online'] == true ||
+    final hasDigitalStore = (bizSettings['has_digital_store'] ??
+            shop['has_digital_store']) ==
+        true;
+    final dsActive = storeDetails['is_active'] ??
+        ds['is_active'] ??
+        shop['visible_online'];
+    final isConfigured = hasDigitalStore ||
+        ds.isNotEmpty ||
+        dsActive == true ||
         shop['can_show_digital_store_dashboard'] == true ||
         shop['is_digital_store_configured'] == true ||
         shop['has_operating_hours'] == true ||
@@ -268,34 +349,43 @@ class DigitalStoreDtoMapper {
         embeddedHours.isNotEmpty ||
         embeddedDelivery.isNotEmpty;
 
+    double? parseCoord(dynamic v) {
+      if (v is num) return v.toDouble();
+      if (v is String) return double.tryParse(v.trim());
+      return null;
+    }
+
+    final resolvedLat =
+        parseCoord(coords['latitude'] ?? shop['latitude'] ?? rawAddr['latitude']);
+    final resolvedLng =
+        parseCoord(coords['longitude'] ?? shop['longitude'] ?? rawAddr['longitude']);
+
     return DigitalStoreProfile(
       shopId: shopId,
       name: name,
-      tagline: (shop['tagline'] ?? '').toString(),
-      description: (shop['description'] ?? '').toString(),
+      tagline: (branding['tagline'] ?? ds['tagline'] ?? shop['tagline'] ?? '').toString(),
+      description: (ds['description'] ?? shop['description'] ?? '').toString(),
       address: formatShopAddress(shop['address']),
       contactPhone:
-          (phones.isNotEmpty ? phones.first : (shop['mobile_number'] ?? ''))
+          (phones.isNotEmpty
+                  ? phones.first
+                  : (shop['phone'] ?? shop['mobile_number'] ?? ''))
               .toString(),
       contactEmail:
           (emails.isNotEmpty ? emails.first : (shop['email'] ?? '')).toString(),
       category: categories.isNotEmpty ? categories.join(', ') : 'General Retail',
-      gstRegistered: gstInfos['registered'] == true,
+      gstRegistered: gstRegistered,
       gstNumber: gstNumber.isNotEmpty ? gstNumber : null,
       storeUrl: storeUrl,
       logoUrl: (logoUrl != null && logoUrl.isNotEmpty) ? logoUrl : null,
       bannerUrl: (bannerUrl != null && bannerUrl.isNotEmpty) ? bannerUrl : null,
-      website: addInfos['website']?.toString(),
-      instagram: addInfos['instagram']?.toString(),
-      facebook: (addInfos['facebook'] ?? addInfos['twitter'])?.toString(),
-      latitude: rawAddr['latitude'] is num
-          ? (rawAddr['latitude'] as num).toDouble()
-          : null,
-      longitude: rawAddr['longitude'] is num
-          ? (rawAddr['longitude'] as num).toDouble()
-          : null,
+      website: (ds['website'] ?? addInfos['website'])?.toString(),
+      instagram: (ds['instagram'] ?? addInfos['instagram'])?.toString(),
+      facebook: (ds['facebook'] ?? addInfos['facebook'] ?? addInfos['twitter'])?.toString(),
+      latitude: resolvedLat,
+      longitude: resolvedLng,
       needsSetup: !isConfigured,
-      visibleOnline: shop['visible_online'] == true,
+      visibleOnline: dsActive == true,
       followersCount: followersCount ??
           _toInt(shop['followers_count'] ?? shop['follower_count'], 0),
       operatingHours: operatingHoursFromApi(embeddedHours),
@@ -322,13 +412,13 @@ class DigitalStoreDtoMapper {
   static String announcementTypeToApi(StoreAnnouncementType type) {
     switch (type) {
       case StoreAnnouncementType.general:
-        return 'ANNOUNCEMENT';
+        return 'GENERAL';
       case StoreAnnouncementType.offer:
         return 'OFFER';
       case StoreAnnouncementType.urgent:
         return 'URGENT';
       case StoreAnnouncementType.maintenance:
-        return 'UPDATES';
+        return 'MAINTENANCE';
     }
   }
 
@@ -387,9 +477,9 @@ class DigitalStoreDtoMapper {
       title: (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : null,
       message: (json['message'] ?? '').toString(),
       imageUrl: (rawImg != null && rawImg.isNotEmpty) ? rawImg : null,
-      type: announcementTypeFromApi(json['type']?.toString()),
+      type: announcementTypeFromApi((json['category'] ?? json['type'])?.toString()),
       status: announcementStatusFromApi(
-        json['status']?.toString(),
+        json['status']?.toString() ?? (json['is_active'] == false ? 'DRAFT' : 'PUBLISHED'),
         scheduleAt: scheduleAt,
         expireAt: expireAt,
       ),

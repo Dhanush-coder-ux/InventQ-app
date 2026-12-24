@@ -155,6 +155,7 @@ class SupplierDtoMapper {
                 json['total_paid_amount'],
           ) ??
           0.0,
+      isActive: json['is_active'] != false,
       customFields: resolvedCustomFields,
       createdAt: _parseDate(json['created_at'] ?? json['createdAt']),
       updatedAt: _parseDate(json['updated_at'] ?? json['updatedAt']),
@@ -239,7 +240,7 @@ class SupplierDtoMapper {
         'gst_number': supplier.gstNumber!.trim().toUpperCase(),
       if (supplier.address.fullAddress.trim().isNotEmpty)
         'address': supplier.address.fullAddress.trim(),
-      if (!isUpdate) 'is_active': true,
+      'is_active': isUpdate ? supplier.isActive : true,
     };
   }
 

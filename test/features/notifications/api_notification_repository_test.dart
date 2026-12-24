@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/core/config/api_config.dart';
 import 'package:mobile_app/core/network/api_client.dart';
-import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/core/network/interceptors/error_interceptor.dart';
 import 'package:mobile_app/features/notifications/data/providers/notification_providers.dart';
 import 'package:mobile_app/features/notifications/data/repositories/notification_repository.dart';
@@ -143,39 +142,23 @@ void main() {
     );
 
     test(
-      'marks unread notifications in shop and rejects unsupported deletion',
+      'marks unread notifications and calls read-all, delete, and clear-all endpoints',
       () async {
         final calls = <String>[];
         final repo = _buildRepo((req) async {
           calls.add('${req.method} ${req.path}');
-          if (req.method == 'GET') {
-            expect(req.queryParameters['unread_only'], true);
-            return _json({
-              'notifications': [
-                {'id': 'public'},
-                {'id': 'mine', 'recipient_id': 'usr_1'},
-                {'id': 'other', 'recipient_id': 'other'},
-              ],
-            });
-          }
           expect(req.queryParameters['shop_id'], 'shop_1');
           return _json({});
         });
         await repo.markAsRead('n1');
         await repo.markAllAsRead(userId: 'usr_1', shopId: 'shop_1');
-        await expectLater(
-          repo.deleteNotification('n1'),
-          throwsA(isA<ApiException>()),
-        );
-        await expectLater(
-          repo.clearAll(userId: 'usr_1', shopId: 'shop_1'),
-          throwsA(isA<ApiException>()),
-        );
+        await repo.deleteNotification('n1');
+        await repo.clearAll(userId: 'usr_1', shopId: 'shop_1');
         expect(calls, [
           'PATCH /notifications/n1/read',
-          'GET /notifications/shop/shop_1',
-          'PATCH /notifications/public/read',
-          'PATCH /notifications/mine/read',
+          'PATCH /notifications/read-all',
+          'DELETE /notifications/n1',
+          'DELETE /notifications/clear-all',
         ]);
       },
     );
@@ -252,8 +235,8 @@ void main() {
         await notifier.markAsRead('n_ws_1');
         expect(notifier.state.first.isRead, isTrue);
 
-        await expectLater(notifier.clearAll(), throwsA(isA<ApiException>()));
-        expect(notifier.state, isNotEmpty);
+        await notifier.clearAll();
+        expect(notifier.state, isEmpty);
       },
     );
 

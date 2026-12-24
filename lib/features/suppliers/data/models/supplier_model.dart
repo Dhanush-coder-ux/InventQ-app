@@ -193,6 +193,7 @@ class SupplierModel {
   final int totalPurchasesCount;
   final double totalPurchasedAmount;
   final double totalPaidAmount;
+  final bool isActive;
   final List<CustomFieldValue> customFields;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -212,6 +213,7 @@ class SupplierModel {
     this.totalPurchasesCount = 0,
     this.totalPurchasedAmount = 0.0,
     this.totalPaidAmount = 0.0,
+    this.isActive = true,
     this.customFields = const [],
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -259,6 +261,7 @@ class SupplierModel {
     int? totalPurchasesCount,
     double? totalPurchasedAmount,
     double? totalPaidAmount,
+    bool? isActive,
     List<CustomFieldValue>? customFields,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -278,6 +281,7 @@ class SupplierModel {
       totalPurchasesCount: totalPurchasesCount ?? this.totalPurchasesCount,
       totalPurchasedAmount: totalPurchasedAmount ?? this.totalPurchasedAmount,
       totalPaidAmount: totalPaidAmount ?? this.totalPaidAmount,
+      isActive: isActive ?? this.isActive,
       customFields: customFields ?? this.customFields,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -293,6 +297,7 @@ class SupplierFilterModel {
   final String? state;
   final DateTime? fromDate;
   final DateTime? toDate;
+  final bool? activeOnly;
 
   const SupplierFilterModel({
     this.searchQuery = '',
@@ -302,6 +307,7 @@ class SupplierFilterModel {
     this.state,
     this.fromDate,
     this.toDate,
+    this.activeOnly,
   });
 
   int get activeFilterCount {
@@ -312,6 +318,7 @@ class SupplierFilterModel {
     if (state != null && state!.trim().isNotEmpty) count++;
     if (fromDate != null) count++;
     if (toDate != null) count++;
+    if (activeOnly != null) count++;
     return count;
   }
 
@@ -328,6 +335,8 @@ class SupplierFilterModel {
     bool clearFromDate = false,
     DateTime? toDate,
     bool clearToDate = false,
+    bool? activeOnly,
+    bool clearActiveOnly = false,
   }) {
     return SupplierFilterModel(
       searchQuery: searchQuery ?? this.searchQuery,
@@ -337,6 +346,7 @@ class SupplierFilterModel {
       state: clearState ? null : (state ?? this.state),
       fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
       toDate: clearToDate ? null : (toDate ?? this.toDate),
+      activeOnly: clearActiveOnly ? null : (activeOnly ?? this.activeOnly),
     );
   }
 }

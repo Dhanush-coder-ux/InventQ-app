@@ -79,7 +79,7 @@ class PurchaseCalculator {
     GstPricingMode gstMode = GstPricingMode.inclusive,
     bool isGstRegistered = true,
     double paidAmount = 0.0,
-    bool includeChargesInGrandTotal = true, // matches React computePurchasePreviewTotals
+    bool includeChargesInGrandTotal = false, // matches React phase7Mappers/GrnForm/PurchaseDetail
   }) {
     double totalQty = 0.0;
     double subtotal = 0.0;

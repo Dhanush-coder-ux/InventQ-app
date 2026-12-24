@@ -28,6 +28,7 @@ class InventoryDtoMapper {
       storageLocation:
           (p.location ?? '').trim().isNotEmpty ? p.location! : 'Store Front',
       haveTracking: p.trackStock,
+      notTrackedType: p.notTrackedType,
       hasVariants: p.hasVariants,
       hasBatches: p.batchTracking,
       hasSerials: p.serialTracking,
@@ -234,6 +235,11 @@ class InventoryDtoMapper {
   static MovementType _parseMovementType(String raw) {
     final upper = raw.toUpperCase();
     if (upper.contains('OPENING')) return MovementType.opening;
+    if (upper.contains('STOCK_CREATED') ||
+        upper.contains('STOCK CREATED') ||
+        upper == 'CREATED') {
+      return MovementType.stockCreated;
+    }
     if (upper.contains('PURCHASE_CANCEL')) return MovementType.purchaseCancel;
     if (upper.contains('PURCHASE_UPDATE')) return MovementType.purchaseUpdate;
     if (upper.contains('PO_') || upper == 'PO_PURCHASE') return MovementType.poPurchase;

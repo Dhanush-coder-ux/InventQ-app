@@ -3,6 +3,7 @@ import 'package:mobile_app/core/theme/semantic_colors.dart';
 
 enum MovementType {
   opening,
+  stockCreated,
   purchase,
   poPurchase,
   purchaseUpdate,
@@ -18,6 +19,8 @@ enum MovementType {
     switch (this) {
       case MovementType.opening:
         return 'Opening Stock';
+      case MovementType.stockCreated:
+        return 'Stock Created';
       case MovementType.purchase:
         return 'Purchase';
       case MovementType.poPurchase:
@@ -44,6 +47,7 @@ enum MovementType {
   SemanticBadgeStyle get semanticStyle {
     switch (this) {
       case MovementType.opening:
+      case MovementType.stockCreated:
         return TransactionTypeColors.opening;
       case MovementType.purchase:
       case MovementType.poPurchase:
@@ -74,6 +78,7 @@ enum MovementType {
   IconData get icon {
     switch (this) {
       case MovementType.opening:
+      case MovementType.stockCreated:
       case MovementType.purchase:
       case MovementType.poPurchase:
       case MovementType.saleReturn:

@@ -172,11 +172,18 @@ class ApiDashboardRepository implements IDashboardRepository {
 
   @override
   Future<void> syncDashboard({required String shopId}) async {
-    throw const ApiException(
-      statusCode: 503,
-      title: 'Analytics sync unavailable',
-      message:
-          'Manual analytics sync is disabled because it can duplicate stock movement totals.',
+    final cleanShopId = shopId.trim();
+    if (cleanShopId.isEmpty || cleanShopId == 'string') {
+      throw const ApiException(
+        statusCode: 400,
+        title: 'Invalid shop',
+        message: 'Active shop_id is required to sync analytics.',
+      );
+    }
+    await _apiClient.post(
+      ApiEndpoints.automationAnalyticsSync,
+      queryParameters: <String, dynamic>{'shop_id': cleanShopId},
+      data: const <String, dynamic>{},
     );
   }
 }

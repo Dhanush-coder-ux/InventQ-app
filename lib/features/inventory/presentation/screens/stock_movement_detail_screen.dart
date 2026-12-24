@@ -244,57 +244,6 @@ class StockMovementDetailScreen extends ConsumerWidget {
 
               const SizedBox(height: 14),
 
-              // Context & Routing Details Card
-              _cardContainer(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'LOGISTICS & ROUTING',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('SOURCE LOCATION', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textLight)),
-                              const SizedBox(height: 2),
-                              Text(record.sourceLocation, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.textLight),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Text('DESTINATION', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textLight)),
-                              const SizedBox(height: 2),
-                              Text(
-                                record.destinationLocation,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
               // Execution & Audit Metadata Card
               _cardContainer(
                 child: Column(

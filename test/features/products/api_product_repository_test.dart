@@ -277,6 +277,10 @@ void main() {
             options.path == '/products/prod_created_1') {
           return _json(_productRecord);
         }
+        if (options.method == 'DELETE' &&
+            options.path == '/products/prod_created_1') {
+          return _json(<String, dynamic>{'deleted': true});
+        }
         if (options.method == 'GET' &&
             options.path == '/inventory/product/prod_created_1') {
           return _json(<String, dynamic>{
@@ -401,11 +405,9 @@ void main() {
       await repo.updateProduct(created.copyWith(sellingPrice: 145));
       expect(capturedUpdate!['sell_price'], 145.0);
 
-      await expectLater(
-        repo.deleteProduct('prod_created_1'),
-        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 501)),
-      );
+      expect(await repo.deleteProduct('prod_created_1'), isTrue);
       expect(calls, contains('PATCH /products/prod_created_1'));
+      expect(calls, contains('DELETE /products/prod_created_1'));
       expect(calls, isNot(contains('DELETE /inventory/shop_1/prod_created_1')));
     });
 

@@ -281,6 +281,7 @@ void main() {
         'category': 'grocery',
         'categories': ['grocery', 'bakery'],
         'address': '12 Main Rd',
+        'state': 'Karnataka',
         'phone': '9845011223',
         'is_active': true,
         'is_gst_registered': true,
@@ -401,14 +402,9 @@ void main() {
         shopCityGetter: () => 'Chennai',
       );
 
-      await expectLater(
-        repo.deleteEmployee('emp_sa'),
-        throwsA(isA<ApiException>()),
-      );
-      await expectLater(
-        repo.bulkDeleteEmployees(['emp_sa']),
-        throwsA(isA<ApiException>()),
-      );
+      await repo.deleteEmployee('emp_sa');
+      final bulk = await repo.bulkDeleteEmployees(['emp_sa']);
+      expect(bulk.deletedCount, 1);
 
       final now = DateTime(2026, 1, 1);
       EmployeeModel emp(EmployeeRole role, String name) => EmployeeModel(

@@ -15,6 +15,8 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../data/models/auth_result_models.dart';
 import '../controllers/auth_controller.dart';
+import '../widgets/auth_curved_hero.dart';
+import '../widgets/auth_motion_widgets.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   final bool initialSignUp;
@@ -421,182 +423,216 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     });
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(AppRadii.container),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color.fromRGBO(40, 96, 56, 0.25),
-                            blurRadius: 16,
-                            offset: Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.storefront_rounded,
-                        color: Colors.white,
-                        size: 34,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text('inventQ', style: AppTypography.h1),
-                    Text(
-                      'Hyperlocal Retail ERP & Billing',
-                      style: AppTypography.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
+    final media = MediaQuery.of(context);
+    final compactHero =
+        media.viewInsets.bottom > 0 || media.size.height < 680;
 
-                    AppCard(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!_forgotMode) ...[
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            children: [
+              // Static curved forest-green hero extending behind status bar
+              AuthCurvedHero(compact: compactHero),
+
+              // Overlapping rounded white authentication card + footer
+              Transform.translate(
+                offset: const Offset(0, -34),
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                        child: Column(
+                          children: [
                             Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceMuted,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.md,
-                                ),
-                                border: Border.all(color: AppColors.border),
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(
+                                20,
+                                20,
+                                20,
+                                22,
                               ),
-                              child: Row(
-                                children: [
-                                  _modeTab('Sign In', !_isSignUp, () {
-                                    if (authState.isLoading ||
-                                        _loadingSignupRules) {
-                                      return;
-                                    }
-                                    ref
-                                        .read(authControllerProvider.notifier)
-                                        .clearError();
-                                    setState(() {
-                                      _clearSignupChallenge();
-                                      _isSignUp = false;
-                                      _useOtpSignIn = false;
-                                      _devOtpHint = null;
-                                    });
-                                  }),
-                                  _modeTab('Create Account', _isSignUp, () {
-                                    if (authState.isLoading ||
-                                        _loadingSignupRules) {
-                                      return;
-                                    }
-                                    ref
-                                        .read(authControllerProvider.notifier)
-                                        .clearError();
-                                    setState(() {
-                                      _clearSignupChallenge();
-                                      _isSignUp = true;
-                                      _useOtpSignIn = false;
-                                      _devOtpHint = null;
-                                    });
-                                  }),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: AppColors.border,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color.fromRGBO(16, 48, 32, 0.08),
+                                    blurRadius: 28,
+                                    offset: Offset(0, 12),
+                                  ),
+                                  BoxShadow(
+                                    color: Color.fromRGBO(16, 48, 32, 0.04),
+                                    blurRadius: 6,
+                                    offset: Offset(0, 2),
+                                  ),
                                 ],
                               ),
+                              child: Form(
+                                key: _formKey,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (!_forgotMode) ...[
+                                      AuthModeSwitcher(
+                                        isSignUp: _isSignUp,
+                                        onSignInTap: () {
+                                          if (authState.isLoading ||
+                                              _loadingSignupRules) {
+                                            return;
+                                          }
+                                          ref
+                                              .read(
+                                                authControllerProvider
+                                                    .notifier,
+                                              )
+                                              .clearError();
+                                          setState(() {
+                                            _clearSignupChallenge();
+                                            _isSignUp = false;
+                                            _useOtpSignIn = false;
+                                            _devOtpHint = null;
+                                          });
+                                        },
+                                        onSignUpTap: () {
+                                          if (authState.isLoading ||
+                                              _loadingSignupRules) {
+                                            return;
+                                          }
+                                          ref
+                                              .read(
+                                                authControllerProvider
+                                                    .notifier,
+                                              )
+                                              .clearError();
+                                          setState(() {
+                                            _clearSignupChallenge();
+                                            _isSignUp = true;
+                                            _useOtpSignIn = false;
+                                            _devOtpHint = null;
+                                          });
+                                        },
+                                      ),
+                                      const SizedBox(height: 18),
+                                    ],
+
+                                    if (_forgotMode || _isSignUp) ...[
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 4,
+                                            height: 18,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentGold,
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              _forgotMode
+                                                  ? 'Reset Password'
+                                                  : 'Create Merchant Account',
+                                              style: AppTypography.h2.copyWith(
+                                                color: AppColors.primaryDark,
+                                                fontSize: 19,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                    ],
+                                    if (_forgotMode)
+                                      Text(
+                                        'Enter your email to receive a reset OTP.',
+                                        style: AppTypography.bodySmall,
+                                      )
+                                    else if (!isLiveMode && !_isSignUp)
+                                      Text(
+                                        _useOtpSignIn
+                                            ? 'Demo mode: sign in with email OTP.'
+                                            : 'Demo mode: sign in with email and password.',
+                                        style: AppTypography.bodySmall,
+                                      ),
+
+                                    if (_forgotMode)
+                                      ..._buildForgotPasswordSection(authState)
+                                    else if (_isSignUp)
+                                      ..._buildSignUpSection(authState)
+                                    else
+                                      ..._buildSignInSection(authState),
+                                  ],
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: AppSpacing.lg),
+                            const SizedBox(height: 16),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                              ),
+                              icon: const Icon(
+                                Icons.support_agent_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Need help? Support Contacts'),
+                              onPressed: _openSupportSheet,
+                            ),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 4,
+                              runSpacing: 0,
+                              children: [
+                                TextButton(
+                                  onPressed: () => context.push('/terms'),
+                                  child: const Text(
+                                    'Terms',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => context.push('/privacy'),
+                                  child: const Text(
+                                    'Privacy',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => context.push('/security'),
+                                  child: const Text(
+                                    'Security',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      context.push('/deletion-policy'),
+                                  child: const Text(
+                                    'Data Deletion',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
-
-                          Text(
-                            _forgotMode
-                                ? 'Reset Password'
-                                : (_isSignUp
-                                      ? 'Create Merchant Account'
-                                      : 'Merchant Sign In'),
-                            style: AppTypography.h3,
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            _forgotMode
-                                ? 'Request a 6-digit reset OTP on your registered email and set a new password.'
-                                : (_isSignUp
-                                      ? 'Create your inventQ merchant account with email and password.'
-                                      : (_useOtpSignIn
-                                            ? (isLiveMode
-                                                  ? 'Receive a 6-digit verification OTP on your email and sign in.'
-                                                  : 'Demo mode: request an email OTP and sign in.')
-                                            : (isLiveMode
-                                                  ? 'Sign in with your inventQ email and password.'
-                                                  : 'Demo mode: sign in with your email and password.'))),
-                            style: AppTypography.bodySmall,
-                          ),
-
-                          if (_forgotMode)
-                            ..._buildForgotPasswordSection(authState)
-                          else if (_isSignUp)
-                            ..._buildSignUpSection(authState)
-                          else
-                            ..._buildSignInSection(authState),
-                        ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextButton.icon(
-                      icon: const Icon(Icons.support_agent_outlined, size: 17),
-                      label: const Text('Need help? Support Contacts'),
-                      onPressed: _openSupportSheet,
-                    ),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 4,
-                      runSpacing: 0,
-                      children: [
-                        TextButton(
-                          onPressed: () => context.push('/terms'),
-                          child: const Text(
-                            'Terms',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => context.push('/privacy'),
-                          child: const Text(
-                            'Privacy',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => context.push('/security'),
-                          child: const Text(
-                            'Security',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => context.push('/deletion-policy'),
-                          child: const Text(
-                            'Data Deletion',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Protected by 256-bit Retail Encryption',
-                      style: AppTypography.caption,
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -882,31 +918,5 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: const Text('Back to Sign In'),
       ),
     ];
-  }
-
-  Widget _modeTab(String label, bool active, VoidCallback onTap) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-          decoration: BoxDecoration(
-            color: active ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-            boxShadow: active ? AppShadows.subtle : null,
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.buttonSmall.copyWith(
-              color: active ? AppColors.primaryDark : AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

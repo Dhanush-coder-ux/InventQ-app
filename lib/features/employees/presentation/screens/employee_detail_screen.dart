@@ -100,6 +100,54 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
     }
   }
 
+  Future<void> _confirmToggleActive(
+    BuildContext context,
+    WidgetRef ref,
+    EmployeeModel emp,
+  ) async {
+    final nextActive = !emp.isActive;
+    final action = nextActive ? 'Activate' : 'Deactivate';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$action Employee?'),
+        content: Text(
+          nextActive
+              ? 'Restore active status for ${emp.name} (${emp.uiId})?'
+              : 'Deactivating ${emp.name} (${emp.uiId}) marks them inactive across the shop.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  nextActive ? AppColors.primary : AppColors.warning,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref
+          .read(employeeRepositoryProvider)
+          .setEmployeeActive(emp.id, nextActive);
+      ref.read(employeeDataVersionProvider.notifier).state++;
+      if (!context.mounted) return;
+      ToastService.success(
+        nextActive ? '${emp.name} activated.' : '${emp.name} deactivated.',
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ToastService.error(e.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(employeeDetailProvider(employeeId));
@@ -154,6 +202,12 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                                 runSpacing: 6,
                                 children: [
                                   AppBadge(label: emp.role.label, type: AppBadgeType.info, showDot: false),
+                                  AppBadge(
+                                    label: emp.isActive ? 'Active' : 'Inactive',
+                                    type: emp.isActive
+                                        ? AppBadgeType.success
+                                        : AppBadgeType.error,
+                                  ),
                                   AppBadge(
                                     label: emp.accepted ? 'Accepted' : 'Pending',
                                     type: emp.accepted ? AppBadgeType.success : AppBadgeType.warning,
@@ -326,6 +380,35 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                   ],
                 ),
               ),
+              if (canWrite && emp.role != EmployeeRole.owner) ...[
+                const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _confirmToggleActive(context, ref, emp),
+                    icon: Icon(
+                      emp.isActive
+                          ? Icons.person_off_outlined
+                          : Icons.person_add_alt_1_outlined,
+                      size: 18,
+                      color: emp.isActive
+                          ? AppColors.warning
+                          : AppColors.success,
+                    ),
+                    label: Text(
+                      emp.isActive
+                          ? 'Deactivate Employee'
+                          : 'Activate Employee',
+                      style: TextStyle(
+                        color: emp.isActive
+                            ? AppColors.warning
+                            : AppColors.success,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           );
         },

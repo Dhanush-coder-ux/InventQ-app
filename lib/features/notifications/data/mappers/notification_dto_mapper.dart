@@ -65,13 +65,36 @@ class NotificationDtoMapper {
         ? 'ONLINE'
         : (rawOrigin == 'ONLINE' ? 'ONLINE' : 'SYSTEM');
 
+    final rawEventType = (json['event_type'] ?? json['type'] ?? '')
+        .toString()
+        .trim();
+    final lowerEvent = rawEventType.toLowerCase();
+    final failedCount =
+        int.tryParse('${details['failed_count'] ?? meta['failed_count'] ?? 0}') ??
+        0;
+    final resolvedType =
+        lowerEvent == 'automation.data_import' && failedCount > 0
+        ? AppNotificationType.warning
+        : (lowerEvent == 'automation.analytics_sync_completed' ||
+              lowerEvent == 'automation.data_export' ||
+              lowerEvent == 'automation.data_import')
+        ? AppNotificationType.success
+        : _parseType(rawEventType.replaceAll('.', '_'));
+
+    final downloadUrl =
+        (details['download_url'] ?? meta['download_url'] ?? '')
+            .toString()
+            .trim();
+    final downloadFilename =
+        (details['filename'] ?? meta['filename'] ?? 'export.xlsx')
+            .toString()
+            .trim();
+
     return AppNotificationItem(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
       title: (json['title'] ?? 'Notification').toString(),
       message: (json['user_message'] ?? json['message'] ?? '').toString(),
-      type: _parseType(
-        (json['type'] ?? json['event_type'])?.toString().replaceAll('.', '_'),
-      ),
+      type: resolvedType,
       isRead: json['is_read'] == true,
       createdAt: _parseDateTime(json['created_at']),
       orderId: (orderId != null && orderId.isNotEmpty) ? orderId : null,
@@ -79,6 +102,12 @@ class NotificationDtoMapper {
           ? returnRequestId
           : null,
       origin: origin,
+      eventType: rawEventType.isNotEmpty ? rawEventType : null,
+      downloadUrl: downloadUrl.isNotEmpty ? downloadUrl : null,
+      downloadFilename: downloadUrl.isNotEmpty
+          ? (downloadFilename.isNotEmpty ? downloadFilename : 'export.xlsx')
+          : null,
+      failedCount: failedCount,
     );
   }
 

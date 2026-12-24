@@ -379,16 +379,19 @@ void main() {
       },
     );
 
-    test('deleteCustomer & bulkDeleteCustomers are unsupported', () async {
-      final repo = _buildRepo((_) async => _json({}));
-      await expectLater(
-        repo.deleteCustomer('c1'),
-        throwsA(isA<ApiException>()),
-      );
-      await expectLater(
-        repo.bulkDeleteCustomers(['c1']),
-        throwsA(isA<ApiException>()),
-      );
+    test('deleteCustomer & bulkDeleteCustomers call DELETE /customers/{id}', () async {
+      final calls = <String>[];
+      final repo = _buildRepo((req) async {
+        calls.add('${req.method} ${req.path}?shop_id=${req.queryParameters['shop_id']}');
+        return _json({'deleted': true});
+      });
+      await repo.deleteCustomer('c1');
+      await repo.bulkDeleteCustomers(['c2', 'c3']);
+      expect(calls, [
+        'DELETE /customers/c1?shop_id=shop_1',
+        'DELETE /customers/c2?shop_id=shop_1',
+        'DELETE /customers/c3?shop_id=shop_1',
+      ]);
     });
   });
 }

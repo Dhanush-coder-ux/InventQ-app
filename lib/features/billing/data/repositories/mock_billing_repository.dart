@@ -259,7 +259,10 @@ class MockBillingRepository implements IBillingRepository {
   Future<List<CustomerModel>> searchCustomers(String query) async {
     final custRepo = _ref.read(customerRepositoryProvider);
     final results = await custRepo.getCustomers(query: query);
-    return results.map(CustomerAdapter.toBillingModel).toList();
+    return results
+        .where((c) => c.isActive)
+        .map(CustomerAdapter.toBillingModel)
+        .toList();
   }
 
   @override

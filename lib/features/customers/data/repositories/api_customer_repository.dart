@@ -294,25 +294,34 @@ class ApiCustomerRepository implements ICustomerRepository {
   }
 
   @override
+  Future<CustomerModel> setCustomerActive(String customerId, bool isActive) async {
+    final shopId = _requireShopId();
+    await _apiClient.patch(
+      ApiEndpoints.customerById(customerId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: <String, dynamic>{'is_active': isActive},
+    );
+    final refreshed = await getCustomerById(customerId);
+    if (refreshed == null) {
+      throw StateError('Customer not found after status update: $customerId');
+    }
+    return refreshed;
+  }
+
+  @override
   Future<void> deleteCustomer(String id) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Deleting customers is not supported by the backend. Deactivate the customer instead.',
+    final shopId = _requireShopId();
+    await _apiClient.delete(
+      ApiEndpoints.customerById(id),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
     );
   }
 
   @override
   Future<void> bulkDeleteCustomers(List<String> ids) async {
-    _requireShopId();
-    throw const ApiException(
-      statusCode: 501,
-      title: 'Not Supported',
-      message:
-          'Bulk deleting customers is not supported by the backend. Deactivate customers individually instead.',
-    );
+    for (final id in ids) {
+      await deleteCustomer(id);
+    }
   }
 
   @override

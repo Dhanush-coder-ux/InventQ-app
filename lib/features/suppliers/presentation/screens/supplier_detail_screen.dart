@@ -61,17 +61,39 @@ class SupplierDetailScreen extends ConsumerWidget {
                 ),
                 PopupMenuButton<String>(
                   onSelected: (value) async {
-                    if (value == 'delete') {
+                    if (value == 'toggle_active') {
+                      _confirmToggleActive(context, ref, supplier);
+                    } else if (value == 'delete') {
                       _confirmDelete(context, ref, supplier);
                     } else if (value == 'adjust') {
                       _openAdjustBalanceSheet(context, ref, supplier);
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'adjust', child: Text('Adjust Outstanding Balance')),
+                  itemBuilder: (_) => [
                     PopupMenuItem(
+                      value: 'toggle_active',
+                      child: Text(
+                        supplier.isActive
+                            ? 'Deactivate Supplier'
+                            : 'Activate Supplier',
+                        style: TextStyle(
+                          color: supplier.isActive
+                              ? AppColors.warning
+                              : AppColors.success,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'adjust',
+                      child: Text('Adjust Outstanding Balance'),
+                    ),
+                    const PopupMenuItem(
                       value: 'delete',
-                      child: Text('Delete Supplier', style: TextStyle(color: AppColors.error)),
+                      child: Text(
+                        'Delete Supplier',
+                        style: TextStyle(color: AppColors.error),
+                      ),
                     ),
                   ],
                 ),
@@ -107,6 +129,11 @@ class SupplierDetailScreen extends ConsumerWidget {
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     AppBadge(label: supplier.type.label, type: AppBadgeType.info, showDot: false),
+                                    if (!supplier.isActive)
+                                      const AppBadge(
+                                        label: 'Inactive',
+                                        type: AppBadgeType.error,
+                                      ),
                                     if (supplier.uiId.isNotEmpty)
                                       Text(supplier.uiId, style: AppTypography.caption),
                                   ],
@@ -136,9 +163,15 @@ class SupplierDetailScreen extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () => context.push('/purchases/add?supplierId=${supplier.id}'),
+                              onPressed: supplier.isActive
+                                  ? () => context.push(
+                                      '/purchases/add?supplierId=${supplier.id}',
+                                    )
+                                  : null,
                               icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
-                              label: const Text('Add Purchase'),
+                              label: Text(
+                                supplier.isActive ? 'Add Purchase' : 'Inactive',
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -280,6 +313,58 @@ class SupplierDetailScreen extends ConsumerWidget {
       amountCtrl.dispose();
       reasonCtrl.dispose();
     });
+  }
+
+  Future<void> _confirmToggleActive(
+    BuildContext context,
+    WidgetRef ref,
+    SupplierModel supplier,
+  ) async {
+    final nextActive = !supplier.isActive;
+    final action = nextActive ? 'Activate' : 'Deactivate';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$action Supplier?'),
+        content: Text(
+          nextActive
+              ? 'Allow "${supplier.name}" to be selected again for purchases and POs?'
+              : 'Deactivating "${supplier.name}" hides it from purchase and PO supplier pickers.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  nextActive ? AppColors.primary : AppColors.warning,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(supplierRepositoryProvider)
+          .setSupplierActive(supplier.id, nextActive);
+      invalidatePurchaseAndSupplierProviders(ref, supplierId: supplier.id);
+      if (context.mounted) {
+        ToastService.success(
+          nextActive
+              ? '${supplier.name} activated'
+              : '${supplier.name} deactivated',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ToastService.error('Could not update status: $e');
+      }
+    }
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref, SupplierModel supplier) async {
@@ -773,11 +858,20 @@ class _SupplierLedgerTab extends ConsumerWidget {
               final amtColor = entry.type.isCreditToPayable
                   ? AppColors.error
                   : AppColors.success;
-              final resolvedRef =
+              final linkedPurchaseLabel =
                   (entry.purchaseId != null &&
                       purchaseLabelById.containsKey(entry.purchaseId))
                   ? purchaseLabelById[entry.purchaseId]!
-                  : entry.referenceNo;
+                  : null;
+              final resolvedRef =
+                  (linkedPurchaseLabel != null &&
+                      entry.referenceNo.isNotEmpty &&
+                      entry.referenceNo != linkedPurchaseLabel &&
+                      !linkedPurchaseLabel.contains(entry.referenceNo))
+                  ? '${entry.referenceNo} · $linkedPurchaseLabel'
+                  : (entry.referenceNo.isNotEmpty
+                        ? entry.referenceNo
+                        : (linkedPurchaseLabel ?? '—'));
               final canOpenPurchase =
                   entry.purchaseId != null &&
                   entry.purchaseId!.isNotEmpty &&

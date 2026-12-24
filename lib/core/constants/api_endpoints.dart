@@ -30,6 +30,8 @@ class ApiEndpoints {
       '/shops/$shopId/announcements';
   static String shopAnnouncementById(String shopId, String announcementId) =>
       '/shops/$shopId/announcements/$announcementId';
+  static String shopAnnouncementImage(String shopId, String announcementId) =>
+      '/shops/${Uri.encodeComponent(shopId)}/announcements/${Uri.encodeComponent(announcementId)}/image';
   static String shopReviews(String shopId) => '/shops/$shopId/reviews';
   static String shopReviewById(String shopId, String reviewId) =>
       '/shops/$shopId/reviews/$reviewId';
@@ -144,6 +146,9 @@ class ApiEndpoints {
   // â”€â”€ Analytics (`inventq-analytics-service`) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static const String analyticsIngest = '/analytics/ingest';
   static const String analyticsSync = '/analytics/sync';
+  static const String automationAnalyticsSync =
+      '/automations/jobs/analytics-sync';
+  static const String automationImport = '/automations/jobs/import';
   static const String analyticsDashboard = '/analytics/dashboard';
   static const String analyticsKpiCards = '/analytics/kpi-cards';
   static String analyticsService(String serviceName) =>
@@ -155,6 +160,10 @@ class ApiEndpoints {
       '/notifications/shop/$shopId';
   static String notificationRead(String notificationId) =>
       '/notifications/$notificationId/read';
+  static const String notificationsReadAll = '/notifications/read-all';
+  static String notificationById(String notificationId) =>
+      '/notifications/$notificationId';
+  static const String notificationsClearAll = '/notifications/clear-all';
   static String notificationsWebSocket(String shopId) =>
       '/ws/notifications/$shopId';
 

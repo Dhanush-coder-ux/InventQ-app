@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_badge.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../settings/data/providers/settings_providers.dart';
 import '../../data/models/sale_record_model.dart';
 
-class SaleItemsTab extends StatelessWidget {
+class SaleItemsTab extends ConsumerWidget {
   final SaleRecordModel sale;
 
   const SaleItemsTab({super.key, required this.sale});
@@ -36,7 +38,9 @@ class SaleItemsTab extends StatelessWidget {
       : q.toStringAsFixed(2);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isGstRegistered =
+        ref.watch(gstConfigProvider).valueOrNull?.isGstRegistered ?? true;
     final exchangeRecordsWithReplacements = sale.returns
         .where(
           (r) =>
@@ -49,7 +53,7 @@ class SaleItemsTab extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         for (var idx = 0; idx < sale.items.length; idx++) ...[
-          _buildItemCard(sale.items[idx]),
+          _buildItemCard(sale.items[idx], isGstRegistered: isGstRegistered),
           if (idx < sale.items.length - 1)
             const SizedBox(height: AppSpacing.sm),
         ],
@@ -75,7 +79,7 @@ class SaleItemsTab extends StatelessWidget {
     );
   }
 
-  Widget _buildItemCard(SaleItemModel item) {
+  Widget _buildItemCard(SaleItemModel item, {required bool isGstRegistered}) {
     final qty = item.quantity > 0 ? item.quantity : 1.0;
     final hasDiscount = item.discountAmount > 0;
     final effectiveUnitPrice = hasDiscount
@@ -160,10 +164,11 @@ class SaleItemsTab extends StatelessWidget {
                     decoration: TextDecoration.lineThrough,
                   ),
                 ),
-              _miniBadge(
-                'GST ${_fmtQty(item.gstRate)}%',
-                const Color(0xFF4F46E5),
-              ),
+              if (isGstRegistered)
+                _miniBadge(
+                  'GST ${_fmtQty(item.gstRate)}%',
+                  const Color(0xFF4F46E5),
+                ),
               if (item.productDiscountAmount > 0)
                 _miniBadge(
                   'Offer −${CurrencyFormatter.format(item.productDiscountAmount)}',
@@ -315,28 +320,30 @@ class SaleItemsTab extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 6),
-          // Taxable & GST/Unit row matching React Items table columns
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Taxable: ${CurrencyFormatter.format(item.taxableValue)}',
+          if (isGstRegistered) ...[
+            const SizedBox(height: 6),
+            // Taxable & GST/Unit row matching React Items table columns
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Taxable: ${CurrencyFormatter.format(item.taxableValue)}',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                Text(
+                  'GST/Unit: ${CurrencyFormatter.format(unitGst)}'
+                  '${item.gstRate > 0 ? ' @${_fmtQty(item.gstRate)}%' : ''}'
+                  '${item.quantity > 1 ? ' (Total: ${CurrencyFormatter.format(item.gstAmount)})' : ''}',
                   style: AppTypography.caption.copyWith(
                     color: AppColors.textSecondary,
                   ),
                 ),
-              ),
-              Text(
-                'GST/Unit: ${CurrencyFormatter.format(unitGst)}'
-                '${item.gstRate > 0 ? ' @${_fmtQty(item.gstRate)}%' : ''}'
-                '${item.quantity > 1 ? ' (Total: ${CurrencyFormatter.format(item.gstAmount)})' : ''}',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
 
           if (hasDiscount) ...[
             const SizedBox(height: 4),

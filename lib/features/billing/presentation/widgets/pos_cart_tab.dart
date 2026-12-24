@@ -272,6 +272,12 @@ class _PosCartTabState extends ConsumerState<PosCartTab> {
                       onQtyChanged: (q) => posNotifier.updateItemQty(item.id, q),
                       onDiscountChanged: (m, v) => posNotifier.updateLineDiscount(item.id, m, v),
                       onUnitChanged: (unit, factor) => posNotifier.updateItemUnit(item.id, unit, factor),
+                      onToggleSellAtMrp: item.hasMrpOption
+                          ? () => posNotifier.toggleItemSellAtMrp(item.id)
+                          : null,
+                      onToggleProductDiscount: item.hasProductDiscount
+                          ? () => posNotifier.toggleItemProductDiscount(item.id)
+                          : null,
                       onEditSelection: _requiresSelectionWizard(item)
                           ? () => _handleProductPicked(item, editingItem: item)
                           : null,

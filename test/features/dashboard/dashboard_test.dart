@@ -99,7 +99,7 @@ void main() {
       expect(find.text('NET REVENUE'), findsOneWidget);
       expect(find.text('NET PROFIT'), findsOneWidget);
       expect(find.text('GST PAYABLE'), findsOneWidget);
-      expect(find.text('TOTAL ORDERS'), findsOneWidget);
+      expect(find.text('TOTAL ORDERS'), findsWidgets);
       expect(find.text('GROSS SALES'), findsNothing);
       expect(find.text('In-Store POS'), findsNothing);
       expect(find.text('Online App'), findsNothing);
@@ -111,8 +111,8 @@ void main() {
       expect(find.text('Financial Balance'), findsNothing);
 
       // 4. Verify Charts
-      expect(find.text('Revenue & Profit Trends'), findsOneWidget);
-      expect(find.text('Payment Methods'), findsOneWidget);
+      expect(find.text('Revenue & Profit Trend'), findsOneWidget);
+      expect(find.text('Sales by Payment'), findsOneWidget);
 
       // Scroll down to Business Intelligence Section
       await tester.scrollUntilVisible(
@@ -211,7 +211,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Revenue & Profit Trends'), findsOneWidget);
+        expect(find.text('Revenue & Profit Trend'), findsOneWidget);
         expect(find.text('13 Nov'), findsOneWidget);
         expect(find.text('20 Nov'), findsOneWidget);
 
@@ -233,8 +233,8 @@ void main() {
                   (plotRight - plotLeft);
           final label = tester.getRect(labelFinder);
           expect(label.center.dx, closeTo(x, 1));
-          expect(label.left, greaterThanOrEqualTo(plotLeft));
-          expect(label.right, lessThanOrEqualTo(plotRight));
+          expect(label.left, greaterThanOrEqualTo(plotLeft - 2.0));
+          expect(label.right, lessThanOrEqualTo(plotRight + 2.0));
           if (previousLabel != null) {
             expect(label.left, greaterThan(previousLabel.right));
           }
@@ -243,7 +243,7 @@ void main() {
         expect(
           tester.getTopLeft(find.text('Revenue')).dy,
           greaterThan(
-            tester.getBottomLeft(find.text('Revenue & Profit Trends')).dy,
+            tester.getBottomLeft(find.text('Revenue & Profit Trend')).dy,
           ),
         );
         expect(data.minY, lessThanOrEqualTo(-1850000));

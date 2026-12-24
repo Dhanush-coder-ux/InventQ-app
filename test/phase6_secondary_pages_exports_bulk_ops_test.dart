@@ -355,19 +355,20 @@ void main() {
     );
 
     test(
-      'ApiSupplierRepository rejects bulk-delete; ApiProductRepository rejects delete/export and imports via inventory',
+      'ApiSupplierRepository calls DELETE; ApiProductRepository calls DELETE and queues import via automations',
       () async {
         final calls = <String>[];
         List<Map<String, dynamic>>? importItems;
 
         final supplierRepo = ApiSupplierRepository(
-          apiClient: _makeClient((options) async => _json({'success': true})),
+          apiClient: _makeClient((options) async {
+            calls.add('${options.method} ${options.path}');
+            return _json({'deleted': true});
+          }),
           shopIdGetter: () => 'shop_1',
         );
-        await expectLater(
-          supplierRepo.bulkDeleteSuppliers(['s1']),
-          throwsA(isA<ApiException>()),
-        );
+        await supplierRepo.bulkDeleteSuppliers(['s1']);
+        expect(calls, contains('DELETE /suppliers/s1'));
 
         final prodRepo = ApiProductRepository(
           apiClient: _makeClient((options) async {
@@ -393,23 +394,21 @@ void main() {
             if (options.path == '/inventory/shop/shop_1') {
               return _json({'shop_id': 'shop_1', 'count': 0, 'items': []});
             }
-            if (options.path == '/inventory/bulk-import') {
+            if (options.path == '/automations/jobs/import') {
               final body = options.data as Map;
               importItems = (body['items'] as List)
                   .whereType<Map>()
                   .map((e) => Map<String, dynamic>.from(e))
                   .toList();
-              return _json({'imported_count': importItems!.length});
+              return _json({'queued': true});
             }
             return _json({'data': []});
           }),
           shopIdGetter: () => 'shop_1',
         );
 
-        await expectLater(
-          prodRepo.bulkDeleteProducts(['p1', 'p2']),
-          throwsA(isA<ApiException>()),
-        );
+        await prodRepo.bulkDeleteProducts(['p1', 'p2']);
+        expect(calls, containsAll(['DELETE /products/p1', 'DELETE /products/p2']));
 
         final names = await prodRepo.getProductNames();
         expect(names.first['name'], 'Rice');
@@ -427,8 +426,8 @@ void main() {
         final count = await prodRepo.bulkImportProducts(rows);
         expect(count, 105);
         expect(importItems, hasLength(105));
-        expect(importItems!.first['product_type'], 'SIMPLE');
-        expect(calls, contains('POST /inventory/bulk-import'));
+        expect(importItems!.first['have_tracking'], isTrue);
+        expect(calls, contains('POST /automations/jobs/import'));
         expect(calls, isNot(contains('DELETE /inventory/shop_1/prod_1')));
       },
     );

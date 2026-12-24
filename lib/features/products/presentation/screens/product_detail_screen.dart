@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -215,9 +214,153 @@ class ProductDetailScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _showUpdateStockSheet(
+    BuildContext context,
+    WidgetRef ref,
+    ProductModel product,
+  ) async {
+    final hasVariants = product.hasVariants && product.variants.isNotEmpty;
+    final qtyCtrl = TextEditingController(
+      text: product.currentStock % 1 == 0
+          ? product.currentStock.toInt().toString()
+          : product.currentStock.toString(),
+    );
+    final variantCtrls = <String, TextEditingController>{
+      if (hasVariants)
+        for (final v in product.variants)
+          v.id: TextEditingController(
+            text: v.stock % 1 == 0
+                ? v.stock.toInt().toString()
+                : v.stock.toString(),
+          ),
+    };
+    var saving = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('Update Stock'),
+            content: SizedBox(
+              width: 340,
+              child: hasVariants
+                  ? ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final v in product.variants)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      v.displayName,
+                                      style: AppTypography.bodySmall.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    width: 96,
+                                    child: TextField(
+                                      controller: variantCtrls[v.id],
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      textAlign: TextAlign.right,
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    )
+                  : TextField(
+                      controller: qtyCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Available Stock (${product.unitName})',
+                        hintText: 'Enter stock quantity',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        final updated = hasVariants
+                            ? product.copyWith(
+                                variants: [
+                                  for (final v in product.variants)
+                                    v.copyWith(
+                                      stock: (double.tryParse(
+                                                variantCtrls[v.id]!.text.trim(),
+                                              ) ??
+                                              0.0)
+                                          .clamp(0.0, double.infinity),
+                                    ),
+                                ],
+                              )
+                            : product.copyWith(
+                                currentStock: (double.tryParse(
+                                          qtyCtrl.text.trim(),
+                                        ) ??
+                                        0.0)
+                                    .clamp(0.0, double.infinity),
+                              );
+                        final saved = await ref
+                            .read(productActionControllerProvider.notifier)
+                            .saveProduct(updated, isEdit: true);
+                        if (!ctx.mounted) return;
+                        if (saved != null) {
+                          Navigator.of(ctx).pop();
+                          ToastService.success('Stock updated successfully');
+                        } else {
+                          setDialogState(() => saving = false);
+                          final err = ref
+                                  .read(productActionControllerProvider)
+                                  .errorMessage ??
+                              'Failed to update stock';
+                          ToastService.error(err);
+                        }
+                      },
+                child: Text(saving ? 'Updating...' : 'Save Stock'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      qtyCtrl.dispose();
+      for (final c in variantCtrls.values) {
+        c.dispose();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDemo = ref.watch(appDataModeProvider) == DataSourceMode.mock;
     final productAsync = ref.watch(productDetailProvider(productId));
 
     return productAsync.when(
@@ -260,12 +403,19 @@ class ProductDetailScreen extends ConsumerWidget {
                 style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
               ),
               actions: [
+                if (product.isLimitedNonTracked)
+                  IconButton(
+                    icon: const Icon(Icons.inventory_2_outlined),
+                    tooltip: 'Update Stock',
+                    onPressed: () =>
+                        _showUpdateStockSheet(context, ref, product),
+                  ),
                 IconButton(
                   icon: const Icon(Icons.edit_outlined),
                   tooltip: 'Edit Product',
                   onPressed: () => context.push('/products/${product.id}/edit'),
                 ),
-                if (isDemo) IconButton(
+                IconButton(
                   icon: const Icon(Icons.delete_outline, color: AppColors.error),
                   tooltip: 'Delete Product',
                   onPressed: () => _confirmDelete(context, ref, product),

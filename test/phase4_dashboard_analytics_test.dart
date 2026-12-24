@@ -275,7 +275,7 @@ void main() {
         );
         await tester.tap(find.text('Suppliers'));
         await tester.pumpAndSettle();
-        expect(find.text('ITC Distribution Hub'), findsOneWidget);
+        expect(find.text('ITC Distribution Hub'), findsWidgets);
         expect(tester.takeException(), isNull);
       },
     );

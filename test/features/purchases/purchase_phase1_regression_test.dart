@@ -186,8 +186,10 @@ void main() {
         shopId: 'shop_1',
         typeOverride: 'DIRECT',
       );
+      // Backend stores buy_price verbatim in request gst_type (matching React PurchaseForm.tsx).
       final createItem = (createPayload['items'] as List).single as Map;
-      expect((createItem['buy_price'] as num).toDouble(), closeTo(100.0, 0.001));
+      expect((createItem['buy_price'] as num).toDouble(), closeTo(118.0, 0.001));
+      expect(createPayload['gst_type'], 'INCLUSIVE');
 
       final updatePayload = PurchaseDtoMapper.toUpdatePayload(
         inclPurchase,
@@ -195,7 +197,7 @@ void main() {
         typeOverride: 'DIRECT',
       );
       final updateItem = (updatePayload['items'] as List).single as Map;
-      expect((updateItem['buy_price'] as num).toDouble(), closeTo(100.0, 0.001));
+      expect((updateItem['buy_price'] as num).toDouble(), closeTo(118.0, 0.001));
 
       // Exclusive mode preserves entered buy_price directly
       final exclPurchase = inclPurchase.copyWith(gstMode: GstPricingMode.exclusive);
@@ -394,7 +396,7 @@ void main() {
           .then((result) => saved = result);
       await tester.pumpAndSettle();
       final price = buyPriceField;
-      expect(tester.widget<EditableText>(price).controller.text, '0.00');
+      expect(tester.widget<EditableText>(price).controller.text, isEmpty);
       await tester.tap(price);
       await tester.pumpAndSettle();
       expect(tester.widget<EditableText>(price).controller.text, isEmpty);

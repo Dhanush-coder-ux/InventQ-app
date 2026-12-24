@@ -65,7 +65,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   double _selectedGstRate = 18.0;
   String _discountType = 'percent';
   DateTime? _offerValidUntil;
-  bool _buyPriceTaxInclusive = false;
+  bool _buyPriceTaxInclusive = true;
   bool _trackStock = true;
   String _notTrackedType = 'UNLIMITED';
   bool _visibleOnline = false;

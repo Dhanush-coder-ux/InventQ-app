@@ -174,15 +174,17 @@ class ProductCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            'SKU: ${product.sku}',
-                            style: AppTypography.caption.copyWith(
-                              fontFamily: AppTypography.fontMono,
-                              color: AppColors.textSecondary,
-                              fontSize: 11,
+                          Flexible(
+                            child: Text(
+                              'SKU: ${product.sku}',
+                              style: AppTypography.caption.copyWith(
+                                fontFamily: AppTypography.fontMono,
+                                color: AppColors.textSecondary,
+                                fontSize: 11,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                           if (product.sku.trim().isNotEmpty) ...[
                             const SizedBox(width: 3),

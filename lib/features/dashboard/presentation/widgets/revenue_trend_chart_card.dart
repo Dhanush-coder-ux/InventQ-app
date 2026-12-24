@@ -133,7 +133,7 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
 
     if (widget.trendPoints.isEmpty) {
       return AppCard(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -194,7 +194,7 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
         .reduce(math.max);
 
     return AppCard(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final chartHeight = (constraints.maxWidth * 0.56).clamp(210.0, 290.0);
@@ -210,7 +210,7 @@ class _RevenueTrendChartCardState extends State<RevenueTrendChartCard> {
               (plotWidth - 2 * inset) / math.max(1, pointCount - 1);
           final xStep = math.max(
             1,
-            ((dateLabelWidth + 12) / pointSpacing).ceil(),
+            ((dateLabelWidth + 20) / pointSpacing).ceil(),
           );
 
           return Column(

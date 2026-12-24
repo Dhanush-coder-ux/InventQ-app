@@ -189,7 +189,7 @@ void main() {
         await tester.pumpWidget(wrapLoggedOut(const LoginScreen()));
         await tester.pumpAndSettle();
 
-        expect(find.text('Merchant Sign In'), findsOneWidget);
+        expect(find.text('Sign In to Store'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Need help? Support Contacts'));
         await tester.pumpAndSettle();

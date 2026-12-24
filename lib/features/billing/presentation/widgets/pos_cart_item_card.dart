@@ -14,6 +14,8 @@ class PosCartItemCard extends StatelessWidget {
   final void Function(double newQty) onQtyChanged;
   final void Function(DiscountMode mode, double value) onDiscountChanged;
   final void Function(String unitName, double factor)? onUnitChanged;
+  final VoidCallback? onToggleSellAtMrp;
+  final VoidCallback? onToggleProductDiscount;
   final VoidCallback? onEditSelection;
   final VoidCallback onRemove;
 
@@ -23,6 +25,8 @@ class PosCartItemCard extends StatelessWidget {
     required this.onQtyChanged,
     required this.onDiscountChanged,
     this.onUnitChanged,
+    this.onToggleSellAtMrp,
+    this.onToggleProductDiscount,
     this.onEditSelection,
     required this.onRemove,
   });
@@ -114,19 +118,77 @@ class PosCartItemCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          if (item.productDiscountAmount > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: AppColors.success.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(4),
+                          if (item.hasProductDiscount)
+                            InkWell(
+                              onTap: onToggleProductDiscount,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (!item.sellAtMrp &&
+                                          item.productDiscountEnabled)
+                                      ? AppColors.success
+                                          .withValues(alpha: 0.14)
+                                      : AppColors.background,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: (!item.sellAtMrp &&
+                                            item.productDiscountEnabled)
+                                        ? AppColors.success
+                                            .withValues(alpha: 0.6)
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                child: Text(
+                                  (!item.sellAtMrp &&
+                                          item.productDiscountEnabled)
+                                      ? 'Discount ON (−₹${item.productDiscountAmount.toStringAsFixed(2)})'
+                                      : 'Discount OFF',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: (!item.sellAtMrp &&
+                                            item.productDiscountEnabled)
+                                        ? AppColors.success
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
                               ),
-                              child: Text(
-                                'Offer −₹${item.productDiscountAmount.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.success,
+                            ),
+                          if (item.hasMrpOption && onToggleSellAtMrp != null)
+                            InkWell(
+                              onTap: onToggleSellAtMrp,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: item.sellAtMrp
+                                      ? AppColors.info.withValues(alpha: 0.14)
+                                      : AppColors.background,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: item.sellAtMrp
+                                        ? AppColors.info.withValues(alpha: 0.6)
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                child: Text(
+                                  item.sellAtMrp
+                                      ? 'MRP Active (Switch to Sell)'
+                                      : 'Sell at MRP (₹${item.mrp!.toStringAsFixed(2)})',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: item.sellAtMrp
+                                        ? AppColors.info
+                                        : AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ),

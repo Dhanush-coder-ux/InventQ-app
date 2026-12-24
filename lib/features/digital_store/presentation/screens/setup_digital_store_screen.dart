@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../data/models/digital_store_model.dart';
 import '../../data/providers/digital_store_providers.dart';
+import '../widgets/delivery_samples.dart';
 
 /// 5-step Digital Store Setup / Edit Wizard matching `DigitalStoreForm.tsx`.
 class SetupDigitalStoreScreen extends ConsumerStatefulWidget {
@@ -449,7 +450,9 @@ class _SetupDigitalStoreScreenState
                         onChanged: (val) {
                           final v = double.tryParse(val.trim());
                           if (v != null && v > 0) {
-                            _delivery = _delivery.copyWith(maxRadiusKm: v);
+                            setState(
+                              () => _delivery = _delivery.copyWith(maxRadiusKm: v),
+                            );
                           }
                         },
                       ),
@@ -461,9 +464,19 @@ class _SetupDigitalStoreScreenState
                         onChanged: (val) {
                           final v = double.tryParse(val.trim());
                           if (v != null && v >= 0) {
-                            _delivery = _delivery.copyWith(baseCharge: v);
+                            setState(
+                              () => _delivery = _delivery.copyWith(baseCharge: v),
+                            );
                           }
                         },
+                      ),
+                      const SizedBox(height: 12),
+                      DeliverySamples(
+                        base: _delivery.baseDistanceKm,
+                        step: _delivery.extraDistanceStepKm,
+                        fee: _delivery.baseCharge,
+                        extra: _delivery.extraChargePerStep,
+                        radius: _delivery.maxRadiusKm,
                       ),
                     ],
                   ],

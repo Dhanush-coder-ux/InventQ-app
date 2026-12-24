@@ -18,6 +18,7 @@ class StockItemModel {
   final double reorderPoint;
   final String storageLocation;
   final bool haveTracking;
+  final String? notTrackedType;
   final bool hasVariants;
   final bool hasBatches;
   final bool hasSerials;
@@ -44,6 +45,7 @@ class StockItemModel {
     this.reorderPoint = 10,
     this.storageLocation = 'Store Front',
     this.haveTracking = true,
+    this.notTrackedType,
     this.hasVariants = false,
     this.hasBatches = false,
     this.hasSerials = false,
@@ -71,6 +73,7 @@ class StockItemModel {
       reorderPoint: p.reorderPoint,
       storageLocation: p.location ?? 'Store Front',
       haveTracking: p.trackStock,
+      notTrackedType: p.notTrackedType,
       hasVariants: p.hasVariants,
       hasBatches: p.batchTracking,
       hasSerials: p.serialTracking,
@@ -84,7 +87,10 @@ class StockItemModel {
 
   /// Evaluates Stock Status based on React `analyzeProductStock`
   StockStatusType get stockStatus {
-    if (!haveTracking) return StockStatusType.notTracked;
+    final isLimitedUntracked =
+        !haveTracking &&
+        (notTrackedType ?? '').trim().toUpperCase() == 'LIMITED';
+    if (!haveTracking && !isLimitedUntracked) return StockStatusType.notTracked;
 
     if (hasVariants && variants.isNotEmpty) {
       bool hasOutOfStock = false;

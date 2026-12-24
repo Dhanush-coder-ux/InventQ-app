@@ -474,18 +474,11 @@ class _SupplierFormScreenState extends ConsumerState<SupplierFormScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
 
-            // Notes & Custom Fields
+            // Custom Fields
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AppTextField(
-                    label: 'Internal Notes',
-                    hint: 'Credit terms, dispatch preferences...',
-                    controller: _notesCtrl,
-                    maxLines: 3,
-                  ),
-                  const Divider(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
