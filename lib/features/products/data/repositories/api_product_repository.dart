@@ -6,6 +6,7 @@ import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/api_response_parser.dart';
+import '../../../../core/utils/excel_import_validator.dart';
 import '../../../settings/data/mappers/settings_dto_mapper.dart';
 import '../../../settings/data/models/settings_model.dart';
 import '../mappers/product_dto_mapper.dart';
@@ -26,6 +27,7 @@ class ApiProductRepository implements IProductRepository {
   final Map<String, String> _categoryNameToId = {};
   final Map<String, String> _unitIdToName = {};
   final Map<String, String> _unitNameToId = {};
+  final Map<String, List<ProductSubUnitModel>> _unitSubUnitsByCode = {};
   List<String>? _cachedBrands;
 
   ApiProductRepository({
@@ -98,6 +100,7 @@ class ApiProductRepository implements IProductRepository {
           },
           categoryNamesById: _categoryIdToName,
           unitNamesById: _unitIdToName,
+          unitSubUnitsByCode: _unitSubUnitsByCode,
         ),
       );
     }
@@ -167,6 +170,47 @@ class ApiProductRepository implements IProductRepository {
     }
   }
 
+  Future<List<PurchaseHistoryItem>> _fetchProductPurchases(
+    String shopId,
+    String productId, {
+    double fallbackCost = 0.0,
+  }) async {
+    try {
+      final res = await _apiClient.get(
+        ApiEndpoints.purchasesProjectionByShop(shopId),
+        queryParameters: <String, dynamic>{
+          'product_id': productId,
+          'limit': 200,
+          'offset': 0,
+        },
+      );
+      final rawList = ApiResponseParser.extractList(res);
+      if (rawList.isNotEmpty) {
+        final parsed = ProductDtoMapper.purchaseHistoryFromProductPurchases(
+          rawList,
+          productId: productId,
+          fallbackCost: fallbackCost,
+        );
+        if (parsed.isNotEmpty) return parsed;
+      }
+    } catch (_) {
+      // Fallback to shop purchase listing below
+    }
+    try {
+      final res = await _apiClient.get(
+        ApiEndpoints.purchasesByShop(shopId),
+        queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+      );
+      return ProductDtoMapper.purchaseHistoryFromProductPurchases(
+        ApiResponseParser.extractList(res),
+        productId: productId,
+        fallbackCost: fallbackCost,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
   @override
   Future<ProductModel?> getProductById(String id) async {
     final shopId = _requireShopId();
@@ -184,12 +228,17 @@ class ApiProductRepository implements IProductRepository {
         <String, dynamic>{...map, '_inventory_items': inventoryItems},
         categoryNamesById: _categoryIdToName,
         unitNamesById: _unitIdToName,
+        unitSubUnitsByCode: _unitSubUnitsByCode,
       );
-      final movements = await _fetchProductMovements(shopId, id);
-      final customValues = await getProductCustomFieldValues(id);
+      final results = await Future.wait<dynamic>([
+        _fetchProductMovements(shopId, id),
+        _fetchProductPurchases(shopId, id, fallbackCost: base.costPrice),
+        getProductCustomFieldValues(id),
+      ]);
       return base.copyWith(
-        stockMovements: movements,
-        customFieldValues: customValues,
+        stockMovements: results[0] as List<StockMovementModel>,
+        purchaseHistory: results[1] as List<PurchaseHistoryItem>,
+        customFieldValues: results[2] as Map<String, String>,
       );
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
@@ -220,6 +269,7 @@ class ApiProductRepository implements IProductRepository {
               raw,
               categoryNamesById: _categoryIdToName,
               unitNamesById: _unitIdToName,
+              unitSubUnitsByCode: _unitSubUnitsByCode,
             ),
           )
           .toList();
@@ -299,6 +349,7 @@ class ApiProductRepository implements IProductRepository {
       map,
       categoryNamesById: _categoryIdToName,
       unitNamesById: _unitIdToName,
+      unitSubUnitsByCode: _unitSubUnitsByCode,
     );
 
     if (createdId.isNotEmpty) {
@@ -366,6 +417,7 @@ class ApiProductRepository implements IProductRepository {
       map,
       categoryNamesById: _categoryIdToName,
       unitNamesById: _unitIdToName,
+      unitSubUnitsByCode: _unitSubUnitsByCode,
     );
   }
 
@@ -470,8 +522,14 @@ class ApiProductRepository implements IProductRepository {
       final rawTracked = row['have_tracking'] ?? row['track_stock'];
       final isTracked = rawTracked == null
           ? true
-          : !const {'false', '0', 'no', 'n'}.contains('$rawTracked'.trim().toLowerCase());
-      final rawStocks = row['opening_stock'] ?? row['stocks'] ?? row['stock'] ?? row['Stock'];
+          : !const {
+              'false',
+              '0',
+              'no',
+              'n',
+            }.contains('$rawTracked'.trim().toLowerCase());
+      final rawStocks =
+          row['opening_stock'] ?? row['stocks'] ?? row['stock'] ?? row['Stock'];
       final parsedStocks = rawStocks != null && '$rawStocks'.trim().isNotEmpty
           ? double.tryParse('$rawStocks')
           : null;
@@ -487,7 +545,9 @@ class ApiProductRepository implements IProductRepository {
           'brand': '${row['brand'] ?? row['Brand'] ?? ''}'.trim(),
         'category': categoryCode,
         'unit': unitCode,
-        if ('${row['description'] ?? row['Description'] ?? ''}'.trim().isNotEmpty)
+        if ('${row['description'] ?? row['Description'] ?? ''}'
+            .trim()
+            .isNotEmpty)
           'description': '${row['description'] ?? row['Description']}'.trim(),
         'mrp': ?effectiveMrp,
         if (!isTracked && buyPrice != null) 'buy_price': buyPrice,
@@ -499,7 +559,7 @@ class ApiProductRepository implements IProductRepository {
           if (hasLimitedStock) 'stock_qty': parsedStocks,
         },
       });
-      rowNumbers.add(i + 2);
+      rowNumbers.add(int.tryParse('${row['_rowIndex'] ?? ''}') ?? (i + 2));
     }
 
     if (items.isEmpty) {
@@ -508,17 +568,44 @@ class ApiProductRepository implements IProductRepository {
       );
     }
 
-    await _apiClient.post(
-      ApiEndpoints.automationImport,
-      data: <String, dynamic>{
-        'service': 'product',
-        'shop_id': shopId,
-        'items': items,
-        'row_numbers': rowNumbers,
-        'completed': false,
-      },
-    );
-    return items.length;
+    try {
+      await _apiClient.post(
+        ApiEndpoints.automationImport,
+        data: <String, dynamic>{
+          'service': 'product',
+          'shop_id': shopId,
+          'items': items,
+          'row_numbers': rowNumbers,
+          'completed': false,
+        },
+      );
+      return items.length;
+    } catch (e) {
+      if (!ExcelImportValidator.isAutomationUnavailable(e)) rethrow;
+      // Fallback to direct product bulk-import when automation service is unavailable.
+      final res = await _apiClient.post(
+        ApiEndpoints.productsBulkImport,
+        data: <String, dynamic>{'shop_id': shopId, 'items': items},
+      );
+      final map =
+          ApiResponseParser.extractMap(res) ?? const <String, dynamic>{};
+      final createdCount =
+          int.tryParse(
+            '${map['created_count'] ?? map['imported_count'] ?? 0}',
+          ) ??
+          0;
+      final rawErrors = map['errors'];
+      if (rawErrors is List && rawErrors.isNotEmpty) {
+        throw ValidationException(
+          message: ExcelImportValidator.formatDirectBulkErrors(
+            succeededCount: createdCount,
+            errors: rawErrors,
+            rowNumbers: rowNumbers,
+          ),
+        );
+      }
+      return createdCount > 0 ? createdCount : items.length;
+    }
   }
 
   @override
@@ -679,10 +766,11 @@ class ApiProductRepository implements IProductRepository {
         _indexMetadata(cats, _categoryIdToName, _categoryNameToId);
       } catch (_) {}
     }
-    if (_unitIdToName.isEmpty) {
+    if (_unitIdToName.isEmpty || _unitSubUnitsByCode.isEmpty) {
       try {
-        final units = await _fetchUnitsRaw();
+        final units = await _fetchUnitsRaw(shopId);
         _indexMetadata(units, _unitIdToName, _unitNameToId);
+        _indexUnitSubUnits(units);
       } catch (_) {}
     }
   }
@@ -695,9 +783,57 @@ class ApiProductRepository implements IProductRepository {
     return ApiResponseParser.extractList(raw);
   }
 
-  Future<List<Map<String, dynamic>>> _fetchUnitsRaw() async {
-    final raw = await _apiClient.get(ApiEndpoints.catalogUnits);
+  Future<List<Map<String, dynamic>>> _fetchUnitsRaw([String? shopId]) async {
+    final raw = await _apiClient.get(
+      ApiEndpoints.catalogUnits,
+      queryParameters: (shopId != null && shopId.isNotEmpty)
+          ? <String, dynamic>{'shop_id': shopId}
+          : null,
+    );
     return ApiResponseParser.extractList(raw);
+  }
+
+  void _indexUnitSubUnits(List<Map<String, dynamic>> rawUnits) {
+    _unitSubUnitsByCode.clear();
+    for (final row in rawUnits) {
+      final rawSubs = row['sub_units'];
+      if (rawSubs is! List || rawSubs.isEmpty) continue;
+      final parsed = <ProductSubUnitModel>[];
+      for (final s in rawSubs) {
+        if (s is! Map) continue;
+        final code = (s['sub_unit_code'] ?? s['name'] ?? s['code'] ?? '')
+            .toString()
+            .trim();
+        final rawConversionFactor = s['conversion_factor'];
+        final rawFactor = double.tryParse(
+          '${rawConversionFactor ?? s['factor'] ?? ''}',
+        );
+        if (code.isNotEmpty &&
+            rawFactor != null &&
+            rawFactor.isFinite &&
+            rawFactor > 0) {
+          // Backend `conversion_factor` stores sub-units per base unit (e.g.
+          // 1000 for kg -> g, 1000000 for kg -> mg), while Flutter Billing
+          // stores base-units per sub-unit (0.001 for g, 0.000001 for mg).
+          final normalizedFactor =
+              rawConversionFactor != null && rawFactor > 1.0
+              ? 1.0 / rawFactor
+              : rawFactor;
+          parsed.add(
+            ProductSubUnitModel(
+              name: code,
+              shortName: (s['short_name'] ?? code).toString().trim(),
+              factor: normalizedFactor,
+            ),
+          );
+        }
+      }
+      if (parsed.isEmpty) continue;
+      for (final key in [row['code'], row['symbol'], row['name']]) {
+        final k = (key ?? '').toString().trim().toLowerCase();
+        if (k.isNotEmpty) _unitSubUnitsByCode[k] = parsed;
+      }
+    }
   }
 
   void _indexMetadata(

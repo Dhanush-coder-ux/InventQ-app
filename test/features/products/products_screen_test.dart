@@ -52,6 +52,8 @@ void main() {
     final variants = find.widgetWithText(SwitchListTile, 'Has Variants (Size, Color, Storage)');
     final page = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(variants, 240, scrollable: page);
+    await tester.ensureVisible(variants);
+    await tester.pumpAndSettle();
     await tester.tap(variants);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Tax & GST'), 240, scrollable: page);
@@ -227,6 +229,8 @@ void main() {
         (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
       ).first,
     );
+    await tester.ensureVisible(find.byTooltip('Edit Origin'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit Origin'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, 'M9 test');
@@ -279,23 +283,33 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('In Stock'), findsOneWidget);
-    expect(find.text('Selling Price'), findsOneWidget);
-    expect(find.text('Live Pricing & Margin'), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
-    await tester.pumpAndSettle();
-    expect(find.text('Inventory & Storage Location'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.ensureVisible(find.text('Variants & Batches'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Variants & Batches'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Variant Combinations'), findsOneWidget);
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('Sell Price'), findsWidgets);
+    expect(find.text('Product Information'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -450));
     await tester.pumpAndSettle();
-    expect(find.text('Inventory Batches (1)'), findsOneWidget);
+    expect(find.text('Pricing & Compliance'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(find.text('Classification'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Batch & Variants'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Batch & Variants'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Combinations ('), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Batch Tracking (1)'),
+      300,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Batch Tracking (1)'), findsOneWidget);
     expect(find.text('BATCH-2026-A'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

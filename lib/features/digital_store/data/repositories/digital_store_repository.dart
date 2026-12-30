@@ -53,6 +53,12 @@ abstract class IDigitalStoreRepository {
   Future<StoreAnnouncement> togglePinAnnouncement(String id);
 
   Future<void> toggleProductOnlineVisibility(String productId);
+  Future<void> updateProductOnlineSelection({
+    required String productId,
+    bool? isOnline,
+    List<String>? onlineBatches,
+    List<Map<String, dynamic>>? variants,
+  });
   Future<({int updated, int skippedNoImage})> bulkToggleProductVisibility(
     List<String> productIds,
     bool visible,
@@ -433,6 +439,45 @@ class MockDigitalStoreRepository implements IDigitalStoreRepository {
     if (product == null) throw StateError('Product not found.');
     await _productRepository.updateProduct(
       product.copyWith(visibleOnline: !product.visibleOnline, updatedAt: DateTime.now()),
+    );
+  }
+
+  @override
+  Future<void> updateProductOnlineSelection({
+    required String productId,
+    bool? isOnline,
+    List<String>? onlineBatches,
+    List<Map<String, dynamic>>? variants,
+  }) async {
+    final product = await _productRepository.getProductById(productId);
+    if (product == null) throw StateError('Product not found.');
+    final nextVisible = isOnline ??
+        (variants != null
+            ? variants.any((v) => v['is_online'] == true)
+            : (onlineBatches != null ? onlineBatches.isNotEmpty : product.visibleOnline));
+    final nextVariants = variants == null
+        ? product.variants
+        : product.variants.map((v) {
+            final match = variants.cast<Map<String, dynamic>?>().firstWhere(
+                  (mv) => mv?['id']?.toString() == v.id,
+                  orElse: () => null,
+                );
+            if (match == null) return v;
+            return v.copyWith(
+              visibleOnline: match['is_online'] as bool? ?? v.visibleOnline,
+              onlineBatches: (match['online_batches'] as List?)
+                      ?.map((e) => e.toString())
+                      .toList() ??
+                  v.onlineBatches,
+            );
+          }).toList();
+    await _productRepository.updateProduct(
+      product.copyWith(
+        visibleOnline: nextVisible,
+        onlineBatches: onlineBatches ?? product.onlineBatches,
+        variants: nextVariants,
+        updatedAt: DateTime.now(),
+      ),
     );
   }
 

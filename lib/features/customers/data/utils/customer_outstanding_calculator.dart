@@ -14,11 +14,15 @@ class CustomerOutstandingCalculator {
 
     void addPayment(String? method, dynamic amount) {
       if (method == null || method.trim().isEmpty) return;
-      final parsed = amount is num ? amount.toDouble() : double.tryParse(amount?.toString() ?? '');
-      result.add(LedgerPaymentInfo(
-        method: method.trim(),
-        amount: (parsed == null || parsed.isNaN) ? 0.0 : parsed,
-      ));
+      final parsed = amount is num
+          ? amount.toDouble()
+          : double.tryParse(amount?.toString() ?? '');
+      result.add(
+        LedgerPaymentInfo(
+          method: method.trim(),
+          amount: (parsed == null || parsed.isNaN) ? 0.0 : parsed,
+        ),
+      );
     }
 
     if (source is List) {
@@ -28,16 +32,23 @@ class CustomerOutstandingCalculator {
         } else if (p is String) {
           addPayment(p, 0);
         } else if (p is Map) {
-          final direct = p['method'] ?? p['mode'] ?? p['type'] ?? p['payment_method'] ?? p['payment_mode'];
+          final direct =
+              p['method'] ??
+              p['mode'] ??
+              p['type'] ??
+              p['payment_method'] ??
+              p['payment_mode'];
           if (direct != null) {
             addPayment(direct.toString(), p['amount'] ?? p['value']);
           } else {
             for (final entry in p.entries) {
               final k = entry.key.toString();
               final val = entry.value;
-              if (val is num || (val is String && double.tryParse(val) != null)) {
+              if (val is num ||
+                  (val is String && double.tryParse(val) != null)) {
                 addPayment(k, val);
-              } else if (val is Map && (val.containsKey('amount') || val.containsKey('value'))) {
+              } else if (val is Map &&
+                  (val.containsKey('amount') || val.containsKey('value'))) {
                 addPayment(k, val['amount'] ?? val['value']);
               } else {
                 addPayment(k, 0);
@@ -51,14 +62,24 @@ class CustomerOutstandingCalculator {
         for (final p in (source['payments'] as List)) {
           if (p is Map) {
             addPayment(
-              (p['method'] ?? p['mode'] ?? p['type'] ?? p['payment_method'] ?? 'Other').toString(),
+              (p['method'] ??
+                      p['mode'] ??
+                      p['type'] ??
+                      p['payment_method'] ??
+                      'Other')
+                  .toString(),
               p['amount'] ?? p['value'],
             );
           }
         }
-      } else if (source.containsKey('amount') || source.containsKey('cleared_amount')) {
+      } else if (source.containsKey('amount') ||
+          source.containsKey('cleared_amount')) {
         addPayment(
-          (source['payment_method'] ?? source['method'] ?? source['mode'] ?? 'Other').toString(),
+          (source['payment_method'] ??
+                  source['method'] ??
+                  source['mode'] ??
+                  'Other')
+              .toString(),
           source['amount'] ?? source['cleared_amount'],
         );
       } else {
@@ -67,7 +88,8 @@ class CustomerOutstandingCalculator {
           final v = entry.value;
           if (v is num || (v is String && double.tryParse(v) != null)) {
             addPayment(k, v);
-          } else if (v is Map && (v.containsKey('amount') || v.containsKey('value'))) {
+          } else if (v is Map &&
+              (v.containsKey('amount') || v.containsKey('value'))) {
             addPayment(k, v['amount'] ?? v['value']);
           }
         }
@@ -78,7 +100,9 @@ class CustomerOutstandingCalculator {
   }
 
   /// Computes already cleared amounts per invoice/order (mirrors `clearedMap`).
-  static Map<String, double> computeClearedMap(List<CustomerLedgerEntry> clearingHistory) {
+  static Map<String, double> computeClearedMap(
+    List<CustomerLedgerEntry> clearingHistory,
+  ) {
     final map = <String, double>{};
 
     for (final h in clearingHistory) {
@@ -129,12 +153,21 @@ class CustomerOutstandingCalculator {
       final noteStr = h.notes.toLowerCase();
       final inv = (h.invoiceNo ?? h.entityId ?? '').trim().toUpperCase();
       final entityId = (h.entityId ?? '').trim().toUpperCase();
-      final matches = (orderUiId.isNotEmpty &&
-              (inv == orderUiId || entityId == orderUiId || noteStr.contains(orderUiId.toLowerCase()))) ||
+      final matches =
+          (orderUiId.isNotEmpty &&
+              (inv == orderUiId ||
+                  entityId == orderUiId ||
+                  noteStr.contains(orderUiId.toLowerCase()))) ||
           (orderId.isNotEmpty &&
-              (inv == orderId || entityId == orderId || noteStr.contains(orderId.toLowerCase())));
+              (inv == orderId ||
+                  entityId == orderId ||
+                  noteStr.contains(orderId.toLowerCase())));
       if (!matches) return false;
-      final mode = (h.paymentInfos.isNotEmpty ? h.paymentInfos.first.method : h.paymentMethod).toUpperCase();
+      final mode =
+          (h.paymentInfos.isNotEmpty
+                  ? h.paymentInfos.first.method
+                  : h.paymentMethod)
+              .toUpperCase();
       return mode.contains('CREDIT') ||
           noteStr.contains('billed (on credit)') ||
           noteStr.contains('on credit');
@@ -143,7 +176,9 @@ class CustomerOutstandingCalculator {
     final isBilledCredit = initialCreditAmount > 0 || hasOnCreditLedger;
     final baseOrderTotal = order.calculationInfos.payable;
 
-    if (isBilledCredit && initialCreditAmount == 0 && initialNonCreditPaid == 0) {
+    if (isBilledCredit &&
+        initialCreditAmount == 0 &&
+        initialNonCreditPaid == 0) {
       initialCreditAmount = baseOrderTotal;
     }
 
@@ -180,13 +215,18 @@ class CustomerOutstandingCalculator {
     final netOrderTotal = max(
       0.0,
       (totalReplacementsValue > 0 || totalExchangedReturnedValue > 0)
-          ? (baseOrderTotal - totalExchangedReturnedValue - totalRefundsValue + totalReplacementsValue)
+          ? (baseOrderTotal -
+                totalExchangedReturnedValue -
+                totalRefundsValue +
+                totalReplacementsValue)
           : (baseOrderTotal - totalRefundsValue),
     );
 
     final effectiveInitialCredit = initialCreditAmount > 0
         ? initialCreditAmount
-        : (isBilledCredit ? max(0.0, baseOrderTotal - initialNonCreditPaid) : 0.0);
+        : (isBilledCredit
+              ? max(0.0, baseOrderTotal - initialNonCreditPaid)
+              : 0.0);
 
     final effectiveInitialNonCreditPaid = isBilledCredit
         ? max(0.0, baseOrderTotal - effectiveInitialCredit)
@@ -194,13 +234,18 @@ class CustomerOutstandingCalculator {
 
     final baseDue = isBilledCredit
         ? (effectiveInitialCredit > 0
-            ? effectiveInitialCredit
-            : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid))
+              ? effectiveInitialCredit
+              : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid))
         : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid);
 
     final totalDue = isBilledCredit
         ? (baseDue + exchangeCreditAdded)
-        : max(0.0, netOrderTotal - effectiveInitialNonCreditPaid - exchangeNonCreditPaid);
+        : max(
+            0.0,
+            netOrderTotal -
+                effectiveInitialNonCreditPaid -
+                exchangeNonCreditPaid,
+          );
 
     // Cleared payments so far for this order
     final clearedSoFar = clearingHistory.fold<double>(0.0, (sum, h) {
@@ -210,10 +255,15 @@ class CustomerOutstandingCalculator {
       final inv = (h.invoiceNo ?? h.entityId ?? '').trim().toUpperCase();
       final entityId = (h.entityId ?? '').trim().toUpperCase();
 
-      final matches = (orderUiId.isNotEmpty &&
-              (inv == orderUiId || entityId == orderUiId || noteStr.contains(orderUiId.toLowerCase()))) ||
+      final matches =
+          (orderUiId.isNotEmpty &&
+              (inv == orderUiId ||
+                  entityId == orderUiId ||
+                  noteStr.contains(orderUiId.toLowerCase()))) ||
           (orderId.isNotEmpty &&
-              (inv == orderId || entityId == orderId || noteStr.contains(orderId.toLowerCase())));
+              (inv == orderId ||
+                  entityId == orderId ||
+                  noteStr.contains(orderId.toLowerCase())));
       if (!matches) return sum;
 
       var amt = h.clearedAmount ?? h.paidAmount ?? 0.0;
@@ -229,7 +279,9 @@ class CustomerOutstandingCalculator {
     });
 
     final remaining = max(0.0, totalDue - clearedSoFar);
-    final result = customerMaxOutstanding > 0 ? min(remaining, customerMaxOutstanding) : remaining;
+    final result = customerMaxOutstanding > 0
+        ? min(remaining, customerMaxOutstanding)
+        : remaining;
     return result.isNaN ? 0.0 : round2(result);
   }
 
@@ -240,10 +292,12 @@ class CustomerOutstandingCalculator {
     required List<CustomerLedgerEntry> clearingHistory,
   }) {
     final orderInitMap = <String, double>{};
+    final canonicalKeyByRef = <String, String>{};
 
     for (final o in customerOrders) {
       final uId = o.uiId.trim().toUpperCase();
       final rawId = o.id.trim().toUpperCase();
+      final canonical = uId.isNotEmpty ? uId : rawId;
 
       double onCredit = 0.0;
       double nonCreditPaid = 0.0;
@@ -260,19 +314,51 @@ class CustomerOutstandingCalculator {
           ? onCredit
           : (orderTotal > 0 ? max(0.0, orderTotal - nonCreditPaid) : 0.0);
 
-      if (uId.isNotEmpty) orderInitMap[uId] = initialDue;
-      if (rawId.isNotEmpty) orderInitMap[rawId] = initialDue;
+      if (uId.isNotEmpty) {
+        orderInitMap[uId] = initialDue;
+        canonicalKeyByRef[uId] = canonical;
+      }
+      if (rawId.isNotEmpty) {
+        orderInitMap[rawId] = initialDue;
+        canonicalKeyByRef[rawId] = canonical;
+      }
     }
 
     // Sort chronologically (oldest first) to track running per-invoice balances
     final sorted = List<CustomerLedgerEntry>.from(clearingHistory)
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
+    // When `inventq-order-service` omits `payment_splits` on a credit order
+    // (returning post-cleared `paid_amount`), prefer the initial ORDER_PAYMENT
+    // entry's backend-recorded `remaining_amount` so cleared payments are not
+    // subtracted twice.
+    for (final h in sorted) {
+      final rawInv = (h.invoiceNo ?? '').trim().toUpperCase();
+      final rawEnt = (h.entityId ?? '').trim().toUpperCase();
+      final invKey =
+          canonicalKeyByRef[rawInv] ??
+          canonicalKeyByRef[rawEnt] ??
+          (rawInv.isNotEmpty ? rawInv : rawEnt);
+      final isOrderCreditRow =
+          h.type.toUpperCase() == 'ORDER_PAYMENT' &&
+          h.paymentMethod.toUpperCase().contains('CREDIT');
+      if (invKey.isNotEmpty && isOrderCreditRow && h.outstandingAfter > 0) {
+        orderInitMap[invKey] = h.outstandingAfter;
+        if (rawEnt.isNotEmpty) orderInitMap[rawEnt] = h.outstandingAfter;
+        if (rawInv.isNotEmpty) orderInitMap[rawInv] = h.outstandingAfter;
+      }
+    }
+
     final runningInvBalance = <String, double>{};
     final result = <String, LedgerComputedRow>{};
 
     for (final h in sorted) {
-      final invKey = (h.invoiceNo ?? h.entityId ?? '').trim().toUpperCase();
+      final rawInv = (h.invoiceNo ?? '').trim().toUpperCase();
+      final rawEnt = (h.entityId ?? '').trim().toUpperCase();
+      final invKey =
+          canonicalKeyByRef[rawInv] ??
+          canonicalKeyByRef[rawEnt] ??
+          (rawInv.isNotEmpty ? rawInv : rawEnt);
       final defaultCleared = h.outstandingBefore > h.outstandingAfter
           ? (h.outstandingBefore - h.outstandingAfter)
           : 0.0;
@@ -292,18 +378,29 @@ class CustomerOutstandingCalculator {
       }
 
       if (displayAmount == 0 && h.isRefund && h.notes.isNotEmpty) {
-        final match = RegExp(r'Refund amount:\s*([0-9.]+)', caseSensitive: false).firstMatch(h.notes);
+        final match = RegExp(
+          r'Refund amount:\s*([0-9.]+)',
+          caseSensitive: false,
+        ).firstMatch(h.notes);
         if (match != null && match.group(1) != null) {
           displayAmount = double.tryParse(match.group(1)!) ?? 0.0;
         }
       }
 
       double rowInvOutstanding = 0.0;
-      if (invKey.isNotEmpty) {
+      // Match React Customerdetail.tsx: always prefer the backend row's
+      // explicit outstanding/remaining amount over client-side recomputation.
+      if (h.invoiceOutstanding != null && !h.invoiceOutstanding!.isNaN) {
+        rowInvOutstanding = max(0.0, h.invoiceOutstanding!);
+        if (invKey.isNotEmpty) {
+          runningInvBalance[invKey] = rowInvOutstanding;
+        }
+      } else if (invKey.isNotEmpty) {
         double? initialCreditForOrder = orderInitMap[invKey];
         final orderTotal = h.totalAmount ?? 0.0;
         final paidUpfront = h.paidAmount ?? h.clearedAmount ?? displayAmount;
-        final isFullyPaidUpfront = (orderTotal > 0 && paidUpfront >= orderTotal) ||
+        final isFullyPaidUpfront =
+            (orderTotal > 0 && paidUpfront >= orderTotal) ||
             (orderInitMap.containsKey(invKey) && orderInitMap[invKey] == 0.0);
 
         if (isFullyPaidUpfront) {
@@ -316,7 +413,9 @@ class CustomerOutstandingCalculator {
             } else if (orderTotal > 0) {
               initialCreditForOrder = max(0.0, orderTotal - paidUpfront);
             } else {
-              initialCreditForOrder = h.isCreditAddition ? h.outstandingAfter : displayAmount;
+              initialCreditForOrder = h.isCreditAddition
+                  ? h.outstandingAfter
+                  : displayAmount;
             }
           }
 

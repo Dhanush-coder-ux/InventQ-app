@@ -36,6 +36,20 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
     final priceCtrl = TextEditingController(
       text: initialPrice != null ? initialPrice.toStringAsFixed(0) : '',
     );
+    var onlineDiscType = entry.override.onlineDiscountType.toUpperCase() == 'AMOUNT'
+        ? 'AMOUNT'
+        : 'PERCENT';
+    final onlineDiscCtrl = TextEditingController(
+      text: entry.override.onlineDiscountValue != null &&
+              entry.override.onlineDiscountValue! > 0
+          ? entry.override.onlineDiscountValue!.toStringAsFixed(
+              entry.override.onlineDiscountValue! ==
+                      entry.override.onlineDiscountValue!.roundToDouble()
+                  ? 0
+                  : 2,
+            )
+          : '',
+    );
     final descCtrl = TextEditingController(
       text: entry.override.description ?? p.description ?? '',
     );
@@ -75,10 +89,73 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
                   TextField(
                     controller: priceCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setSheetState(() {}),
                     decoration: InputDecoration(
                       hintText: 'Leave blank to use Store Price (${p.sellingPrice.toStringAsFixed(0)})',
                       prefixText: '₹ ',
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('Online Discount (Optional)', style: AppTypography.label),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('%'),
+                        selected: onlineDiscType == 'PERCENT',
+                        onSelected: (_) =>
+                            setSheetState(() => onlineDiscType = 'PERCENT'),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('₹'),
+                        selected: onlineDiscType == 'AMOUNT',
+                        onSelected: (_) =>
+                            setSheetState(() => onlineDiscType = 'AMOUNT'),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: onlineDiscCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => setSheetState(() {}),
+                          decoration: InputDecoration(
+                            hintText: onlineDiscType == 'PERCENT'
+                                ? '0 – 100'
+                                : 'Amount in ₹',
+                            prefixText:
+                                onlineDiscType == 'AMOUNT' ? '₹ ' : null,
+                            suffixText:
+                                onlineDiscType == 'PERCENT' ? '%' : null,
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Builder(
+                    builder: (_) {
+                      final rawBase = double.tryParse(priceCtrl.text.trim());
+                      final rawDisc = double.tryParse(onlineDiscCtrl.text.trim());
+                      final preview = ProductOnlineOverride(
+                        onlineSellingPrice:
+                            (rawBase != null && rawBase > 0) ? rawBase : null,
+                        onlineDiscountType: onlineDiscType,
+                        onlineDiscountValue:
+                            (rawDisc != null && rawDisc > 0) ? rawDisc : null,
+                      ).effectivePrice(p.sellingPrice);
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Effective Online Price: ${_inr.format(preview)}',
+                          style: AppTypography.captionBold.copyWith(
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text('Online Product Description', style: AppTypography.label),
@@ -193,6 +270,8 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
                       setSheetState(() => isSaving = true);
                       try {
                         final parsed = double.tryParse(priceCtrl.text.trim());
+                        final parsedDisc =
+                            double.tryParse(onlineDiscCtrl.text.trim());
                         final details = detailCtrls
                             .where(
                               (c) => c.title.text.trim().isNotEmpty || c.content.text.trim().isNotEmpty,
@@ -209,6 +288,11 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
                               p.id,
                               ProductOnlineOverride(
                                 onlineSellingPrice: (parsed != null && parsed > 0) ? parsed : null,
+                                onlineDiscountType: onlineDiscType,
+                                onlineDiscountValue:
+                                    (parsedDisc != null && parsedDisc >= 0)
+                                        ? parsedDisc
+                                        : null,
                                 returnPolicyOverride: selectedPolicy,
                                 description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
                                 additionalDetails: details,
@@ -236,6 +320,7 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
       );
     } finally {
       priceCtrl.dispose();
+      onlineDiscCtrl.dispose();
       descCtrl.dispose();
       for (final c in detailCtrls) {
         c.title.dispose();
@@ -244,8 +329,248 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
     }
   }
 
+  Future<void> _openVisibilitySelectorSheet(
+    BuildContext context,
+    StoreCatalogEntry entry,
+    bool targetVisible,
+  ) async {
+    final p = entry.product;
+    final hasVarList = p.variants.isNotEmpty;
+    final anyVarOnline = p.variants.any((v) => v.visibleOnline);
+
+    final varStates = <Map<String, dynamic>>[
+      for (final v in p.variants)
+        <String, dynamic>{
+          'id': v.id,
+          'name': v.displayName,
+          'stock': v.stock,
+          'selected': targetVisible
+              ? (anyVarOnline ? v.visibleOnline : (!p.trackStock || v.stock > 0))
+              : v.visibleOnline,
+          'batches': <Map<String, dynamic>>[
+            for (final b in v.batches)
+              <String, dynamic>{
+                'name': b.batchNumber,
+                'stock': b.currentQty,
+                'selected': v.onlineBatches.isNotEmpty
+                    ? v.onlineBatches.contains(b.batchNumber)
+                    : (targetVisible
+                          ? (anyVarOnline
+                                ? v.visibleOnline
+                                : (!p.trackStock || v.stock > 0))
+                          : v.visibleOnline),
+              },
+          ],
+        },
+    ];
+    final prodBatchStates = <Map<String, dynamic>>[
+      for (final b in p.batches)
+        <String, dynamic>{
+          'name': b.batchNumber,
+          'stock': b.currentQty,
+          'selected': p.onlineBatches.isNotEmpty
+              ? p.onlineBatches.contains(b.batchNumber)
+              : (targetVisible ? true : p.visibleOnline),
+        },
+    ];
+    var saving = false;
+
+    await AppBottomSheet.show(
+      context: context,
+      title: 'Choose ${hasVarList ? "Variants" : "Batches"} for Online Store',
+      child: StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(p.name, style: AppTypography.bodySmall),
+                const SizedBox(height: AppSpacing.md),
+                if (hasVarList)
+                  for (var vi = 0; vi < varStates.length; vi++) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: varStates[vi]['selected'] == true
+                            ? AppColors.primaryLighter
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                        border: Border.all(
+                          color: varStates[vi]['selected'] == true
+                              ? AppColors.primary
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: varStates[vi]['selected'] == true,
+                            title: Text(
+                              '${varStates[vi]['name']}',
+                              style: AppTypography.bodySmall.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Stock: ${(varStates[vi]['stock'] as double).toStringAsFixed(0)} ${p.unitName}',
+                              style: AppTypography.caption,
+                            ),
+                            onChanged: (val) {
+                              setSheetState(() {
+                                final next = val == true;
+                                varStates[vi]['selected'] = next;
+                                for (final b in (varStates[vi]['batches']
+                                    as List<Map<String, dynamic>>)) {
+                                  b['selected'] = next;
+                                }
+                              });
+                            },
+                          ),
+                          if ((varStates[vi]['batches'] as List).isNotEmpty)
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                for (final b in (varStates[vi]['batches']
+                                    as List<Map<String, dynamic>>))
+                                  FilterChip(
+                                    label: Text(
+                                      '${b['name']}: ${(b['stock'] as double).toStringAsFixed(0)}',
+                                      style: AppTypography.caption,
+                                    ),
+                                    selected: b['selected'] == true,
+                                    onSelected: (val) {
+                                      setSheetState(() {
+                                        b['selected'] = val;
+                                        varStates[vi]['selected'] =
+                                            (varStates[vi]['batches']
+                                                    as List<Map<String, dynamic>>)
+                                                .any((bi) => bi['selected'] == true);
+                                      });
+                                    },
+                                  ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ]
+                else
+                  for (var bi = 0; bi < prodBatchStates.length; bi++)
+                    CheckboxListTile(
+                      value: prodBatchStates[bi]['selected'] == true,
+                      title: Text(
+                        '${prodBatchStates[bi]['name']}',
+                        style: AppTypography.bodySmall.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Stock: ${(prodBatchStates[bi]['stock'] as double).toStringAsFixed(0)} ${p.unitName}',
+                        style: AppTypography.caption,
+                      ),
+                      onChanged: (val) => setSheetState(
+                        () => prodBatchStates[bi]['selected'] = val == true,
+                      ),
+                    ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  text: saving ? 'Saving...' : 'Apply Visibility',
+                  isFullWidth: true,
+                  isLoading: saving,
+                  onPressed: () async {
+                    setSheetState(() => saving = true);
+                    try {
+                      final repo = ref.read(digitalStoreRepositoryProvider);
+                      if (hasVarList) {
+                        await repo.updateProductOnlineSelection(
+                          productId: p.id,
+                          variants: [
+                            for (final vs in varStates)
+                              <String, dynamic>{
+                                'id': vs['id'],
+                                'is_online': vs['selected'] == true,
+                                'online_batches': [
+                                  for (final b in (vs['batches']
+                                      as List<Map<String, dynamic>>))
+                                    if (b['selected'] == true) b['name'],
+                                ],
+                              },
+                          ],
+                        );
+                      } else {
+                        final selectedBatches = [
+                          for (final b in prodBatchStates)
+                            if (b['selected'] == true) b['name'].toString(),
+                        ];
+                        await repo.updateProductOnlineSelection(
+                          productId: p.id,
+                          isOnline: selectedBatches.isNotEmpty,
+                          onlineBatches: selectedBatches,
+                        );
+                      }
+                      ref.invalidate(productsListProvider);
+                      ref.read(digitalStoreVersionProvider.notifier).state++;
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                    } catch (e) {
+                      setSheetState(() => saving = false);
+                      if (!ctx.mounted) return;
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to update visibility: $e'),
+                          backgroundColor: AppColors.error,
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _runBulkToggle(bool visible) async {
     if (_selectedIds.isEmpty) return;
+    if (_selectedIds.length == 1) {
+      final singleId = _selectedIds.first;
+      final entries = ref.read(storeCatalogEntriesProvider).valueOrNull ?? const [];
+      final match = entries.cast<StoreCatalogEntry?>().firstWhere(
+            (e) => e?.product.id == singleId,
+            orElse: () => null,
+          );
+      if (match != null &&
+          (match.product.variants.isNotEmpty ||
+              match.product.batches.isNotEmpty)) {
+        if (visible && match.product.imageUrls.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Add at least one product image before publishing "${match.product.name}" online.',
+              ),
+              backgroundColor: AppColors.warning,
+            ),
+          );
+          return;
+        }
+        await _openVisibilitySelectorSheet(context, match, visible);
+        if (!mounted) return;
+        setState(() {
+          _selectedIds.clear();
+          _selectionMode = false;
+        });
+        return;
+      }
+    }
     try {
       final result = await ref
           .read(digitalStoreRepositoryProvider)
@@ -544,6 +869,14 @@ class _StoreProductsTabState extends ConsumerState<StoreProductsTab> {
                                 ),
                                 backgroundColor: AppColors.warning,
                               ),
+                            );
+                            return;
+                          }
+                          if (p.variants.isNotEmpty || p.batches.isNotEmpty) {
+                            await _openVisibilitySelectorSheet(
+                              context,
+                              entry,
+                              !p.visibleOnline,
                             );
                             return;
                           }

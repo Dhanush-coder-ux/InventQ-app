@@ -135,10 +135,29 @@ class ShopModel {
     final resolvedMobileNumbers = mobileNumbers.isNotEmpty
         ? mobileNumbers
         : (flatPhone != null ? [flatPhone] : const <String>[]);
-    final gstNumber = _clean(json['gst_number']);
-    final isGstRegistered = json['is_gst_registered'] as bool? ?? false;
+    final bizSettings = json['business_settings'] is Map
+        ? Map<String, dynamic>.from(json['business_settings'] as Map)
+        : const <String, dynamic>{};
+    final bizGst = bizSettings['gst'] is Map
+        ? Map<String, dynamic>.from(bizSettings['gst'] as Map)
+        : const <String, dynamic>{};
+    final digitalStore = json['digital_store'] is Map
+        ? Map<String, dynamic>.from(json['digital_store'] as Map)
+        : const <String, dynamic>{};
+    final gstNumber =
+        _clean(json['gst_number']) ??
+        _clean(bizGst['gst_number']) ??
+        _clean(digitalStore['gst_number']);
+    final isGstRegistered =
+        (json['is_gst_registered'] as bool?) ??
+        (bizGst['is_registered'] as bool?) ??
+        (digitalStore['is_gst_registered'] as bool?) ??
+        (gstInfos['registered'] as bool?) ??
+        false;
     final resolvedGstin =
-        (isGstRegistered || gstNumber != null || json['gst_number'] != null)
+        (isGstRegistered ||
+                gstNumber != null ||
+                json['gst_number'] != null)
         ? gstNumber
         : (_clean(gstInfos['number']) ?? _clean(json['gstin']));
     final city =

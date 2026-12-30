@@ -74,16 +74,17 @@ class CustomerDtoMapper {
     final parsedAddress = CustomerAddress(
       fullAddress: addressMap.isNotEmpty
           ? (_str(
-                addressMap['full_address'] ??
-                    addressMap['fullAddress'] ??
-                    addressMap['line1'],
-              ) ??
-              '')
+                  addressMap['full_address'] ??
+                      addressMap['fullAddress'] ??
+                      addressMap['line1'],
+                ) ??
+                '')
           : (rawAddress is String ? rawAddress : ''),
       city: _str(addressMap['city'] ?? datas['city'] ?? json['city']) ?? '',
       state: _str(addressMap['state'] ?? json['state']) ?? '',
       country: _str(addressMap['country'] ?? json['country']) ?? 'India',
-      zipcode: _str(
+      zipcode:
+          _str(
             addressMap['zipcode'] ??
                 addressMap['zip_code'] ??
                 addressMap['postalCode'] ??
@@ -92,17 +93,18 @@ class CustomerDtoMapper {
           '',
     );
 
-    final creditLimit = _toDouble(
-          creditInfos['limit'] ??
-              json['credit_limit'] ??
-              json['creditLimit'],
+    final creditLimit =
+        _toDouble(
+          creditInfos['limit'] ?? json['credit_limit'] ?? json['creditLimit'],
         ) ??
         0.0;
-    final canHaveCredit = (json['credit_enabled'] as bool?) ??
+    final canHaveCredit =
+        (json['credit_enabled'] as bool?) ??
         (json['can_have_credit'] as bool?) ??
         (creditInfos['enabled'] as bool?) ??
         creditLimit > 0;
-    final creditTerms = _str(
+    final creditTerms =
+        _str(
           creditInfos['terms'] ??
               json['payment_terms'] ??
               datas['payment_cycle'] ??
@@ -111,7 +113,8 @@ class CustomerDtoMapper {
         '7_DAYS';
     final creditNotes = _str(creditInfos['notes']);
 
-    final outstanding = _toDouble(
+    final outstanding =
+        _toDouble(
           outstandingInfos['amount'] ??
               json['outstanding'] ??
               creditInfos['outstanding'] ??
@@ -122,7 +125,8 @@ class CustomerDtoMapper {
         0.0;
 
     final id = _str(json['id']) ?? '';
-    final name = _str(
+    final name =
+        _str(
           json['full_name'] ??
               json['name'] ??
               json['customer_name'] ??
@@ -153,7 +157,8 @@ class CustomerDtoMapper {
       }
     }
 
-    final isWalkIn = (json['is_walk_in'] ?? json['isWalkIn']) as bool? ??
+    final isWalkIn =
+        (json['is_walk_in'] ?? json['isWalkIn']) as bool? ??
         (id == 'walk-in' || name.toLowerCase() == 'walk-in customer');
 
     return CustomerModel(
@@ -161,9 +166,12 @@ class CustomerDtoMapper {
       uiId: _str(json['ui_id'] ?? json['uiId'] ?? json['customer_ui_id']) ?? '',
       name: name,
       email: _str(json['email'] ?? contactInfos['email']),
-      phone: _str(json['phone'] ?? contactInfos['mobile_number'] ?? json['mobile_number']),
+      phone: _str(
+        json['phone'] ?? contactInfos['mobile_number'] ?? json['mobile_number'],
+      ),
       company: _str(json['company'] ?? datas['company']),
-      customerType: _str(json['customer_type'] ?? datas['customer_type']) ?? 'Normal',
+      customerType:
+          _str(json['customer_type'] ?? datas['customer_type']) ?? 'Normal',
       gstNumber: _str(json['gst_number'] ?? datas['gst_number']),
       address: parsedAddress,
       creditInfo: CreditInfo(
@@ -173,8 +181,11 @@ class CustomerDtoMapper {
         notes: creditNotes,
       ),
       outstanding: outstanding,
-      totalSpent: _toDouble(
-            json['total_spent'] ?? statsJson?['total_spent'] ?? datas['total_spent'],
+      totalSpent:
+          _toDouble(
+            json['total_spent'] ??
+                statsJson?['total_spent'] ??
+                datas['total_spent'],
           ) ??
           0.0,
       isActive: (json['is_active'] ?? json['isActive']) as bool? ?? true,
@@ -239,7 +250,10 @@ class CustomerDtoMapper {
     }
 
     const validTerms = {'7_DAYS', '15_DAYS', '30_DAYS', '45_DAYS', '90_DAYS'};
-    var terms = customer.creditInfo.terms.trim().toUpperCase().replaceAll(' ', '_');
+    var terms = customer.creditInfo.terms.trim().toUpperCase().replaceAll(
+      ' ',
+      '_',
+    );
     if (!validTerms.contains(terms)) terms = '7_DAYS';
 
     final notes = normalizeOptionalString(
@@ -321,7 +335,8 @@ class CustomerDtoMapper {
       if (map.containsKey('amount') || map.containsKey('cleared_amount')) {
         result.add(
           LedgerPaymentInfo(
-            method: _str(map['payment_method'] ?? map['method'] ?? map['mode']) ??
+            method:
+                _str(map['payment_method'] ?? map['method'] ?? map['mode']) ??
                 'Other',
             amount: _toDouble(map['amount'] ?? map['cleared_amount']) ?? 0.0,
           ),
@@ -358,10 +373,12 @@ class CustomerDtoMapper {
     final clearedInfos = _asMap(json['cleared_infos']);
     final paymentInfos = extractPaymentInfos(json['payment_infos']);
 
-    final rawNotes = _str(addInfos['notes'] ?? json['note'] ?? json['notes']) ?? '';
+    final rawNotes =
+        _str(addInfos['notes'] ?? json['note'] ?? json['notes']) ?? '';
     final lowerNotes = rawNotes.toLowerCase();
     final entryType = (_str(json['entry_type']) ?? '').toUpperCase();
-    final isInitial = entryType == 'PURCHASE' ||
+    final isInitial =
+        entryType == 'PURCHASE' ||
         entryType == 'SALE' ||
         entryType == 'ORDER' ||
         ((addInfos['is_initial'] as bool?) ??
@@ -371,11 +388,13 @@ class CustomerDtoMapper {
                 lowerNotes.contains('initial payment') ||
                 _str(addInfos['type'])?.toUpperCase() == 'INCREMENT'));
 
-    final outBefore = _toDouble(
+    final outBefore =
+        _toDouble(
           addInfos['outstanding_before'] ?? clearedInfos['outstanding_before'],
         ) ??
         0.0;
-    final outAfter = _toDouble(
+    final outAfter =
+        _toDouble(
           addInfos['outstanding_after'] ??
               clearedInfos['outstanding_after'] ??
               json['outstanding_amount'] ??
@@ -384,7 +403,8 @@ class CustomerDtoMapper {
         0.0;
     final delta = outBefore > outAfter ? (outBefore - outAfter) : 0.0;
 
-    final clearedAmt = _toDouble(
+    final clearedAmt =
+        _toDouble(
           addInfos['cleared_amount'] ??
               addInfos['paid_amount'] ??
               json['cleared_amount'] ??
@@ -393,11 +413,12 @@ class CustomerDtoMapper {
         ) ??
         (paymentInfos.isNotEmpty
             ? paymentInfos
-                .where((p) => !p.method.toUpperCase().contains('CREDIT'))
-                .fold<double>(0.0, (s, p) => s + p.amount)
+                  .where((p) => !p.method.toUpperCase().contains('CREDIT'))
+                  .fold<double>(0.0, (s, p) => s + p.amount)
             : delta);
 
-    final primaryMethod = _str(
+    final primaryMethod =
+        _str(
           json['payment_method'] ??
               json['method'] ??
               addInfos['payment_method'] ??
@@ -405,31 +426,46 @@ class CustomerDtoMapper {
         ) ??
         'CASH';
 
+    final uuidRe = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    );
+    String? nonUuidStr(dynamic v) {
+      final s = _str(v);
+      return (s == null || uuidRe.hasMatch(s)) ? null : s;
+    }
+
     return CustomerLedgerEntry(
-      id: _str(json['id'] ?? json['_id']) ??
+      id:
+          _str(json['id'] ?? json['_id']) ??
           'led-${DateTime.now().microsecondsSinceEpoch}',
       customerId: _str(json['customer_id'] ?? fallbackCustomerId) ?? '',
-      type: ((_str(json['type'] ?? addInfos['type']) ??
+      type:
+          ((_str(json['type'] ?? addInfos['type']) ??
                   (entryType.isNotEmpty ? entryType : 'PAYMENT')))
-          .toUpperCase(),
-      invoiceNo: _str(
+              .toUpperCase(),
+      invoiceNo: nonUuidStr(
         addInfos['invoice_no'] ??
             json['invoice_no'] ??
+            json['order_ui_id'] ??
+            json['ui_id'] ??
             json['reference_no'] ??
-            json['ref_no'] ??
-            addInfos['entity_id'] ??
-            json['entity_id'],
+            json['ref_no'],
       ),
       entityId: _str(
         json['order_id'] ?? json['entity_id'] ?? addInfos['entity_id'],
       ),
       entityName: _str(json['entity_name'] ?? addInfos['entity_name']),
       clearedAmount: clearedAmt,
-      paidAmount: _toDouble(addInfos['paid_amount'] ?? json['paid_amount']) ??
+      paidAmount:
+          _toDouble(addInfos['paid_amount'] ?? json['paid_amount']) ??
           clearedAmt,
       totalAmount: _toDouble(addInfos['total_amount'] ?? json['total_amount']),
       invoiceOutstanding: _toDouble(
-        addInfos['invoice_outstanding'] ?? json['invoice_outstanding'],
+        addInfos['invoice_outstanding'] ??
+            json['invoice_outstanding'] ??
+            json['outstanding_amount'] ??
+            json['remaining_amount'],
       ),
       outstandingBefore: outBefore,
       outstandingAfter: outAfter,
@@ -437,7 +473,8 @@ class CustomerDtoMapper {
       paymentInfos: paymentInfos,
       notes: rawNotes,
       isInitial: isInitial,
-      createdAt: _parseDate(
+      createdAt:
+          _parseDate(
             json['created_at'] ?? json['date'] ?? addInfos['timestamp'],
           ) ??
           DateTime.now(),
@@ -484,9 +521,11 @@ class CustomerDtoMapper {
           .map((im) => _str(_asMap(im)['name'] ?? _asMap(im)['product_name']))
           .whereType<String>()
           .toList();
-      final totalRet = _toDouble(r['total_return_cost'] ?? r['total_cost']) ??
+      final totalRet =
+          _toDouble(r['total_return_cost'] ?? r['total_cost']) ??
           rPayList.fold<double>(0.0, (s, p) => s + p.amount);
-      final isExch = (_str(r['type'] ?? r['mode'])?.toUpperCase() == 'EXCHANGE');
+      final isExch =
+          (_str(r['type'] ?? r['mode'])?.toUpperCase() == 'EXCHANGE');
       double creditPaid = 0.0;
       double nonCreditPaid = 0.0;
       for (final p in rPayList) {
@@ -504,13 +543,18 @@ class CustomerDtoMapper {
           mode: isExch ? 'exchange' : 'refund',
           amount: _toDouble(r['amount']) ?? totalRet,
           replacementAmount:
-              _toDouble(r['replacement_amount'] ?? r['total_replacement_amount']) ??
-                  0.0,
-          creditAddedAmount: _toDouble(r['credit_added_amount']) ??
+              _toDouble(
+                r['replacement_amount'] ?? r['total_replacement_amount'],
+              ) ??
+              0.0,
+          creditAddedAmount:
+              _toDouble(r['credit_added_amount']) ??
               (isExch ? creditPaid : 0.0),
-          nonCreditPaidAmount: _toDouble(r['non_credit_paid_amount']) ??
+          nonCreditPaidAmount:
+              _toDouble(r['non_credit_paid_amount']) ??
               (isExch ? nonCreditPaid : 0.0),
-          paymentMode: _str(r['payment_mode']) ??
+          paymentMode:
+              _str(r['payment_mode']) ??
               (rPayList.isNotEmpty ? rPayList.first.method : 'CASH'),
           reason: _str(r['reason']) ?? '',
           returnedItemNames: itemNames,
@@ -525,12 +569,14 @@ class CustomerDtoMapper {
 
       double repVal = _toDouble(ex['total_replacement_amount']) ?? 0.0;
       final repItems =
-          (ex['replaced_items'] ?? ex['replacement_items']) as List? ?? const [];
+          (ex['replaced_items'] ?? ex['replacement_items']) as List? ??
+          const [];
       if (repVal == 0.0 && repItems.isNotEmpty) {
         for (final rm in repItems.whereType<Map>()) {
           final m = _asMap(rm);
           final q = _toDouble(m['entered_qty'] ?? m['quantity']) ?? 1.0;
-          repVal += _toDouble(m['total_amount']) ??
+          repVal +=
+              _toDouble(m['total_amount']) ??
               ((_toDouble(m['sell_price']) ?? 0.0) * q);
         }
       }
@@ -538,8 +584,9 @@ class CustomerDtoMapper {
       double retVal = _toDouble(ex['total_exchanged_amount']) ?? 0.0;
       final hasExplicitRetVal = retVal > 0.0;
       final retItems =
-          (ex['items'] ?? ex['exchange_items'] ?? ex['returned_items']) as List? ??
-              const [];
+          (ex['items'] ?? ex['exchange_items'] ?? ex['returned_items'])
+              as List? ??
+          const [];
       final itemNames = <String>[];
       for (final rm in retItems.whereType<Map>()) {
         final m = _asMap(rm);
@@ -547,7 +594,8 @@ class CustomerDtoMapper {
         if (nm != null) itemNames.add(nm);
         if (!hasExplicitRetVal) {
           final q = _toDouble(m['quantity']) ?? 1.0;
-          retVal += _toDouble(m['exchange_amount'] ?? m['total_amount']) ??
+          retVal +=
+              _toDouble(m['exchange_amount'] ?? m['total_amount']) ??
               ((_toDouble(m['sell_price']) ?? 0.0) * q);
         }
       }
@@ -579,7 +627,8 @@ class CustomerDtoMapper {
       );
     }
 
-    final totalPayable = _toDouble(
+    final totalPayable =
+        _toDouble(
           json['total_sellprice'] ??
               calc['total'] ??
               calc['payable'] ??
@@ -588,10 +637,11 @@ class CustomerDtoMapper {
               json['grand_total'],
         ) ??
         0.0;
-    final totalTaxable = _toDouble(calc['taxable_amount'] ?? calc['subtotal']) ??
-        totalPayable;
+    final totalTaxable =
+        _toDouble(calc['taxable_amount'] ?? calc['subtotal']) ?? totalPayable;
     final totalGst = _toDouble(calc['gst_amount']) ?? 0.0;
-    final totalQty = _toDouble(calc['total_quantity']) ??
+    final totalQty =
+        _toDouble(calc['total_quantity']) ??
         items.fold<double>(0.0, (sum, i) => sum + i.quantity);
 
     final totals = BillTotals(
@@ -624,8 +674,9 @@ class CustomerDtoMapper {
         email: fallbackCustomer.email,
         address: fallbackCustomer.address.formatted,
         outstanding: fallbackCustomer.outstanding,
-        creditLimit:
-            fallbackCustomer.creditInfo.enabled ? fallbackCustomer.creditInfo.limit : 0.0,
+        creditLimit: fallbackCustomer.creditInfo.enabled
+            ? fallbackCustomer.creditInfo.limit
+            : 0.0,
         totalSpent: fallbackCustomer.totalSpent,
         isWalkIn: fallbackCustomer.isWalkIn,
       );
@@ -636,7 +687,9 @@ class CustomerDtoMapper {
       uiId: _str(json['ui_id'] ?? json['invoice_no']) ?? '',
       date: _parseDate(json['created_at'] ?? json['date']) ?? DateTime.now(),
       status: _str(json['status']) ?? 'Completed',
-      origin: _str(json['origin'] ?? json['order_origin'] ?? json['channel']) ?? 'OFFLINE',
+      origin:
+          _str(json['origin'] ?? json['order_origin'] ?? json['channel']) ??
+          'OFFLINE',
       billingType: _str(json['billing_type']) ?? 'BILL',
       customer: billingCustomer,
       items: items,
@@ -647,7 +700,9 @@ class CustomerDtoMapper {
     );
   }
 
-  static CustomFieldDefinition customFieldDefFromJson(Map<String, dynamic> json) {
+  static CustomFieldDefinition customFieldDefFromJson(
+    Map<String, dynamic> json,
+  ) {
     final base = CustomFieldDefinition.fromJson(json);
     final key = (json['field_key'] ?? '').toString().trim();
     final dataType = (json['data_type'] ?? '').toString().trim();

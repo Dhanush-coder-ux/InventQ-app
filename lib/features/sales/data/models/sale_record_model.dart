@@ -45,7 +45,7 @@ class SaleItemModel {
     this.discountAmount = 0.0,
     required this.finalInclusive,
     required this.taxableValue,
-    this.gstRate = 18.0,
+    this.gstRate = 0.0,
     this.gstAmount = 0.0,
     this.variantId,
     this.variantName,
@@ -115,7 +115,7 @@ class SaleItemModel {
     taxableValue:
         (json['taxable_value'] ?? json['taxable_amount'] as num?)?.toDouble() ??
         0.0,
-    gstRate: (json['gst_rate'] as num?)?.toDouble() ?? 18.0,
+    gstRate: ((json['gst_percent'] ?? json['gst_rate']) as num?)?.toDouble() ?? 0.0,
     gstAmount: (json['gst_amount'] as num?)?.toDouble() ?? 0.0,
     variantId: json['variant_id'] as String?,
     variantName: json['variant_name'] as String?,

@@ -627,10 +627,11 @@ class _OrderDetailBody extends ConsumerWidget {
                       ],
                     ),
                   ],
-                  if (rr.status == ReturnRequestStatus.accepted) ...[
+                  if (rr.status == ReturnRequestStatus.accepted &&
+                      rr.isExchangeRequest) ...[
                     const SizedBox(height: 8),
                     AppButton(
-                      text: 'Go to Sales Return',
+                      text: 'Go to Sales Exchange',
                       isFullWidth: true,
                       height: 38,
                       onPressed: () =>
@@ -768,15 +769,6 @@ class _OrderDetailBody extends ConsumerWidget {
       );
     }
 
-    return AppButton(
-      text: 'Submit Return Request for This Order',
-      icon: const Icon(Icons.assignment_return_outlined,
-          size: 18, color: Colors.white),
-      isFullWidth: true,
-      onPressed: () => OrderUiActions.openCreateReturnRequest(
-        context: context,
-        order: order,
-      ),
-    );
+    return const SizedBox.shrink();
   }
 }

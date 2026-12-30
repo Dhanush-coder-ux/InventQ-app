@@ -231,8 +231,8 @@ void main() {
         // Tap Profit card -> opens Profit & Tax Breakdown modal sheet
         await tester.tap(find.text('TOTAL PROFIT'));
         await tester.pumpAndSettle();
-        expect(find.text('Profit & Tax Breakdown'), findsOneWidget);
-        expect(find.text('Net Realized Profit'), findsOneWidget);
+        expect(find.text('Net Profit Breakdown'), findsOneWidget);
+        expect(find.textContaining('= Net Profit'), findsOneWidget);
         expect(find.textContaining('Output GST'), findsNothing);
       },
     );

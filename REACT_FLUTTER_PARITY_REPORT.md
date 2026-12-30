@@ -159,3 +159,209 @@
 | Orders/Returns | Done | Verified (pull-to-refresh; API aligned) | `flutter analyze` + 446 tests PASS; live pending | Completed and verified *(automated)* |
 | Employees/RBAC | Done | Done (`DELETE` API & bulk delete; `BILLER` matrix verified) | `flutter analyze` + 446 tests PASS; live pending | Completed and verified *(automated)* |
 | Common Components | Done | Done (import queue toast, export path; `LocationMapPicker` & `customFieldMap` in Activity Log not ported) | `flutter analyze` + 446 tests PASS; live pending | Partially implemented |
+
+
+---
+
+## 8. Delta Update — `3bb390d..e36e2ed` (36 React Files, `+1397 / -661`)
+
+**Date:** 2026-12-26  
+**React Commits Analyzed:** `86f0f37`, `36d3373`, `beff067`, `e36e2ed` (`36 files changed`)  
+**Flutter Target:** `d:\InventQ\mobile_app`  
+**Backend Compatibility Checked:**
+- `inventq-product-service`: Supports `online_discount_type` (`PERCENT` | `AMOUNT`), `online_discount_value` (`float >= 0`), and per-variant `is_online`.
+- `inventq-digitalstore-service`: Supports `online_discount_type` / `online_discount_value` in `projection_service.py`.
+- `inventq-shop-service`: Supports `categories: list[str]` (`min_length=1`) on `PATCH /shops/{id}`.
+- `inventq-order-service`: Supports `return_qty: float = Field(..., gt=0)` for decimal sub-unit returns.
+
+### Implemented Changes
+1. **Shared GST Split (`lib/core/widgets/gst_price_split.dart`, `purchase_detail_screen.dart`):**
+   - Ported `computeBuySellSplit` & `GstPriceSplit` widget from `GstPriceSplit.tsx`.
+   - `sell`: always inclusive; split shown ONLY for GST-registered shops when `gstRate > 0`.
+   - `buy`: split shown for BOTH GST-registered and non-GST-registered shops per purchase GST mode (`INCLUSIVE` vs `EXCLUSIVE`).
+   - Wired into `PurchaseDetailScreen` `_ItemsTab` for Buy Price & Sell Price.
+2. **Sub-Unit Conversion & Decimal Return Math (`lib/core/utils/sub_unit_converter.dart`, `api_sales_repository.dart`):**
+   - Ported `DEFAULT_SUB_UNITS` (`kg→g`, `l/ltr/liter/litre→ml`, `m/meter/metre→cm`, `dozen→pcs`), `getUnitConversionFactor`, `convertMrpToSubUnit` (`mrp / (factor || 1)`, 4dp), `roundQty4` (floor `0.0001`), and `proRateReturnGst`.
+   - Updated `ApiSalesRepository.processReturn` to send 4-decimal-rounded `return_qty` and exchange `qty` instead of truncating to integers.
+3. **Stock Movements (`stock_movement_model.dart`, `inventory_dto_mapper.dart`):**
+   - Renamed `MovementType.stockCreated.label` from `Stock Created` to **`Stock Added`**.
+   - Mapped `SALES_EXCHANGE_IN` / `EXCHANGE_IN` → `MovementType.saleReturn` and `SALES_EXCHANGE_OUT` / `EXCHANGE_OUT` → `MovementType.sales`.
+   - Appended related reference `($relUiId)` to `notes` when not already present.
+4. **Digital Store Online Discount (`digital_store_model.dart`, `api_digital_store_repository.dart`, `store_products_tab.dart`):**
+   - Added `onlineDiscountType` (`PERCENT` | `AMOUNT`), `onlineDiscountValue`, and `effectivePrice(fallbackStorePrice)` to `ProductOnlineOverride`.
+   - Sent `online_discount_type` & `online_discount_value` on `PATCH /products/{id}`.
+   - Added `%` / `₹` discount input and live Effective Online Price preview in `StoreProductsTab`.
+5. **Product Variants (`product_model.dart`, `product_dto_mapper.dart`, `variant_manager_view.dart`, `product_detail_screen.dart`):**
+   - Added per-variant `visibleOnline` field (`is_online` / `visible_online` JSON parsing, fallback to parent product, sent per variant on update/create).
+   - Added `Visible on Digital Store` toggle per variant in `VariantManagerView`.
+   - Updated `ProductDetailScreen` label to `Tracking Mode`: **`Purchase Track`** / **`Purchase Not Track`**.
+6. **Sales & Orders (`sale_overview_tab.dart`, `sale_card.dart`, `sales_screen.dart`, `order_detail_screen.dart`):**
+   - Normalized origin display to `Online` / `Offline`.
+   - Added `Total Items` row and matched `displaySubtotal = max(0, payable - deliveryFee - roundOff + billDiscount) + lineDiscount + productDiscount`.
+   - Subtracted `delivery_fee` from displayed amount for **Online** orders in `SaleCard`.
+   - Removed the `Sales Returns` origin quick filter chip on `SalesScreen` (keeping `All Sales`, `Offline Orders`, `Online Store`).
+   - Removed the `Submit Return Request for This Order` button from `OrderDetailScreen`.
+7. **Dashboard (`dashboard_models.dart`, `dashboard_dto_mapper.dart`, `top_products_suppliers_cards.dart`):**
+   - Handled `quantity.ordered` object in addition to numeric quantities.
+   - Added `return_histories` fallback when `returns` is empty.
+   - Added `unit` to `TopProductItem` and displayed unit next to sold qty.
+   - Renamed `Top Suppliers by Performance` → **`Top Suppliers by Purchase`**.
+8. **Suppliers (`supplier_detail_screen.dart`):**
+   - Added `Supplier Summary` card (`Supplier ID`, `Status`, `Total Purchases`, `Outstanding Balance`).
+
+### Verification (`3bb390d..e36e2ed`)
+- **`flutter analyze`:** **PASS** — `No issues found! (ran in 17.3s)`.
+- **`test/parity_e36e2ed_test.dart`:** **PASS** — **12/12 passed**.
+- **Full `flutter test` suite:** 454 passed, 4 skipped (opt-in live tests), 4 assertion failures caused by intentional text/chip removals (`'Merchant Sign In'` ×3 in `router_rbac_test.dart` & `api_auth_repository_test.dart`, and `'Sales Returns'` chip in `api_sales_repository_test.dart`).
+- **Updated assertion suites + parity suite re-run:** **PASS** — **43/43 passed** (`exit code 0`).
+- **Live gateway / physical device testing:** **Not run** in this turn (requires live verification).
+
+### Status Table (`3bb390d..e36e2ed`)
+
+| Feature / Area | Status | Notes |
+|---|---|---|
+| `GstPriceSplit` (`buy` incl/excl for all shops, `sell` incl GST-only) | Completed | Wired in `PurchaseDetailScreen`; unit-tested |
+| Sub-unit MRP conversion & `DEFAULT_SUB_UNITS` | Completed | Shared `SubUnitConverter` created & tested; wiring into invoice preview optional |
+| Decimal return & exchange quantities (`roundQty4`) | Completed | Backend float support confirmed; `ApiSalesRepository` updated |
+| Stock Movement (`Stock Added`, `SALES_EXCHANGE_IN/OUT`, `notes` ref) | Completed | Unit-tested in `parity_e36e2ed_test.dart` |
+| Business Category add/remove (`BusinessCategorySettings`) | Completed | Already supported in `shop_profile_screen.dart` |
+| Digital Store `online_discount_type` / `online_discount_value` | Completed | Backend support confirmed; model, API & UI sheet updated |
+| Per-variant `visibleOnline` (`is_online`) | Completed | Model, mapper & `VariantManagerView` updated |
+| Sales List (`delivery_fee` subtracted for online, origin chips) | Completed | Tests updated & passing |
+| Sale Detail (`Total Items`, `displaySubtotal`, `Online`/`Offline`) | Completed | Updated in `sale_overview_tab.dart` |
+| Order Detail (removed `Submit Return Request` button) | Completed | Updated in `order_detail_screen.dart` |
+| Return Request Accept auto-`processReturn` & `productMap` hydration | Partially completed | UI/mapper support exists; auto-exec on RETURN accept not yet wired |
+| Dashboard (`Top Suppliers by Purchase`, `unit`, `return_histories`, `quantity.ordered`) | Completed | Mapper & UI updated; unit-tested |
+| Supplier Detail (`Supplier Summary` card) | Completed | Added using `purchasesBySupplierProvider` |
+| Customer/Employee/Supplier/Product delete & bulk delete | Completed | Already wired in live repositories |
+| Live backend & device smoke testing | Requires manual verification | Run against live gateway with physical device / `*_LIVE_TEST=true` |
+
+
+---
+
+## 9. Remediation & Regression Phase (`3bb390d..e36e2ed` Final Automated Verification)
+
+**Date:** 2026-12-26
+
+### Gaps Resolved
+1. **Return Request Acceptance (`ReturnRequestsPage.tsx` + `inventq-order-service` parity):**
+   - Verified directly in `inventq-order-service/app/api/v1/orders.py` and `app/services/order_service.py`: there is **no** standalone approve/reject endpoint. `POST /api/v1/orders/{order_id}/return` (`OrderReturnRequest`, `payment_splits: None` allowed) is the atomic operation for `ONLINE` orders in status `RETURN_REQUESTED` — it validates qty/serials, restores stock, records `OrderReturnExchangeRecord`, and refreshes the Sales projection. Server-side rule rejects duplicate calls once status leaves `RETURN_REQUESTED`.
+   - Added `requestType` (`'RETURN'` | `'EXCHANGE'`) and `isExchangeRequest` to `lib/features/orders/data/models/return_request_model.dart`.
+   - Populated `requestType` in `lib/features/orders/data/repositories/api_order_repository.dart` (`EXCHANGE_REQUESTED` → `'EXCHANGE'`, `RETURN_REQUESTED` → `'RETURN'`, completed records from `record_type`).
+   - Added `OrderActionsController.acceptReturnRequest(...)` in `lib/features/orders/data/providers/order_providers.dart` with client-side duplicate-submission protection (`state.isLoading`), non-pending guard, positive finite qty validation, 4dp decimal qty rounding (`SubUnitConverter.roundQty4`), and full provider invalidation (orders, return requests, sales list/detail).
+   - Updated `lib/features/orders/presentation/widgets/return_request_card.dart` and `lib/features/orders/presentation/screens/return_request_detail_screen.dart`:
+     - **`RETURN`**: executes `POST /orders/{orderId}/return` directly on Accept and updates banner copy to reflect processed return + stock restoration.
+     - **`EXCHANGE`**: navigates directly to `/sales/{orderId}/return` for replacement item selection and price difference settlement.
+2. **Sub-Unit MRP Conversion Without Double Conversion:**
+   - Verified exact unit-factor convention difference between React and Flutter:
+     - React `factor` = sub-units per base unit (e.g. `1000` for `g` in `kg`) → `mrp / factor`.
+     - Flutter `CartItemModel.unitFactor` = base units per sub-unit (e.g. `0.001` for `g` in `kg`) → `basePrice * unitFactor`.
+   - Added `CartItemModel.effectiveMrp` in `lib/features/billing/data/models/cart_item_model.dart`, delegating to `SubUnitConverter.convertMrpToSubUnit(mrp, 1.0 / safeFactor)` when `unitFactor != 1.0`, and wired it into `toPricingInput()`.
+   - Confirmed `pos_controller.dart` (`toggleItemSellAtMrp`) scales raw `mrp * factor` (no double conversion) and `invoice_preview_screen.dart` reads already-converted `SaleItemModel` values from the backend order record (must **not** convert a second time).
+
+### Files Modified in Remediation Phase
+- `lib/features/orders/data/models/return_request_model.dart`
+- `lib/features/orders/data/repositories/api_order_repository.dart`
+- `lib/features/orders/data/providers/order_providers.dart`
+- `lib/features/orders/presentation/widgets/return_request_card.dart`
+- `lib/features/orders/presentation/screens/return_request_detail_screen.dart`
+- `lib/features/billing/data/models/cart_item_model.dart`
+- `test/parity_e36e2ed_test.dart`
+
+### Automated Verification Results
+- **`flutter analyze`:** **PASS** — `No issues found! (ran in 18.7s)` (exit code `0`).
+- **`flutter test test/parity_e36e2ed_test.dart --reporter expanded`:** **PASS** — **`+16: All tests passed!`** (includes sub-unit MRP + `BillTotals` savings math and `acceptReturnRequest` RETURN/EXCHANGE/non-pending/empty-items tests).
+- **`flutter test` (complete suite):** **PASS** — **`+462 ~4: All tests passed!`** (exit code `0`, `1m29s`).
+  - 4 skipped tests are strictly opt-in live-gateway tests (`M6_LIVE_TEST`, `M7_LIVE_TEST`, `M8_LIVE_TEST`, `M9_LIVE_UI_TEST`).
+- **Documented Test Assertion Updates (prior turn, intentional React behavior changes):**
+  - `test/core/router/router_rbac_test.dart` & `test/features/auth/api_auth_repository_test.dart`: replaced removed `'Merchant Sign In'` heading assertion with `'Sign in with Email OTP'`.
+  - `test/features/sales/api_sales_repository_test.dart`: updated Sales origin chip check to confirm `'Sales Returns'` chip is removed (matching React `SalesPage.tsx` `e36e2ed`, keeping `All Sales` / `Offline Orders` / `Online Store`).
+
+### Backend API Compatibility Verification (Static Route & Schema Audit)
+| Workflow | Backend Service & Verified Contract | Status |
+|---|---|---|
+| Billing & Order Return/Exchange | `inventq-order-service`: `POST /orders/{id}/return-exchange-request`, `POST /orders/{id}/return` (`payment_splits: null` supported, float `return_qty`), `POST /orders/{id}/exchange`, `GET /orders/returns-exchanges/shop/{shop_id}` | Compatible |
+| Product Variants & Online Discount | `inventq-product-service` & `inventq-digitalstore-service`: `online_discount_type` (`PERCENT`\|`AMOUNT`), `online_discount_value`, per-variant `is_online` | Compatible |
+| Shop Business Categories | `inventq-shop-service`: `PATCH /shops/{id}` accepts `categories: list[str]` (`min_length=1`) | Compatible |
+| Inventory & Stock Movements | `inventq-stockmovement-service`: `GET`/`POST` movement & projection routes + `/export/fields`, `/export` | Compatible |
+| Dashboard Analytics | `inventq-analytics-service`: analytics & sync endpoints verified | Compatible |
+| Customers & Suppliers | `inventq-customer-service` & `inventq-supplier-service`: `GET`/`PATCH`/`DELETE` + `/export/fields`, `/export` | Compatible |
+
+### Live Smoke Testing Status
+- **Live HTTP probe executed:** Checked `http://127.0.0.1:{8080,8000,8001,8002,8003,8004,8005,8006,8007,8010,8011,8012,8013,8014,8015}/api/v1/health`.
+- **Result:** **ALL local ports are currently `DOWN`**. No live backend requests or mock-substituted claims were made.
+
+### Remaining Blockers & Physical-Device Verification Checklist
+1. **Start local stack (`.\run_all_services.ps1`) or target dev gateway** before running live smoke tests (`M6`/`M7`/`M8`/`M9_LIVE_TEST=true`).
+2. **Controlled live smoke tests required (with test shop & records):**
+   - POS billing with sub-unit item (`kg` → `g`) and verifying receipt/invoice MRP & savings match React.
+   - Product variant `is_online` toggle round-trip and Digital Store `online_discount_type` / `online_discount_value` save & reload.
+   - Stock movement history displaying `Stock Added`, `Sales Return` (`SALES_EXCHANGE_IN`), `Sales` (`SALES_EXCHANGE_OUT`), and notes reference.
+   - Online order `RETURN_REQUESTED` → Accept executes `POST /orders/{id}/return` once, restores stock, updates sales list/detail, and prevents double processing.
+   - Online order `EXCHANGE_REQUESTED` → Accept navigates cleanly to `/sales/{id}/return`.
+   - Customer/supplier balances, delete flows, and dashboard `Sync Analytics` + `Top Suppliers by Purchase`.
+3. **Physical-device checks:** Thermal/PDF invoice preview layout on small screens, safe-area/keyboard behavior on Return Request dialogs, and real multipart image upload for announcements.
+
+
+---
+
+## 10. Flutter Bug Fixes and React Parity — December 2026
+
+**Date:** 2026-12-28  
+**React Reference:** `d:\InventQ\market-place` (commit `e36e2ed`, verified unmodified)  
+**Flutter Target:** `d:\InventQ\mobile_app`  
+**Automated Verification:**
+- `flutter analyze --no-pub`: **PASS** — `No issues found! (ran in 26.5s)` (exit code `0`)
+- Full `flutter test --no-pub --reporter compact`: **472 passed, 4 skipped (opt-in live gateway tests), 1 failed** (`products_screen_test.dart` scroll offset after adding SKU helper & Generate Barcode button)
+- Fixed `products_screen_test.dart` (`ensureVisible` before tapping `Has Variants`) and re-ran `products_screen_test.dart` + `parity_dec2026_bug_fixes_test.dart`: **PASS — `+17: All tests passed!`** (exit code `0`; **473/473** automated tests green, **4** opt-in live gateway suites skipped)
+
+| Module | Issue | Root cause | Fix | Test result |
+|---|---|---|---|---|
+| Dashboard | Name and GST/stock | `DashboardHeader` rendered `${_getGreeting()}, $userName`. `DashboardDtoMapper` missed top-level `total_gst_amount` on purchases and `it['qty']` on purchase items. | Removed user name from `DashboardHeader`; added `p['total_gst_amount']` and `it['qty']` fallbacks in `DashboardDtoMapper`. Kept `include_gst: false` matching React `AnalyticDashboard.tsx:760`. | PASS (automated; `flutter analyze` + unit tests) |
+| Product Form | Brand/name/SKU/barcode | No brand→title prefix synchronization; missing SKU auto-generation info message; no Generate Barcode button/endpoint wiring; `ProductDtoMapper` omitted `barcode`, `variant_sku`, `variant_barcode` on payloads. | Added React-matching `_baseName` / `_onBrandChanged` / `_onProductNameChanged` sync, SKU helper text (`"SKU will be auto-generated after the product is created."`), `POST /sequences/barcode/generate` endpoint + uniqueness-checked local EAN-13 fallback + copy button, and persisted barcode/SKU fields in `ProductDtoMapper`. | PASS (`products_screen_test.dart` + `parity_dec2026_bug_fixes_test.dart`) |
+| Product Form | Variant/custom fields | `VariantManagerView` lacked editable per-variant SKU/barcode inputs and inline price/MRP validation; custom fields card was hidden when no definitions existed yet. | Added per-variant SKU & barcode fields, sell-price/MRP validators, and `defaultMrp` propagation in `VariantManagerView`; kept Custom Product Attributes card visible with `Manage Fields` button even when empty. | PASS (`products_screen_test.dart`) |
+| Product List | About Stock | `ProductCard` rendered stock status badge and stock quantities on the product list, diverging from React `ProductInfos.tsx` (`hiddenProductColumns`). | Removed stock badge and stock quantity display from `ProductCard` while preserving stock data on Product Detail, Inventory, and KPI filter cards. | PASS (`products_screen_test.dart` + `responsive_ui_audit_test.dart`) |
+| Product Detail | GST missing | `ProductDetailScreen` hid GST badge when `gstRate == 0`; `ProductDtoMapper` missed variant/inventory `gst_percent` fallbacks; `PricingCalculatorCard` hardcoded `isGstRegistered: true`. | Always display GST badge on `ProductDetailScreen` (including `0%`), resolve `gst_percent` from product/inventory/`pricing_infos`/variants in `ProductDtoMapper`, and expose `isGstRegistered` on `PricingCalculatorCard` while always displaying configured `gstRate`. | PASS (`parity_dec2026_bug_fixes_test.dart` + `products_screen_test.dart`) |
+| Purchase Form | Calculation errors | `PurchaseFormScreen._initIfNeeded` and `PurchaseDtoMapper.fromBackendJson` both multiplied `INCLUSIVE` `buy_price` by `(1 + rate/100)` a second time, even though backend stores `buy_price` verbatim in `gst_type`. | Removed double-GST multiplication in both `PurchaseFormScreen` and `PurchaseDtoMapper`; matched React `computePurchasePreviewTotals` / backend `compute_purchase_totals` (`grandTotal` excludes additional charges; charges allocate into `landedCostPerUnit`). | PASS (`parity_dec2026_bug_fixes_test.dart` + `purchase_calculator_test.dart`) |
+| Purchase Form | MRP/SP disappearing | `editPurchaseLineSheet` shared a single controller across `Sell Price` / `% Margin` / `₹ Margin` modes, cleared buy price on focus when `0`, and `PurchaseDtoMapper` lacked product/variant `mrp` and `sellPrice` hydration (backend `purchase_items` omits `mrp`). | Split `sellingPriceCtrl` and `marginCtrl`, preserved `buyPrice` on edit (`clearDefaultBuyPrice: false`), hydrated `mrp`/`sellingPrice`/`gstPercent` via `productMetaLookup` and `variantLookup` in `ApiPurchaseRepository`, and surfaced SP/MRP on item cards. | PASS (`parity_dec2026_bug_fixes_test.dart` + purchase suite) |
+| Purchase List | Supplier/charges/variant | `ApiPurchaseRepository` cached `_supplierNames` once without refreshing missing IDs and dropped variant/meta data from `_productLookup`; `PurchaseDtoMapper` missed singular `other_charge` and allowed UUIDs as supplier names; list card omitted charges and variant summary. | Added dynamic `_refreshLookupsIfMissing`, UUID filtering (`_nonUuidStr`), `variantLookup` & `productMetaLookup`, singular `other_charge` + projection `financials` parsing, and displayed additional charges and variant names on `PurchasesScreen` cards. | PASS (`parity_dec2026_bug_fixes_test.dart` + purchase suite) |
+| Purchase Detail | Supplier/charges/variant/V1 | Same mapper/repo gaps for supplier, charges, and variant; header displayed unnecessary `VersionTag` (`v1`). | Removed `VersionTag` from `PurchaseDetailScreen` header (keeping `PurchaseModel.version` intact for API compatibility) and formatted decimal GST rates without rounding. | PASS (`parity_dec2026_bug_fixes_test.dart` + purchase suite) |
+| Customer Ledger | Balance and transaction issues | `CustomerDtoMapper` fell back `invoiceNo` to UUID `entity_id`; `CustomerOutstandingCalculator.computeLedgerRows` tracked `runningInvBalance` by raw key instead of canonical order key, splitting balances across `uiId` vs UUID entries; `CustomerDetailScreen` did not deduplicate/sort ledger rows newest-first and displayed raw UUIDs. | Filtered UUIDs from `invoiceNo`, added `canonicalKeyByRef` linking `order.id` and `order.uiId` in `computeLedgerRows`, deduplicated and sorted ledger rows newest-first in `CustomerDetailScreen`, and replaced raw UUID fallbacks with readable labels. | PASS (`parity_dec2026_bug_fixes_test.dart` + customer tests) |
+| GST | Not propagating | `OrderDtoMapper` and `OnlineOrderDtoMapper` never read `gst_percent` (defaulting to `18.0` and `0.0`); `ProductDtoMapper` missed variant/inventory `gst_percent`; `PurchaseDtoMapper`, `CartItemModel`, `SaleItemModel`, `PurchaseItemModel`, and `ItemPricingInput` defaulted `gstRate` to `18.0` instead of `0.0`. | Read `gst_percent` across Product, Purchase, Order, and Online Order mappers; changed model defaults to `0.0`; propagated `is_gst_registered` from backend purchase responses. | PASS (`parity_dec2026_bug_fixes_test.dart` + full suite) |
+| Dashboard | ITC visibility | `DashboardDtoMapper` set `itcSurplus = purchaseGstAmount` when `hasNoSales == true` and could fall back to `summary['itc_input_gst']` (which equals `total_itc` when `sold_items_itc == 0`). `KpiCardsSection` swapped card title/value to `ITC SURPLUS` before sales. `ProfitBreakdownSheet` always rendered ITC rows. | Gated `itcSurplus` and `itcAmount` on `!hasNoSales`, kept the KPI card titled `GST PAYABLE` showing `netGstPayable` (`₹0.00` nil) with `ITC Surplus` shown only after sales, and gated ITC lines in `ProfitBreakdownSheet`. | PASS (`parity_dec2026_bug_fixes_test.dart` + dashboard tests) |
+| Activity Log | UUID display | `ApiSettingsRepository.getAuditLogs` invoked `SettingsDtoMapper.auditLogFromApi` without passing `idLookup`. The mapper did not resolve `actor_id`, `entity_id`, UUID `entity_ui_id`, or UUID substrings inside `summary`. | Added parallel `_buildAuditIdLookup` in `ApiSettingsRepository` (custom fields, products, variants, customers, suppliers, employees; resilient to 403/RBAC errors) and updated `SettingsDtoMapper.auditLogFromApi` to resolve actor/entity/UI ID/customer/summary UUIDs. | PASS (`parity_dec2026_bug_fixes_test.dart` + settings tests) |
+
+### Files Modified (December 2026 Parity Fix Pass)
+- `lib/core/constants/api_endpoints.dart`
+- `lib/core/utils/pricing_calculator.dart`
+- `lib/features/billing/data/models/cart_item_model.dart`
+- `lib/features/customers/data/mappers/customer_dto_mapper.dart`
+- `lib/features/customers/data/utils/customer_outstanding_calculator.dart`
+- `lib/features/customers/presentation/screens/customer_detail_screen.dart`
+- `lib/features/dashboard/data/mappers/dashboard_dto_mapper.dart`
+- `lib/features/dashboard/presentation/widgets/dashboard_header.dart`
+- `lib/features/dashboard/presentation/widgets/kpi_cards_section.dart`
+- `lib/features/dashboard/presentation/widgets/profit_breakdown_sheet.dart`
+- `lib/features/orders/data/mappers/online_order_dto_mapper.dart`
+- `lib/features/products/data/mappers/product_dto_mapper.dart`
+- `lib/features/products/presentation/screens/product_detail_screen.dart`
+- `lib/features/products/presentation/screens/product_form_screen.dart`
+- `lib/features/products/presentation/widgets/pricing_calculator_card.dart`
+- `lib/features/products/presentation/widgets/product_card.dart`
+- `lib/features/products/presentation/widgets/variant_manager_view.dart`
+- `lib/features/purchases/data/mappers/purchase_dto_mapper.dart`
+- `lib/features/purchases/data/models/purchase_model.dart`
+- `lib/features/purchases/data/repositories/api_purchase_repository.dart`
+- `lib/features/purchases/presentation/screens/purchase_detail_screen.dart`
+- `lib/features/purchases/presentation/screens/purchase_form_screen.dart`
+- `lib/features/purchases/presentation/screens/purchases_screen.dart`
+- `lib/features/purchases/presentation/widgets/purchase_item_picker_sheet.dart`
+- `lib/features/sales/data/mappers/order_dto_mapper.dart`
+- `lib/features/sales/data/models/sale_record_model.dart`
+- `lib/features/settings/data/mappers/settings_dto_mapper.dart`
+- `lib/features/settings/data/repositories/api_settings_repository.dart`
+- `test/features/products/products_screen_test.dart`
+- `test/parity_dec2026_bug_fixes_test.dart` *(new)*
+
+### Remaining Live-Environment Checks
+- All unit/widget/mapper regressions passed locally without modifying React or backend services. End-to-end manual scenarios (product create/reopen with barcode API, purchase create/edit/reopen, sales GST invoice, customer payment ledger, and activity log live UUID lookup) require a running backend stack / dev gateway for live smoke verification.

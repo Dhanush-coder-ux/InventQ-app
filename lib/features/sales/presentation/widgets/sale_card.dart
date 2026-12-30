@@ -16,8 +16,17 @@ class SaleCard extends StatelessWidget {
     final customerName = sale.customer?.name ?? 'Walk-in Customer';
     final primaryPayment = sale.primaryPaymentMode;
     final totalUnits = sale.totalUnits;
-    final isOnline = sale.origin == 'ONLINE';
-    final isReturn = sale.origin == 'OFFLINE_SALES_RETURN' || sale.status == 'Refunded';
+    final isOnline = sale.origin.toUpperCase().contains('ONLINE');
+    final isReturn =
+        sale.origin == 'OFFLINE_SALES_RETURN' || sale.status == 'Refunded';
+    final displayAmount = isOnline
+        ? (sale.calculationInfos.payable - sale.deliveryFee).clamp(
+            0.0,
+            double.infinity,
+          )
+        : sale.calculationInfos.payable;
+
+    final gstLabel = _resolveGstLabel(sale);
 
     return AppCard(
       onTap: onTap,
@@ -33,7 +42,10 @@ class SaleCard extends StatelessWidget {
                   sale.uiId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.monoBold.copyWith(fontSize: 13, color: AppColors.primary),
+                  style: AppTypography.monoBold.copyWith(
+                    fontSize: 13,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -42,7 +54,9 @@ class SaleCard extends StatelessWidget {
               const Spacer(),
               Text(
                 '${sale.date.day}/${sale.date.month} ${sale.date.hour}:${sale.date.minute.toString().padLeft(2, '0')}',
-                style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textMuted,
+                ),
               ),
             ],
           ),
@@ -58,14 +72,18 @@ class SaleCard extends StatelessWidget {
                   children: [
                     Text(
                       customerName,
-                      style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                      style: AppTypography.bodyMedium.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${sale.items.length} items · ${totalUnits.toStringAsFixed(0)} units',
-                      style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -74,7 +92,7 @@ class SaleCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '₹${sale.calculationInfos.payable.toStringAsFixed(2)}',
+                    '₹${displayAmount.toStringAsFixed(2)}',
                     style: AppTypography.monoBold.copyWith(fontSize: 16),
                   ),
                   const SizedBox(height: 2),
@@ -82,7 +100,10 @@ class SaleCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.background,
                           borderRadius: BorderRadius.circular(4),
@@ -90,12 +111,16 @@ class SaleCard extends StatelessWidget {
                         ),
                         child: Text(
                           primaryPayment,
-                          style: AppTypography.caption.copyWith(fontSize: 9, fontWeight: FontWeight.bold),
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      if (sale.billingType == 'INVOICE') ...[
+                      if (sale.billingType == 'INVOICE' ||
+                          gstLabel != null) ...[
                         const SizedBox(width: 4),
-                        const AttributeBadge.gst(),
+                        AttributeBadge.gst(label: gstLabel ?? 'GST'),
                       ],
                     ],
                   ),
@@ -133,6 +158,34 @@ class SaleCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String? _resolveGstLabel(SaleRecordModel sale) {
+    final rates = <double>{};
+    for (final item in sale.items) {
+      if (item.gstRate > 0) {
+        rates.add((item.gstRate * 10).round() / 10.0);
+      }
+    }
+    if (rates.isNotEmpty) {
+      final sorted = rates.toList()..sort();
+      final formatted = sorted
+          .map(
+            (r) => r == r.roundToDouble()
+                ? '${r.toInt()}%'
+                : '${r.toStringAsFixed(1)}%',
+          )
+          .join(', ');
+      return 'GST $formatted';
+    }
+    final totalTax = sale.calculationInfos.totalGst;
+    final taxable = sale.calculationInfos.totalTaxable;
+    if (totalTax > 0 && taxable > 0) {
+      final derived = ((totalTax / taxable) * 100).round();
+      if (derived > 0 && derived <= 100) return 'GST $derived%';
+    }
+    if (totalTax > 0) return 'GST';
+    return null;
   }
 
   Widget _originPill({required bool isOnline, required bool isReturn}) {

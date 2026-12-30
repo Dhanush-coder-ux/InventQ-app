@@ -27,7 +27,7 @@ class SalesKpiCarousel extends StatelessWidget {
             ('Total Orders', total, '₹${revenue.toStringAsFixed(0)} revenue', Icons.trending_up, null, false),
             ('Online Sales', online, 'Online channel orders', Icons.language, 'ONLINE', false),
             ('Offline Sales', offline, 'Walk-in / POS orders', Icons.storefront_outlined, 'OFFLINE', false),
-            ('Returns & Exchanges', returns + exchanges, 'Returns: $returns · Exchanges: $exchanges', Icons.assignment_return_outlined, null, true),
+            ('Returns', returns + exchanges, 'Returned orders', Icons.assignment_return_outlined, null, true),
           ])
             Padding(
               padding: const EdgeInsets.only(right: 8),

@@ -277,7 +277,7 @@ class ApiOrderRepository implements IOrderRepository {
             ApiEndpoints.ordersByShop(shopId),
             queryParameters: {'channel': 'ONLINE', 'limit': 200, 'offset': 0},
           );
-    final completedRaw = statusFilter == 'PENDING' || statusFilter == 'REJECTED'
+    final completedRaw = statusFilter == 'PENDING'
         ? null
         : await _apiClient.get(
             ApiEndpoints.returnsExchangesByShop(shopId),
@@ -305,13 +305,21 @@ class ApiOrderRepository implements IOrderRepository {
                   orderItemId: i.id,
                   productId: i.productId,
                   productName: i.name,
-                  quantity: i.quantity,
+                  quantity: (i.quantity - i.returnedQuantity) > 0
+                      ? (i.quantity - i.returnedQuantity)
+                      : i.quantity,
                   price: i.inclusivePrice,
                   totalAmount: i.total,
+                  gstPercent: i.gstRate,
+                  gstAmount: i.gstAmount,
+                  taxableAmount: (i.total - i.gstAmount) > 0
+                      ? (i.total - i.gstAmount)
+                      : i.total,
                   unit: i.unit,
                 ),
               )
               .toList(),
+          requestType: status == 'EXCHANGE_REQUESTED' ? 'EXCHANGE' : 'RETURN',
           description: status == 'RETURN_REQUESTED'
               ? 'Return request'
               : 'Exchange request',
@@ -322,6 +330,10 @@ class ApiOrderRepository implements IOrderRepository {
     }
     for (final record in ApiResponseParser.extractList(completedRaw)) {
       final map = Map<String, dynamic>.from(record);
+      final recTypeUpper =
+          (map['record_type'] ?? 'RETURN').toString().trim().toUpperCase();
+      final isRejected =
+          recTypeUpper == 'RETURN_REJECTED' || recTypeUpper == 'REJECTED';
       map['order_ui_id'] ??= map['order_id'];
       map['description'] ??=
           map['note'] ??
@@ -331,18 +343,26 @@ class ApiOrderRepository implements IOrderRepository {
       if (map['items'] == null && returnedItems is List) {
         map['items'] = returnedItems.whereType<Map>().map((item) {
           final returned = Map<String, dynamic>.from(item);
+          final returnTotal =
+              returned['return_total'] ?? returned['line_total'] ?? 0;
           return {
             'order_item_id': returned['order_item_id'],
             'product_id': returned['product_id'],
-            'quantity': returned['return_qty'],
+            'product_name': returned['product_name'] ?? returned['name'],
+            'quantity': returned['return_qty'] ?? returned['qty'] ?? 1,
             'price': returned['unit_price'],
-            'total_amount': returned['return_total'],
+            'total_amount': returnTotal,
+            'gst_percent': returned['gst_percent'] ?? 0,
+            'gst_amount': returned['gst_amount'] ?? 0,
+            'taxable_amount': returned['taxable_amount'] ?? returnTotal,
+            'unit': returned['unit'] ?? 'pcs',
             'reason': map['note'],
           };
         }).toList();
       }
-      map['status'] = 'ACCEPTED';
-      result.add(OnlineOrderDtoMapper.returnRequestFromBackendJson(map));
+      map['status'] = isRejected ? 'REJECTED' : 'ACCEPTED';
+      final parsed = OnlineOrderDtoMapper.returnRequestFromBackendJson(map);
+      result.add(parsed.copyWith(requestType: recTypeUpper));
     }
 
     Iterable<CustomerReturnRequest> filtered = result;
@@ -450,8 +470,35 @@ class ApiOrderRepository implements IOrderRepository {
     required ReturnRequestStatus status,
     String? adminNotes,
   }) async {
+    if (status == ReturnRequestStatus.rejected) {
+      final shopId = _requireShopId();
+      final reason = (adminNotes ?? '').trim().isNotEmpty
+          ? adminNotes!.trim()
+          : 'Return request rejected';
+      await _apiClient.post(
+        ApiEndpoints.orderReturnRequestReject(requestId),
+        queryParameters: {'shop_id': shopId},
+        data: {'reason': reason},
+      );
+      final existing = await getReturnRequestById(requestId);
+      if (existing != null) return existing;
+      final now = DateTime.now();
+      return CustomerReturnRequest(
+        id: requestId,
+        orderId: requestId,
+        orderUiId: requestId,
+        shopId: shopId,
+        customerName: 'Online Customer',
+        customerPhone: '',
+        description: reason,
+        status: ReturnRequestStatus.rejected,
+        adminNotes: reason,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
     throw UnsupportedError(
-      'Standalone return request approval or rejection is not supported. Process the order through return or exchange.',
+      'Standalone return request approval is not supported. Process the order through return or exchange.',
     );
   }
 }

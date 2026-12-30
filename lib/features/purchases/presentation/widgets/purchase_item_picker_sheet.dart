@@ -57,7 +57,9 @@ Future<SupplierModel?> pickSupplierSheet(
               ),
               Expanded(
                 child: FutureBuilder<List<SupplierModel>>(
-                  future: ref.read(supplierRepositoryProvider).getSuppliers(
+                  future: ref
+                      .read(supplierRepositoryProvider)
+                      .getSuppliers(
                         filter: SupplierFilterModel(
                           searchQuery: query,
                           activeOnly: true,
@@ -69,7 +71,9 @@ Future<SupplierModel?> pickSupplierSheet(
                     }
                     final list = snap.data!;
                     if (list.isEmpty) {
-                      return const Center(child: Text('No suppliers match your search.'));
+                      return const Center(
+                        child: Text('No suppliers match your search.'),
+                      );
                     }
                     return ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -87,7 +91,9 @@ Future<SupplierModel?> pickSupplierSheet(
                                 backgroundColor: AppColors.primaryLighter,
                                 child: Text(
                                   s.initials,
-                                  style: AppTypography.captionBold.copyWith(color: AppColors.primary),
+                                  style: AppTypography.captionBold.copyWith(
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -95,13 +101,24 @@ Future<SupplierModel?> pickSupplierSheet(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(s.name, style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
-                                    Text('${s.phone}${s.address.city.isNotEmpty ? ' · ${s.address.city}' : ''}',
-                                        style: AppTypography.caption),
+                                    Text(
+                                      s.name,
+                                      style: AppTypography.bodyMedium.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${s.phone}${s.address.city.isNotEmpty ? ' · ${s.address.city}' : ''}',
+                                      style: AppTypography.caption,
+                                    ),
                                   ],
                                 ),
                               ),
-                              AppBadge(label: s.type.label, type: AppBadgeType.info, showDot: false),
+                              AppBadge(
+                                label: s.type.label,
+                                type: AppBadgeType.info,
+                                showDot: false,
+                              ),
                             ],
                           ),
                         );
@@ -127,9 +144,13 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
   bool trackedOnly = false,
 }) async {
   String query = '';
-  final productsFuture = ref.read(productRepositoryProvider).getProducts(
-    filter: trackedOnly ? const ProductFilter(excludeNonTracking: true) : null,
-  );
+  final productsFuture = ref
+      .read(productRepositoryProvider)
+      .getProducts(
+        filter: trackedOnly
+            ? const ProductFilter(excludeNonTracking: true)
+            : null,
+      );
   final selectedProduct = await AppBottomSheet.show<ProductModel>(
     context: context,
     title: 'Select Inventory Product',
@@ -166,7 +187,9 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
                     }).toList();
 
                     if (products.isEmpty) {
-                      return const Center(child: Text('No matching products found.'));
+                      return const Center(
+                        child: Text('No matching products found.'),
+                      );
                     }
 
                     return ListView.separated(
@@ -184,7 +207,12 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(p.name, style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+                                    Text(
+                                      p.name,
+                                      style: AppTypography.bodyMedium.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                     const SizedBox(height: 2),
                                     Text(
                                       'SKU: ${p.sku} · Stock: ${p.effectiveStock.toStringAsFixed(0)} ${p.unitName}',
@@ -206,7 +234,10 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
                                   ],
                                 ),
                               ),
-                              Text('₹${p.costPrice.toStringAsFixed(0)}', style: AppTypography.monoBold),
+                              Text(
+                                '₹${p.costPrice.toStringAsFixed(0)}',
+                                style: AppTypography.monoBold,
+                              ),
                             ],
                           ),
                         );
@@ -228,7 +259,9 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
   ProductVariantModel? chosenVariant;
   if (selectedProduct.hasVariants) {
     if (selectedProduct.variants.isEmpty) {
-      ToastService.info('This product has variants enabled, but no variants are generated yet.');
+      ToastService.info(
+        'This product has variants enabled, but no variants are generated yet.',
+      );
       return null;
     }
     chosenVariant = await _pickVariantSheet(context, selectedProduct);
@@ -238,10 +271,13 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
   // Duplicate check unless batch/serial tracked
   if (!selectedProduct.batchTracking && !selectedProduct.serialTracking) {
     final duplicate = existingItems.any(
-      (e) => e.productId == selectedProduct.id && e.variantId == chosenVariant?.id,
+      (e) =>
+          e.productId == selectedProduct.id && e.variantId == chosenVariant?.id,
     );
     if (duplicate) {
-      ToastService.info('${selectedProduct.name}${chosenVariant != null ? ' (${chosenVariant.displayName})' : ''} is already in the list.');
+      ToastService.info(
+        '${selectedProduct.name}${chosenVariant != null ? ' (${chosenVariant.displayName})' : ''} is already in the list.',
+      );
       return null;
     }
   }
@@ -289,8 +325,11 @@ Future<PurchaseItemModel?> pickProductForPurchaseSheet(
     unit: selectedProduct.unitName,
     quantity: 1,
     buyPrice: resolvedBuy,
-    buyPriceIsDefault: resolvedBuy == 0 && batchId == null &&
-        (chosenVariant?.costPriceIsDefault ?? selectedProduct.costPriceIsDefault),
+    buyPriceIsDefault:
+        resolvedBuy == 0 &&
+        batchId == null &&
+        (chosenVariant?.costPriceIsDefault ??
+            selectedProduct.costPriceIsDefault),
     sellingPrice: resolvedSp,
     mrp: mrp,
     gstRate: selectedProduct.gstRate,
@@ -330,11 +369,17 @@ Future<ProductVariantModel?> _pickVariantSheet(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(v.displayName, style: AppTypography.h4),
-                    Text('SKU: ${v.sku} · In Stock: ${v.stock.toStringAsFixed(0)}', style: AppTypography.caption),
+                    Text(
+                      'SKU: ${v.sku} · In Stock: ${v.stock.toStringAsFixed(0)}',
+                      style: AppTypography.caption,
+                    ),
                   ],
                 ),
               ),
-              Text('Buy ₹${v.costPrice.toStringAsFixed(0)}', style: AppTypography.monoBold),
+              Text(
+                'Buy ₹${v.costPrice.toStringAsFixed(0)}',
+                style: AppTypography.monoBold,
+              ),
             ],
           ),
         );
@@ -343,14 +388,18 @@ Future<ProductVariantModel?> _pickVariantSheet(
   );
 }
 
-Future<({ProductBatchModel? existingBatch, bool createNew})?> _pickOrNewBatchSheet(
+Future<({ProductBatchModel? existingBatch, bool createNew})?>
+_pickOrNewBatchSheet(
   BuildContext context, {
   required ProductModel product,
   String? variantName,
 }) {
-  return AppBottomSheet.show<({ProductBatchModel? existingBatch, bool createNew})>(
+  return AppBottomSheet.show<
+    ({ProductBatchModel? existingBatch, bool createNew})
+  >(
     context: context,
-    title: 'Select Batch · ${product.name}${variantName != null ? ' ($variantName)' : ''}',
+    title:
+        'Select Batch · ${product.name}${variantName != null ? ' ($variantName)' : ''}',
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
       child: Column(
@@ -364,12 +413,16 @@ Future<({ProductBatchModel? existingBatch, bool createNew})?> _pickOrNewBatchShe
             ),
             child: Text(
               'Pricing notice: Selling price & MRP updates apply across all batches, while storage location remains batch-specific.',
-              style: AppTypography.caption.copyWith(color: AppColors.textPrimary),
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).pop((existingBatch: null, createNew: true)),
+            onPressed: () => Navigator.of(
+              context,
+            ).pop((existingBatch: null, createNew: true)),
             icon: const Icon(Icons.add_rounded),
             label: const Text('Create New Batch'),
           ),
@@ -381,7 +434,9 @@ Future<({ProductBatchModel? existingBatch, bool createNew})?> _pickOrNewBatchShe
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: AppCard(
-                  onTap: () => Navigator.of(context).pop((existingBatch: b, createNew: false)),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pop((existingBatch: b, createNew: false)),
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
@@ -397,7 +452,10 @@ Future<({ProductBatchModel? existingBatch, bool createNew})?> _pickOrNewBatchShe
                           ],
                         ),
                       ),
-                      Text('${b.currentQty.toStringAsFixed(0)} in stock', style: AppTypography.bodySmall),
+                      Text(
+                        '${b.currentQty.toStringAsFixed(0)} in stock',
+                        style: AppTypography.bodySmall,
+                      ),
                     ],
                   ),
                 ),
@@ -419,22 +477,33 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
 }) {
   final qtyCtrl = TextEditingController(text: item.quantity.toStringAsFixed(0));
   final buyCtrl = TextEditingController(
-    text: (clearDefaultBuyPrice && item.buyPrice == 0) ? '' : item.buyPrice.toStringAsFixed(2),
+    text: (clearDefaultBuyPrice && item.buyPrice == 0)
+        ? ''
+        : item.buyPrice.toStringAsFixed(2),
   );
-  var showingBuyPriceDefault = clearDefaultBuyPrice && item.buyPrice == 0;
-  final gstCtrl = TextEditingController(text: item.gstRate.toStringAsFixed(0));
-  final mrpCtrl = TextEditingController(text: item.mrp != null ? item.mrp!.toStringAsFixed(2) : '');
+  var showingBuyPriceDefault =
+      clearDefaultBuyPrice && item.buyPriceIsDefault && item.buyPrice == 0;
+  final gstText = item.gstRate == item.gstRate.roundToDouble()
+      ? item.gstRate.toInt().toString()
+      : item.gstRate.toString();
+  final gstCtrl = TextEditingController(text: gstText);
+  final mrpCtrl = TextEditingController(
+    text: (item.mrp != null && item.mrp! > 0)
+        ? item.mrp!.toStringAsFixed(2)
+        : '',
+  );
   final storageCtrl = TextEditingController(text: item.storageLocation ?? '');
   final batchCtrl = TextEditingController(text: item.batchNumber ?? '');
   final serialInputCtrl = TextEditingController();
 
   MarginInputMode marginMode = item.marginType;
-  final marginOrSpCtrl = TextEditingController(
-    text: marginMode == MarginInputMode.sellingPrice
-        ? (item.sellingPrice > 0 ? item.sellingPrice.toStringAsFixed(2) : '')
-        : (item.marginValue != null && item.marginValue! > 0
-            ? item.marginValue!.toStringAsFixed(2)
-            : ''),
+  final sellingPriceCtrl = TextEditingController(
+    text: item.sellingPrice > 0 ? item.sellingPrice.toStringAsFixed(2) : '',
+  );
+  final marginCtrl = TextEditingController(
+    text: (item.marginValue != null && item.marginValue! > 0)
+        ? item.marginValue!.toStringAsFixed(2)
+        : '',
   );
   DateTime? mfg = item.mfgDate;
   DateTime? exp = item.expDate;
@@ -446,9 +515,43 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
     title: item.name,
     child: StatefulBuilder(
       builder: (ctx, setState) {
-        final q = double.tryParse(qtyCtrl.text.trim()) ?? 0.0;
-        final mrpVal = double.tryParse(mrpCtrl.text.trim());
-        final spOrMargin = double.tryParse(marginOrSpCtrl.text.trim()) ?? 0.0;
+        double? parseDec(String raw) {
+          final cleaned = raw.replaceAll(',', '').replaceAll('₹', '').trim();
+          if (cleaned.isEmpty) return null;
+          return double.tryParse(cleaned);
+        }
+
+        double computeSpFromMargin(
+          double buy,
+          double gst,
+          MarginInputMode mode,
+          double margin,
+        ) {
+          if (mode == MarginInputMode.sellingPrice) return margin;
+          if (buy <= 0 || margin <= 0) return 0.0;
+          final baseCost = gst > 0 ? buy / (1.0 + gst / 100.0) : buy;
+          final computedBase = mode == MarginInputMode.percent
+              ? (margin < 100
+                    ? baseCost / (1.0 - margin / 100.0)
+                    : baseCost * (1.0 + margin / 100.0))
+              : (baseCost + margin);
+          final sp = computedBase * (1.0 + gst / 100.0);
+          return (sp * 100).round() / 100.0;
+        }
+
+        final q = parseDec(qtyCtrl.text) ?? 0.0;
+        final buyPreview = parseDec(buyCtrl.text) ?? 0.0;
+        final gstPreview = parseDec(gstCtrl.text) ?? 0.0;
+        final spInput = parseDec(sellingPriceCtrl.text) ?? 0.0;
+        final marginInput = parseDec(marginCtrl.text) ?? 0.0;
+        final computedPreviewSp = marginMode == MarginInputMode.sellingPrice
+            ? spInput
+            : computeSpFromMargin(
+                buyPreview,
+                gstPreview,
+                marginMode,
+                marginInput,
+              );
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -462,8 +565,16 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
               if (errorMsg != null) ...[
                 Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: AppColors.errorBg, borderRadius: BorderRadius.circular(8)),
-                  child: Text(errorMsg!, style: AppTypography.bodySmall.copyWith(color: AppColors.error)),
+                  decoration: BoxDecoration(
+                    color: AppColors.errorBg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    errorMsg!,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -473,7 +584,9 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                     child: AppTextField(
                       label: 'Qty (${item.unit}) *',
                       controller: qtyCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       onChanged: (_) => setState(() => errorMsg = null),
                     ),
                   ),
@@ -488,7 +601,9 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                       child: AppTextField(
                         label: 'Buy Price *',
                         controller: buyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                       ),
                     ),
                   ),
@@ -501,7 +616,9 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                     child: AppTextField(
                       label: 'Tax GST %',
                       controller: gstCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -509,7 +626,10 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                     child: AppTextField(
                       label: 'MRP (Global)',
                       controller: mrpCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (_) => setState(() => errorMsg = null),
                     ),
                   ),
                 ],
@@ -524,16 +644,47 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                   return ChoiceChip(
                     label: Text(m.shortLabel),
                     selected: marginMode == m,
-                    onSelected: (_) => setState(() => marginMode = m),
+                    onSelected: (_) => setState(() {
+                      if (marginMode != MarginInputMode.sellingPrice &&
+                          m == MarginInputMode.sellingPrice &&
+                          computedPreviewSp > 0) {
+                        sellingPriceCtrl.text = computedPreviewSp
+                            .toStringAsFixed(2);
+                      }
+                      marginMode = m;
+                      errorMsg = null;
+                    }),
                   );
                 }).toList(),
               ),
               const SizedBox(height: 8),
               AppTextField(
-                hint: marginMode == MarginInputMode.sellingPrice ? 'Sell Price' : 'Margin',
-                controller: marginOrSpCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                label: marginMode == MarginInputMode.sellingPrice
+                    ? 'Sell Price (₹)'
+                    : marginMode == MarginInputMode.percent
+                    ? 'Margin (%)'
+                    : 'Margin Amount (₹)',
+                hint: marginMode == MarginInputMode.sellingPrice
+                    ? 'Sell Price'
+                    : 'Margin',
+                controller: marginMode == MarginInputMode.sellingPrice
+                    ? sellingPriceCtrl
+                    : marginCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: (_) => setState(() => errorMsg = null),
               ),
+              if (marginMode != MarginInputMode.sellingPrice &&
+                  computedPreviewSp > 0) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Calculated Sell Price: ₹${computedPreviewSp.toStringAsFixed(2)}',
+                  style: AppTypography.captionBold.copyWith(
+                    color: AppColors.primary,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               AppTextField(
                 label: 'Storage Location',
@@ -565,8 +716,15 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                                 );
                                 if (d != null) setState(() => mfg = d);
                               },
-                        icon: const Icon(Icons.calendar_today_outlined, size: 15),
-                        label: Text(mfg != null ? 'Mfg: ${DateFormat('dd/MM/yy').format(mfg!)}' : 'Mfg Date'),
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 15,
+                        ),
+                        label: Text(
+                          mfg != null
+                              ? 'Mfg: ${DateFormat('dd/MM/yy').format(mfg!)}'
+                              : 'Mfg Date',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -577,14 +735,22 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                             : () async {
                                 final d = await showDatePicker(
                                   context: ctx,
-                                  initialDate: exp ?? DateTime.now().add(const Duration(days: 180)),
+                                  initialDate:
+                                      exp ??
+                                      DateTime.now().add(
+                                        const Duration(days: 180),
+                                      ),
                                   firstDate: DateTime(2015),
                                   lastDate: DateTime(2045),
                                 );
                                 if (d != null) setState(() => exp = d);
                               },
                         icon: const Icon(Icons.event_busy_outlined, size: 15),
-                        label: Text(exp != null ? 'Exp: ${DateFormat('dd/MM/yy').format(exp!)}' : 'Exp Date'),
+                        label: Text(
+                          exp != null
+                              ? 'Exp: ${DateFormat('dd/MM/yy').format(exp!)}'
+                              : 'Exp Date',
+                        ),
                       ),
                     ),
                   ],
@@ -592,8 +758,10 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
               ],
               if (!isPoMode && item.serialTracking) ...[
                 const Divider(height: 22),
-                Text('Serial Numbers (${serials.length} / ${q.toStringAsFixed(0)} required)',
-                    style: AppTypography.h4),
+                Text(
+                  'Serial Numbers (${serials.length} / ${q.toStringAsFixed(0)} required)',
+                  style: AppTypography.h4,
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -628,10 +796,12 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                     spacing: 6,
                     runSpacing: 4,
                     children: serials
-                        .map((sn) => InputChip(
-                              label: Text(sn, style: AppTypography.caption),
-                              onDeleted: () => setState(() => serials.remove(sn)),
-                            ))
+                        .map(
+                          (sn) => InputChip(
+                            label: Text(sn, style: AppTypography.caption),
+                            onDeleted: () => setState(() => serials.remove(sn)),
+                          ),
+                        )
                         .toList(),
                   ),
                 ],
@@ -641,10 +811,15 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                 text: 'Save Item',
                 isFullWidth: true,
                 onPressed: () {
-                  final buyVal = double.tryParse(buyCtrl.text.trim()) ?? 0.0;
-                  final gstVal = double.tryParse(gstCtrl.text.trim()) ?? 0.0;
+                  final buyVal = parseDec(buyCtrl.text) ?? 0.0;
+                  final gstVal = parseDec(gstCtrl.text) ?? 0.0;
+                  final parsedMrp = parseDec(mrpCtrl.text);
+                  final parsedSp = parseDec(sellingPriceCtrl.text) ?? 0.0;
+                  final parsedMargin = parseDec(marginCtrl.text) ?? 0.0;
                   if (q <= 0) {
-                    setState(() => errorMsg = 'Quantity must be greater than 0.');
+                    setState(
+                      () => errorMsg = 'Quantity must be greater than 0.',
+                    );
                     return;
                   }
                   if (!isPoMode && item.batchTracking) {
@@ -653,34 +828,65 @@ Future<PurchaseItemModel?> editPurchaseLineSheet(
                       return;
                     }
                     if (mfg != null && exp != null && exp!.isBefore(mfg!)) {
-                      setState(() => errorMsg = 'Expiry date cannot be earlier than manufacturing date.');
+                      setState(
+                        () => errorMsg =
+                            'Expiry date cannot be earlier than manufacturing date.',
+                      );
                       return;
                     }
                   }
-                  if (!isPoMode && item.serialTracking && serials.length != q.round()) {
-                    setState(() => errorMsg = 'Enter exact ${q.round()} serial numbers.');
+                  if (!isPoMode &&
+                      item.serialTracking &&
+                      serials.length != q.round()) {
+                    setState(
+                      () =>
+                          errorMsg = 'Enter exact ${q.round()} serial numbers.',
+                    );
                     return;
                   }
-                  final double nextSp = marginMode == MarginInputMode.sellingPrice
-                      ? spOrMargin
-                      : item.sellingPrice;
-                  if (mrpVal != null && mrpVal > 0 && nextSp > mrpVal && marginMode == MarginInputMode.sellingPrice) {
-                    setState(() => errorMsg = 'Selling price cannot exceed MRP (₹${mrpVal.toStringAsFixed(2)}).');
+                  final double nextSp =
+                      marginMode == MarginInputMode.sellingPrice
+                      ? parsedSp
+                      : (() {
+                          final calc = computeSpFromMargin(
+                            buyVal,
+                            gstVal,
+                            marginMode,
+                            parsedMargin,
+                          );
+                          return calc > 0 ? calc : item.sellingPrice;
+                        })();
+                  if (parsedMrp != null &&
+                      parsedMrp > 0 &&
+                      nextSp > parsedMrp) {
+                    setState(
+                      () => errorMsg =
+                          'Selling price cannot exceed MRP (₹${parsedMrp.toStringAsFixed(2)}).',
+                    );
                     return;
                   }
 
+                  FocusManager.instance.primaryFocus?.unfocus();
                   Navigator.of(ctx).pop(
                     item.copyWith(
                       quantity: q,
                       buyPrice: buyVal,
                       gstRate: gstVal,
-                      mrp: mrpVal,
-                      clearMrp: mrpVal == null,
+                      mrp: parsedMrp,
+                      clearMrp: mrpCtrl.text.trim().isEmpty,
                       marginType: marginMode,
-                      marginValue: marginMode == MarginInputMode.sellingPrice ? null : spOrMargin,
+                      marginValue: marginMode == MarginInputMode.sellingPrice
+                          ? null
+                          : parsedMargin,
+                      clearMarginValue:
+                          marginMode == MarginInputMode.sellingPrice,
                       sellingPrice: nextSp,
-                      storageLocation: storageCtrl.text.trim().isEmpty ? null : storageCtrl.text.trim(),
-                      batchNumber: batchCtrl.text.trim().isEmpty ? null : batchCtrl.text.trim(),
+                      storageLocation: storageCtrl.text.trim().isEmpty
+                          ? null
+                          : storageCtrl.text.trim(),
+                      batchNumber: batchCtrl.text.trim().isEmpty
+                          ? null
+                          : batchCtrl.text.trim(),
                       mfgDate: mfg,
                       expDate: exp,
                       serialNumbers: serials,

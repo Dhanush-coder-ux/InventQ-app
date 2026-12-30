@@ -21,6 +21,10 @@ class ApiPurchaseRepository implements IPurchaseRepository {
 
   Map<String, String>? _supplierNames;
   Map<String, ({String name, String sku})>? _productLookup;
+  Map<String, ({String name, String? sku, double? mrp, double? sellPrice, double? gstPercent})>?
+      _variantLookup;
+  Map<String, ({double? mrp, double? sellPrice, double? gstPercent})>?
+      _productMetaLookup;
 
   ApiPurchaseRepository({
     required ApiClient apiClient,
@@ -45,51 +49,164 @@ class ApiPurchaseRepository implements IPurchaseRepository {
 
   double _round2(double v) => (v * 100).round() / 100.0;
 
+  Future<void> _fetchSuppliers(String shopId) async {
+    try {
+      final raw = await _apiClient.get(
+        ApiEndpoints.suppliersByShop(shopId),
+        queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+      );
+      _supplierNames = <String, String>{
+        for (final s in ApiResponseParser.extractList(raw))
+          if ((s['id'] ?? '').toString().isNotEmpty &&
+              (s['name'] ?? '').toString().trim().isNotEmpty)
+            s['id'].toString(): s['name'].toString().trim(),
+      };
+    } catch (_) {
+      _supplierNames ??= <String, String>{};
+    }
+  }
+
+  Future<void> _fetchProducts(String shopId) async {
+    try {
+      final raw = await _apiClient.get(
+        ApiEndpoints.productsByShop(shopId),
+        queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+      );
+      final pLookup = <String, ({String name, String sku})>{};
+      final pMeta =
+          <String, ({double? mrp, double? sellPrice, double? gstPercent})>{};
+      final vLookup = <
+        String,
+        ({
+          String name,
+          String? sku,
+          double? mrp,
+          double? sellPrice,
+          double? gstPercent,
+        })
+      >{};
+
+      double? toD(dynamic v) {
+        if (v == null) return null;
+        if (v is num) return v.toDouble();
+        final cleaned = v.toString().replaceAll(RegExp(r'[^0-9.-]'), '').trim();
+        return double.tryParse(cleaned);
+      }
+
+      for (final p in ApiResponseParser.extractList(raw)) {
+        final pid = (p['id'] ?? '').toString().trim();
+        if (pid.isEmpty) continue;
+        pLookup[pid] = (
+          name: (p['name'] ?? '').toString().trim(),
+          sku: (p['sku'] ?? '').toString().trim(),
+        );
+        final rawVariants = p['variants'] ?? p['variant_infos'];
+        double? firstVariantGst;
+        if (rawVariants is List) {
+          for (final rv in rawVariants.whereType<Map>()) {
+            final vid = (rv['id'] ?? rv['variant_id'] ?? '').toString().trim();
+            final attrs = rv['attributes'];
+            final attrLabel = attrs is Map && attrs.isNotEmpty
+                ? attrs.values
+                      .map((e) => e?.toString().trim() ?? '')
+                      .where((s) => s.isNotEmpty)
+                      .join(' / ')
+                : null;
+            final vName =
+                (rv['variant_name'] ?? rv['name'] ?? attrLabel ?? '')
+                    .toString()
+                    .trim();
+            final vGst = toD(rv['gst_percent'] ?? rv['gst_rate'] ?? rv['gst']);
+            firstVariantGst ??= vGst;
+            if (vid.isNotEmpty) {
+              vLookup[vid] = (
+                name: vName.isNotEmpty ? vName : vid,
+                sku: (rv['variant_sku'] ?? rv['sku'])?.toString().trim(),
+                mrp: toD(rv['mrp']) ?? toD(p['mrp']),
+                sellPrice: toD(rv['sell_price'] ?? rv['offline_sell_price']),
+                gstPercent: vGst ?? toD(p['gst_percent'] ?? p['gst']),
+              );
+            }
+          }
+        }
+        pMeta[pid] = (
+          mrp: toD(p['mrp']),
+          sellPrice: toD(p['sell_price'] ?? p['selling_price']),
+          gstPercent: toD(p['gst_percent'] ?? p['gst_rate'] ?? p['gst']) ??
+              firstVariantGst,
+        );
+      }
+
+      _productLookup = pLookup;
+      _productMetaLookup = pMeta;
+      _variantLookup = vLookup;
+    } catch (_) {
+      _productLookup ??= <String, ({String name, String sku})>{};
+      _productMetaLookup ??=
+          <String, ({double? mrp, double? sellPrice, double? gstPercent})>{};
+      _variantLookup ??= <
+        String,
+        ({
+          String name,
+          String? sku,
+          double? mrp,
+          double? sellPrice,
+          double? gstPercent,
+        })
+      >{};
+    }
+  }
+
   Future<void> _ensureLookups(String shopId) async {
     if (_supplierNames == null) {
-      try {
-        final raw = await _apiClient.get(
-          ApiEndpoints.suppliersByShop(shopId),
-          queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
-        );
-        _supplierNames = <String, String>{
-          for (final s in ApiResponseParser.extractList(raw))
-            if ((s['id'] ?? '').toString().isNotEmpty)
-              s['id'].toString(): (s['name'] ?? 'Supplier').toString(),
-        };
-      } catch (_) {
-        _supplierNames = <String, String>{};
-      }
+      await _fetchSuppliers(shopId);
     }
     if (_productLookup == null) {
-      try {
-        final raw = await _apiClient.get(
-          ApiEndpoints.productsByShop(shopId),
-          queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
-        );
-        _productLookup = <String, ({String name, String sku})>{
-          for (final p in ApiResponseParser.extractList(raw))
-            if ((p['id'] ?? '').toString().isNotEmpty)
-              p['id'].toString(): (
-                name: (p['name'] ?? '').toString(),
-                sku: (p['sku'] ?? '').toString(),
-              ),
-        };
-      } catch (_) {
-        _productLookup = <String, ({String name, String sku})>{};
-      }
+      await _fetchProducts(shopId);
     }
+  }
+
+  Future<void> _refreshLookupsIfMissing(
+    String shopId,
+    List<Map<String, dynamic>> purchases,
+  ) async {
+    final missingSupplier = purchases.any((p) {
+      final sid = (p['supplier_id'] ?? '').toString().trim();
+      return sid.isNotEmpty && !(_supplierNames?.containsKey(sid) ?? false);
+    });
+    final missingProductOrVariant = purchases.any((p) {
+      final items = p['items'] ?? p['products'];
+      if (items is! List) return false;
+      for (final raw in items.whereType<Map>()) {
+        final pid = (raw['product_id'] ?? raw['inventory_id'] ?? '')
+            .toString()
+            .trim();
+        final vid = (raw['variant_id'] ?? '').toString().trim();
+        if (pid.isNotEmpty && !(_productLookup?.containsKey(pid) ?? false)) {
+          return true;
+        }
+        if (vid.isNotEmpty && !(_variantLookup?.containsKey(vid) ?? false)) {
+          return true;
+        }
+      }
+      return false;
+    });
+    if (missingSupplier) await _fetchSuppliers(shopId);
+    if (missingProductOrVariant) await _fetchProducts(shopId);
   }
 
   PurchaseModel _map(
     Map<String, dynamic> json,
     List<CustomFieldValue>? customFields,
   ) {
+    final sid = (json['supplier_id'] ?? '').toString().trim();
     return PurchaseDtoMapper.fromBackendJson(
       json,
       customFields: customFields,
-      supplierName: _supplierNames?[json['supplier_id']?.toString()],
+      supplierName: _supplierNames?[sid],
       productLookup: _productLookup ?? const {},
+      variantLookup: _variantLookup ?? const {},
+      productMetaLookup: _productMetaLookup ?? const {},
     );
   }
 
@@ -103,8 +220,10 @@ class ApiPurchaseRepository implements IPurchaseRepository {
       queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
     );
 
-    Iterable<PurchaseModel> result = ApiResponseParser.extractList(raw)
-        .map((e) => _map(e, null));
+    final rawList = ApiResponseParser.extractList(raw);
+    await _refreshLookupsIfMissing(shopId, rawList);
+
+    Iterable<PurchaseModel> result = rawList.map((e) => _map(e, null));
 
     if (filter != null) {
       if (filter.kpiTab == PurchaseKpiTab.outstanding) {
@@ -200,6 +319,7 @@ class ApiPurchaseRepository implements IPurchaseRepository {
 
     final map = ApiResponseParser.extractMap(raw);
     if (map == null || map.isEmpty) return null;
+    await _refreshLookupsIfMissing(shopId, [map]);
     return _map(map, null);
   }
 

@@ -49,21 +49,11 @@ class SaleOverviewTab extends ConsumerWidget {
         ref.watch(gstConfigProvider).valueOrNull?.isGstRegistered ?? true;
     final customer = sale.customer;
     final totals = sale.calculationInfos;
-    final isOnline = sale.origin.toUpperCase() == 'ONLINE';
+    final isOnline = sale.origin.toUpperCase().contains('ONLINE');
     final isWalkIn = customer == null || customer.isWalkIn;
-    final originLabel = isOnline
-        ? 'Online Store'
-        : sale.origin == 'OFFLINE_SALES_RETURN'
-        ? 'Sales Return'
-        : 'In-Store';
+    final originLabel = isOnline ? 'Online' : 'Offline';
 
     // Discounts & GST breakdown matching React SaleDetailPage.tsx
-    final baseGross = totals.baseSubtotal > 0
-        ? totals.baseSubtotal
-        : sale.items.fold<double>(
-            0.0,
-            (s, i) => s + (i.unitPrice * i.quantity),
-          );
     final productDiscount = totals.productDiscountTotal > 0
         ? totals.productDiscountTotal
         : sale.items.fold<double>(0.0, (s, i) => s + i.productDiscountAmount);
@@ -76,9 +66,18 @@ class SaleOverviewTab extends ConsumerWidget {
     final totalDiscount = totals.totalDiscountGiven > 0
         ? totals.totalDiscountGiven
         : (productDiscount + lineDiscount + billDiscount);
-    final billedSubtotal = totals.subtotal > 0
-        ? totals.subtotal
-        : (baseGross - totalDiscount).clamp(0.0, double.infinity);
+    final baseGross = totals.baseSubtotal > 0
+        ? totals.baseSubtotal
+        : sale.items.fold<double>(
+            0.0,
+            (s, i) => s + (i.unitPrice * i.quantity),
+          );
+    final displaySubtotal =
+        (totals.payable - sale.deliveryFee - totals.roundOff + billDiscount)
+            .clamp(0.0, double.infinity) +
+        lineDiscount +
+        productDiscount;
+    final effectiveSubtotal = displaySubtotal > 0 ? displaySubtotal : baseGross;
 
     final itemsTaxable = sale.items.fold<double>(
       0.0,
@@ -88,6 +87,9 @@ class SaleOverviewTab extends ConsumerWidget {
     final taxableAmount = itemsTaxable > 0 ? itemsTaxable : totals.totalTaxable;
     final gstAmount = itemsGst > 0 ? itemsGst : totals.totalGst;
 
+    final billedSubtotal = totals.subtotal > 0
+        ? totals.subtotal
+        : (baseGross - totalDiscount).clamp(0.0, double.infinity);
     final totalMrp = totals.totalMrp > 0
         ? totals.totalMrp
         : sale.items.fold<double>(
@@ -97,7 +99,7 @@ class SaleOverviewTab extends ConsumerWidget {
     final mrpSavings = (totalMrp - baseGross).clamp(0.0, double.infinity);
     final customerSavings = totals.totalSavings > 0
         ? totals.totalSavings
-        : (mrpSavings + totalDiscount);
+        : (totalMrp - billedSubtotal).clamp(0.0, double.infinity);
 
     // Return / Exchange adjustments matching React
     final refundsList = sale.returns
@@ -125,8 +127,7 @@ class SaleOverviewTab extends ConsumerWidget {
 
     final hasBackendTotals =
         sale.paidAmount != null && sale.remainingAmount != null;
-    final originalOrderTotal =
-        hasBackendTotals && totalReturnedAmount > 0
+    final originalOrderTotal = hasBackendTotals && totalReturnedAmount > 0
         ? (totals.payable + totalReturnedAmount - totalReplacements).clamp(
             0.0,
             double.infinity,
@@ -139,14 +140,40 @@ class SaleOverviewTab extends ConsumerWidget {
             double.infinity,
           );
 
-    // Paid / Outstanding calculation
+    // Paid / Outstanding calculation matching React `resolveOrderFinancialSummary`
     final initialNonCredit = sale.paymentInfos.entries
         .where((e) => !_isCreditMethod(e.key))
         .fold<double>(0.0, (s, e) => s + e.value);
-    final paidAmount = sale.paidAmount ?? initialNonCredit;
-    final outstanding =
-        sale.remainingAmount ??
-        (netOrderTotal - paidAmount).clamp(0.0, double.infinity);
+    final isCod = sale.paymentInfos.keys.any(
+      (k) =>
+          k.toUpperCase().contains('COD') ||
+          k.toUpperCase().contains('CASH ON DELIVERY'),
+    );
+    final normStatus = sale.status.trim().toUpperCase();
+    final isDelivered = normStatus == 'DELIVERED' || normStatus == 'COMPLETED';
+    final double paidAmount;
+    final double outstanding;
+    if (hasBackendTotals) {
+      paidAmount = sale.paidAmount!.clamp(0.0, double.infinity);
+      outstanding = sale.remainingAmount!.clamp(0.0, double.infinity);
+    } else if (isOnline) {
+      final isSettled =
+          sale.remainingAmount == 0 ||
+          isDelivered ||
+          (!isCod && initialNonCredit > 0);
+      if (isSettled) {
+        paidAmount = netOrderTotal;
+        outstanding = 0.0;
+      } else {
+        paidAmount = initialNonCredit > 0 && !isCod ? initialNonCredit : 0.0;
+        outstanding = (netOrderTotal - paidAmount).clamp(0.0, double.infinity);
+      }
+    } else {
+      paidAmount = sale.paidAmount ?? initialNonCredit;
+      outstanding =
+          sale.remainingAmount ??
+          (netOrderTotal - paidAmount).clamp(0.0, double.infinity);
+    }
 
     final paymentStatusLabel = outstanding <= 0.01
         ? 'Paid'
@@ -331,8 +358,12 @@ class SaleOverviewTab extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 _summaryRow(
-                  'Base Subtotal',
-                  CurrencyFormatter.format(baseGross),
+                  'Total Items',
+                  '${_formatQty(sale.totalUnits)} (${sale.items.length} ${sale.items.length == 1 ? 'item' : 'items'})',
+                ),
+                _summaryRow(
+                  'Subtotal',
+                  CurrencyFormatter.format(effectiveSubtotal),
                 ),
                 if (productDiscount > 0)
                   _summaryRow(
@@ -360,12 +391,6 @@ class SaleOverviewTab extends ConsumerWidget {
                     'Discount Applied',
                     '−${CurrencyFormatter.format(totalDiscount)}',
                     valueColor: AppColors.success,
-                  ),
-                if (totalDiscount > 0)
-                  _summaryRow(
-                    'Billed Amount (After Discount)',
-                    CurrencyFormatter.format(billedSubtotal),
-                    isBold: true,
                   ),
                 if (isGstRegistered && taxableAmount > 0)
                   _summaryRow(
@@ -405,7 +430,7 @@ class SaleOverviewTab extends ConsumerWidget {
                     ),
                   ],
                 ),
-                if (customerSavings > 0) ...[
+                if (customerSavings > 0 || totalDiscount > 0) ...[
                   const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
@@ -450,7 +475,11 @@ class SaleOverviewTab extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          CurrencyFormatter.format(customerSavings),
+                          CurrencyFormatter.format(
+                            customerSavings > 0
+                                ? customerSavings
+                                : totalDiscount,
+                          ),
                           style: AppTypography.monoBold.copyWith(
                             color: AppColors.success,
                           ),
@@ -589,7 +618,9 @@ class SaleOverviewTab extends ConsumerWidget {
                 _metadataRow('Origin', originLabel),
                 _metadataRow(
                   'Billing Type',
-                  sale.billingType == 'INVOICE' ? 'Tax Invoice' : 'Thermal Bill',
+                  sale.billingType == 'INVOICE'
+                      ? 'Tax Invoice'
+                      : 'Thermal Bill',
                 ),
                 _metadataRow('Order Status', sale.status),
                 if (sale.deliveryFee > 0)
@@ -683,7 +714,9 @@ class SaleOverviewTab extends ConsumerWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+              style: AppTypography.caption.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],

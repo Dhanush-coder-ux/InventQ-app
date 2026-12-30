@@ -167,13 +167,42 @@ class TopSellingProductsCard extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                Text(
-                                  '${p.unitsSold} sold · ${p.profitMargin.toStringAsFixed(1)}%',
-                                  style: AppTypography.caption.copyWith(
-                                    color: _profitColor,
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: 10.5,
-                                  ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.inventory_2_outlined,
+                                      size: 11,
+                                      color: _mutedColor,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '${p.unitsSold}${p.unit.isNotEmpty ? ' ${p.unit}' : ''} sold',
+                                      style: AppTypography.caption.copyWith(
+                                        color: _mutedColor,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                    Text(
+                                      ' · ',
+                                      style: AppTypography.caption.copyWith(
+                                        color: const Color(0xFFD1D9E2),
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                    Text(
+                                      p.profit < 0
+                                          ? '-${CurrencyFormatter.format(p.profit.abs())}'
+                                          : '+${CurrencyFormatter.format(p.profit)}',
+                                      style: AppTypography.caption.copyWith(
+                                        color: p.profit < 0
+                                            ? const Color(0xFFDC6464)
+                                            : _profitColor,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -214,7 +243,7 @@ class TopSellingProductsCard extends StatelessWidget {
                         child: _miniStat(
                           Icons.trending_up_rounded,
                           _profitColor,
-                          CurrencyFormatter.formatShort(kpis.averageOrderValue),
+                          CurrencyFormatter.format(kpis.averageOrderValue),
                           'AOV',
                         ),
                       ),
@@ -269,7 +298,7 @@ class TopSellingProductsCard extends StatelessWidget {
   }
 }
 
-/// Exact React `AnalyticDashboard.tsx` Row 4 "Top Suppliers by Performance" card.
+/// Exact React `AnalyticDashboard.tsx` Row 4 "Top Suppliers by Purchase" card.
 class TopSuppliersCard extends StatelessWidget {
   final List<TopSupplierItem> topSuppliers;
 
@@ -294,7 +323,7 @@ class TopSuppliersCard extends StatelessWidget {
               border: Border(bottom: BorderSide(color: _borderColor)),
             ),
             child: Text(
-              'Top Suppliers by Performance',
+              'Top Suppliers by Purchase',
               style: AppTypography.h4.copyWith(
                 color: _titleColor,
                 fontWeight: FontWeight.w600,

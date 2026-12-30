@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/utils/sub_unit_converter.dart';
+import '../../../sales/data/models/return_request_model.dart' as sales_ret;
 import '../../../sales/data/providers/sales_list_controller.dart';
+import '../../../sales/data/repositories/sales_repository.dart';
 import '../models/order_filter_model.dart';
 import '../models/order_model.dart';
 import '../models/order_serial_assignment.dart';
@@ -194,6 +197,79 @@ class OrderActionsController extends StateNotifier<OrderActionState> {
       state = const OrderActionState(isLoading: false);
       _invalidateOrderProviders(orderId);
       return created;
+    } catch (e) {
+      state = OrderActionState(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      rethrow;
+    }
+  }
+
+  /// Executes return acceptance matching React `ReturnRequestsPage.tsx`:
+  /// - For `EXCHANGE` requests, returns `false` without calling backend so UI
+  ///   navigates to `/sales/{orderId}/return` for replacement selection.
+  /// - For `RETURN` requests, executes `POST /orders/{orderId}/return` directly
+  ///   (restoring inventory atomically via `salesRepository.processReturn`).
+  ///
+  /// Guards against duplicate submission and non-pending requests.
+  Future<bool> acceptReturnRequest({
+    required CustomerReturnRequest request,
+    String? adminNotes,
+  }) async {
+    if (state.isLoading) {
+      throw StateError('A request is already being processed. Please wait.');
+    }
+    if (request.status != ReturnRequestStatus.pending) {
+      throw StateError('Only pending return requests can be accepted.');
+    }
+    if (request.isExchangeRequest) {
+      return false;
+    }
+    if (request.items.isEmpty) {
+      throw ArgumentError('Return request has no items to process.');
+    }
+    for (final it in request.items) {
+      if (it.orderItemId.trim().isEmpty) {
+        throw ArgumentError('Missing order item identifier for "${it.productName}".');
+      }
+      if (!it.quantity.isFinite || it.quantity <= 0) {
+        throw ArgumentError('Invalid return quantity for "${it.productName}".');
+      }
+    }
+
+    state = const OrderActionState(isLoading: true);
+    try {
+      final salesRepo = _ref.read(salesRepositoryProvider);
+      final retItems = request.items
+          .map(
+            (it) => sales_ret.ReturnItemSelection(
+              itemId: it.orderItemId,
+              productId: it.productId,
+              returnQty: SubUnitConverter.roundQty4(it.quantity),
+              unit: it.unit,
+              reason: sales_ret.ReturnReason.customerRequest,
+            ),
+          )
+          .toList();
+      final note = (adminNotes ?? '').trim().isNotEmpty
+          ? adminNotes!.trim()
+          : 'Return request accepted';
+
+      await salesRepo.processReturn(
+        sales_ret.ReturnRequestModel(
+          orderId: request.orderId,
+          mode: sales_ret.ReturnMode.refund,
+          items: retItems,
+          notes: note,
+        ),
+      );
+      state = const OrderActionState(isLoading: false);
+      _ref.invalidate(returnRequestDetailProvider(request.id));
+      _invalidateOrderProviders(request.orderId);
+      _ref.invalidate(salesListProvider);
+      _ref.invalidate(saleDetailProvider(request.orderId));
+      return true;
     } catch (e) {
       state = OrderActionState(
         isLoading: false,

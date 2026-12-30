@@ -27,8 +27,21 @@ class PurchaseDtoMapper {
   static double? _toDouble(dynamic value) {
     if (value == null) return null;
     if (value is num) return value.toDouble();
-    final cleaned = value.toString().replaceAll('%', '').trim();
+    final cleaned = value.toString().replaceAll(RegExp(r'[^0-9.-]'), '').trim();
     return double.tryParse(cleaned);
+  }
+
+  static final RegExp _uuidRe = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  static bool _isUuid(String? s) => s != null && _uuidRe.hasMatch(s.trim());
+
+  static String? _nonUuidStr(dynamic value) {
+    final s = _str(value);
+    if (s == null || _isUuid(s)) return null;
+    return s;
   }
 
   static String? _str(dynamic value) {
@@ -79,6 +92,8 @@ class PurchaseDtoMapper {
     switch (raw?.trim().toUpperCase()) {
       case 'DRAFT':
         return PurchaseStatus.draft;
+      case 'EDITED':
+        return PurchaseStatus.edited;
       case 'CANCELED':
       case 'CANCELLED':
         return PurchaseStatus.cancelled;
@@ -183,8 +198,26 @@ class PurchaseDtoMapper {
     List<CustomFieldValue>? customFields,
     String? supplierName,
     Map<String, ({String name, String sku})> productLookup = const {},
+    Map<
+          String,
+          ({
+            String name,
+            String? sku,
+            double? mrp,
+            double? sellPrice,
+            double? gstPercent,
+          })
+        >
+        variantLookup =
+        const {},
+    Map<String, ({double? mrp, double? sellPrice, double? gstPercent})>
+        productMetaLookup =
+        const {},
+    bool? defaultIsGstRegistered,
   }) {
     final d2 = _asMap(json['datas']);
+    final purchaseObj = _asMap(json['purchase']);
+    final financials = _asMap(json['financials']);
     final supplierObj = _asMap(json['supplier'] ?? d2['supplier']);
     final calcInfos = _asMap(
       json['calculation_infos'] ??
@@ -198,74 +231,106 @@ class PurchaseDtoMapper {
     );
     final itemInfos = _asMap(json['item_infos']);
 
-    final rawGstType = (_str(
-              gstInfos['type'] ??
-                  json['gst_type'] ??
-                  calcInfos['gst_type'] ??
-                  d2['gst_type'],
-            ) ??
-            'EXCLUSIVE')
-        .toUpperCase();
+    final rawGstType =
+        (_str(
+                  gstInfos['type'] ??
+                      purchaseObj['gst_type'] ??
+                      json['gst_type'] ??
+                      calcInfos['gst_type'] ??
+                      d2['gst_type'],
+                ) ??
+                'EXCLUSIVE')
+            .toUpperCase();
     final gstMode = rawGstType == 'INCLUSIVE'
         ? GstPricingMode.inclusive
         : GstPricingMode.exclusive;
 
-    final transportCharge = _toDouble(
+    final transportCharge =
+        _toDouble(
           chargesInfos['transport_charge'] ??
               chargesInfos['delivery_charge'] ??
+              financials['transport_charge'] ??
               json['transport_charge'] ??
+              json['transport_charges'] ??
               d2['transport_charge'],
         ) ??
         0.0;
-    final otherCharge = _toDouble(
+    final otherCharge =
+        _toDouble(
           chargesInfos['other_charge'] ??
+              chargesInfos['other_charges'] ??
+              financials['other_charge'] ??
+              financials['other_charges'] ??
+              json['other_charge'] ??
               json['other_charges'] ??
+              d2['other_charge'] ??
               d2['other_charges'],
         ) ??
         0.0;
 
-    final rawItems = (json['items'] ??
-            json['products'] ??
-            d2['products'] ??
-            d2['purchase_products'] ??
-            d2['grn_products'] ??
-            const []) as List?;
+    final rawItems =
+        (json['items'] ??
+                json['products'] ??
+                d2['products'] ??
+                d2['purchase_products'] ??
+                d2['grn_products'] ??
+                const [])
+            as List?;
     final items = (rawItems ?? const [])
         .whereType<Map>()
         .map(
           (m) => purchaseItemFromBackendJson(
             _asMap(m),
             productLookup: productLookup,
+            variantLookup: variantLookup,
+            productMetaLookup: productMetaLookup,
           ),
         )
         .toList();
 
+    // Backend stores `buy_price` verbatim in the selected `gst_type`.
+    // Never multiply an INCLUSIVE buy_price by (1 + rate/100) again.
     double computedSubtotal = 0.0;
     double computedGst = 0.0;
     for (final item in items) {
       final qty = item.quantity;
       final price = item.buyPrice;
       final rate = item.gstRate;
+      final rawLine = qty * price;
       if (gstMode == GstPricingMode.inclusive) {
-        var unitIncl = price * (1 + rate / 100);
-        if ((unitIncl - unitIncl.roundToDouble()).abs() < 0.01) {
-          unitIncl = unitIncl.roundToDouble();
-        }
-        final lineTotal = _round2(qty * unitIncl);
-        final lineTaxable = rate > 0 ? _round2(lineTotal / (1 + rate / 100)) : lineTotal;
+        final lineTaxable = rate > 0
+            ? _round2(rawLine / (1 + rate / 100))
+            : _round2(rawLine);
         computedSubtotal += lineTaxable;
-        computedGst += _round2(lineTotal - lineTaxable);
+        computedGst += _round2(rawLine - lineTaxable);
       } else {
-        final lineTaxable = _round2(qty * price);
+        final lineTaxable = _round2(rawLine);
         final lineGst = rate > 0 ? _round2(lineTaxable * (rate / 100)) : 0.0;
         computedSubtotal += lineTaxable;
         computedGst += lineGst;
       }
     }
 
-    final subtotal = _toDouble(itemInfos['total_pur_cost']) ?? computedSubtotal;
-    final totalGst = _toDouble(itemInfos['total_gst_amount']) ?? computedGst;
-    final grandTotal = _toDouble(json['total_cost'] ?? json['grand_total']) ??
+    final subtotal =
+        _toDouble(
+          financials['subtotal_amount'] ??
+              json['subtotal_amount'] ??
+              itemInfos['total_pur_cost'],
+        ) ??
+        _round2(computedSubtotal);
+    final totalGst =
+        _toDouble(
+          financials['total_gst_amount'] ??
+              json['total_gst_amount'] ??
+              itemInfos['total_gst_amount'],
+        ) ??
+        _round2(computedGst);
+    final grandTotal =
+        _toDouble(
+          financials['grand_total'] ??
+              json['grand_total'] ??
+              json['total_cost'],
+        ) ??
         _round2(subtotal + totalGst);
 
     final rawPayments = json['payment_infos'] ?? json['payment_histories'];
@@ -275,35 +340,49 @@ class PurchaseDtoMapper {
     if (rawPayments is List && rawPayments.isNotEmpty) {
       for (final p in rawPayments.whereType<Map>()) {
         final pm = _asMap(p);
-        paidFromPayments +=
-            _toDouble(pm['paid_amount'] ?? pm['amount']) ?? 0.0;
-        primaryMethodStr ??= _str(pm['method'] ?? pm['payment_method']);
+        final entryType = (_str(pm['entry_type']) ?? '').toUpperCase();
+        final amt = _toDouble(pm['paid_amount'] ?? pm['amount']) ?? 0.0;
+        if (entryType != 'RETURN_ADJUSTMENT' && entryType != 'REVERSAL') {
+          paidFromPayments += amt;
+        }
+        final m = _str(pm['method'] ?? pm['payment_method']);
+        if (m != null &&
+            m.toUpperCase() != 'NONE' &&
+            m.toUpperCase() != 'UNPAID' &&
+            (amt > 0 || primaryMethodStr == null)) {
+          primaryMethodStr ??= m;
+        }
         refNo ??= _str(pm['reference_no'] ?? pm['transaction_no']);
       }
     } else if (rawPayments is Map) {
       final pm = _asMap(rawPayments);
-      paidFromPayments = _toDouble(pm['amount']) ?? 0.0;
+      paidFromPayments = _toDouble(pm['paid_amount'] ?? pm['amount']) ?? 0.0;
       primaryMethodStr = _str(pm['method'] ?? pm['payment_method']);
       refNo = _str(pm['reference_no'] ?? pm['transaction_no']);
     }
 
-    final paidAmount = (rawPayments is List && rawPayments.isNotEmpty)
-        ? paidFromPayments
-        : (_toDouble(
-              json['paid_amount'] ??
-                  _asMap(d2['payment'])['amountPaid'] ??
-                  d2['paid_amount'],
-            ) ??
-            0.0);
+    // Match React `toDisplayData` / `mapPurchaseDtoToUi`: always prefer backend
+    // `paid_amount` over summing `payment_histories`, which may contain 0-amount
+    // or non-cash adjustment entries.
+    final explicitPaid = _toDouble(
+      financials['paid_amount'] ??
+          json['paid_amount'] ??
+          _asMap(d2['payment'])['amountPaid'] ??
+          _asMap(d2['payment_info'])['amountPaid'] ??
+          d2['paid_amount'],
+    );
+    final paidAmount = explicitPaid ?? paidFromPayments;
 
-    final rawReturns = (json['returns'] ??
-            json['purchase_returns'] ??
-            d2['returns'] ??
-            d2['purchase_returns'] ??
-            const []) as List?;
+    final rawReturns =
+        (json['returns'] ??
+                json['purchase_returns'] ??
+                d2['returns'] ??
+                d2['purchase_returns'] ??
+                const [])
+            as List?;
     final parsedReturns = (rawReturns ?? const [])
         .whereType<Map>()
-        .map((m) => purchaseReturnFromBackendJson(_asMap(m)))
+        .map((m) => purchaseReturnFromBackendJson(_asMap(m), gstMode: gstMode))
         .toList();
 
     // Backend `_serialize_purchase` tracks `returned_qty` per item and omits a
@@ -321,7 +400,9 @@ class PurchaseDtoMapper {
           final double lineTotal;
           if (gstMode == GstPricingMode.inclusive) {
             lineTotal = _round2(rawLine);
-            baseAmt = rate > 0 ? _round2(rawLine / (1.0 + rate / 100.0)) : lineTotal;
+            baseAmt = rate > 0
+                ? _round2(rawLine / (1.0 + rate / 100.0))
+                : lineTotal;
             gstAmt = _round2(lineTotal - baseAmt);
           } else {
             baseAmt = _round2(rawLine);
@@ -377,14 +458,15 @@ class PurchaseDtoMapper {
       }
     }
 
-    final totalReturnAmount = _toDouble(
-          json['refund_amount'] ??
-              _asMap(json['return'])['refund_amount'],
+    final totalReturnAmount =
+        _toDouble(
+          json['refund_amount'] ?? _asMap(json['return'])['refund_amount'],
         ) ??
         parsedReturns.fold<double>(0.0, (s, r) => s + r.returnValue);
 
     final status = _parseStatus(_str(d2['status'] ?? json['status']));
-    final netTotal = math.max(0.0, grandTotal - totalReturnAmount);
+    // Backend `grand_total` is already net after purchase returns.
+    final netTotal = grandTotal;
     final paymentStatus = _parsePaymentStatus(
       _str(json['payment_status']),
       purchaseStatus: status,
@@ -392,27 +474,26 @@ class PurchaseDtoMapper {
       effectiveNet: netTotal,
     );
 
-    final supplierId = _str(
+    final supplierId =
+        _str(
           json['supplier_id'] ??
               supplierObj['supplier_id'] ??
               supplierObj['id'] ??
               d2['supplier_id'],
         ) ??
         '';
-    final resolvedSupplierName = supplierName ??
-        _str(
-          supplierObj['name'] ??
-              supplierObj['supplier_name'] ??
-              d2['supplier_name'] ??
-              json['supplier_name'] ??
-              d2['supplier'],
-        ) ??
+    final resolvedSupplierName =
+        _nonUuidStr(supplierName) ??
+        _nonUuidStr(supplierObj['name']) ??
+        _nonUuidStr(supplierObj['supplier_name']) ??
+        _nonUuidStr(d2['supplier_name']) ??
+        _nonUuidStr(json['supplier_name']) ??
+        _nonUuidStr(d2['supplier']) ??
         'Unknown Supplier';
 
     List<CustomFieldValue> resolvedCustomFields = customFields ?? const [];
     if (customFields == null && json['custom_fields'] is Map) {
-      resolvedCustomFields = _asMap(json['custom_fields'])
-          .entries
+      resolvedCustomFields = _asMap(json['custom_fields']).entries
           .map(
             (e) => CustomFieldValue(
               fieldId: e.key,
@@ -437,8 +518,10 @@ class PurchaseDtoMapper {
       paymentStatus: paymentStatus,
       supplierId: supplierId,
       supplierName: resolvedSupplierName,
-      invoiceNo: _str(
+      invoiceNo:
+          _str(
             _asMap(d2['purchaseDetails'])['invoiceNo'] ??
+                purchaseObj['invoice_no'] ??
                 json['invoice_no'] ??
                 d2['invoice_no'],
           ) ??
@@ -447,15 +530,22 @@ class PurchaseDtoMapper {
       linkedPoId: _str(json['po_id'] ?? d2['po_id']),
       purchaseDate: _parseDate(
         _asMap(d2['purchaseDetails'])['date'] ??
+            purchaseObj['invoice_date'] ??
             d2['purchase_date'] ??
+            json['invoice_date'] ??
             json['purchase_date'] ??
             json['created_at'],
       ),
       gstMode: gstMode,
-      isGstRegistered: (_asMap(calcInfos['gst'])['registered'] as bool?) ?? true,
+      isGstRegistered:
+          (json['is_gst_registered'] as bool?) ??
+          (_asMap(calcInfos['gst'])['registered'] as bool?) ??
+          defaultIsGstRegistered ??
+          true,
       chargeAllocationMethod: _parseChargeMethod(
         _str(
-          calcInfos['distribute_by'] ??
+          purchaseObj['split_type'] ??
+              calcInfos['distribute_by'] ??
               calcInfos['divided_by'] ??
               json['split_type'],
         ),
@@ -468,8 +558,17 @@ class PurchaseDtoMapper {
       paidAmount: paidAmount,
       totalReturnAmount: totalReturnAmount,
       paymentMethod: _parsePaymentMethod(
-        primaryMethodStr ??
-            _str(_asMap(d2['payment'])['method'] ?? json['payment_method']),
+        (() {
+          final rawPm = _str(
+            _asMap(d2['payment'])['method'] ?? json['payment_method'],
+          );
+          if (rawPm != null && rawPm.toUpperCase() != 'NONE') return rawPm;
+          if (primaryMethodStr != null &&
+              primaryMethodStr.toUpperCase() != 'NONE') {
+            return primaryMethodStr;
+          }
+          return paidAmount > 0 ? 'CASH' : rawPm;
+        })(),
       ),
       paymentReferenceNo: refNo,
       warehouse: _str(d2['warehouse'] ?? json['warehouse']),
@@ -478,6 +577,11 @@ class PurchaseDtoMapper {
       items: items,
       returns: parsedReturns,
       customFields: resolvedCustomFields,
+      isEdited:
+          (json['is_edited'] as bool?) ?? (status == PurchaseStatus.edited),
+      editCount: (json['edit_count'] as num?)?.toInt() ?? 0,
+      sagaId: _str(json['saga_id']),
+      sagaStatus: _str(json['saga_status']),
       createdAt: _parseDate(json['created_at'] ?? json['purchase_date']),
       updatedAt: _parseDate(json['updated_at'] ?? json['created_at']),
     );
@@ -486,30 +590,63 @@ class PurchaseDtoMapper {
   static PurchaseItemModel purchaseItemFromBackendJson(
     Map<String, dynamic> pr, {
     Map<String, ({String name, String sku})> productLookup = const {},
+    Map<
+          String,
+          ({
+            String name,
+            String? sku,
+            double? mrp,
+            double? sellPrice,
+            double? gstPercent,
+          })
+        >
+        variantLookup =
+        const {},
+    Map<String, ({double? mrp, double? sellPrice, double? gstPercent})>
+        productMetaLookup =
+        const {},
   }) {
     final stockInfos = _asMap(pr['stocks_infos'] ?? pr['stock_infos']);
-    final rawPricing = pr['pricing_infos'];
+    final prodObj = _asMap(pr['product']);
+    final qtyObj = _asMap(pr['quantity']);
+    final rawPricing = pr['pricing_infos'] ?? pr['pricing'];
     final pricing = rawPricing is List && rawPricing.isNotEmpty
         ? _asMap(rawPricing.first)
         : _asMap(rawPricing);
+    final sellingPricesObj = _asMap(pr['selling_prices']);
     final batchList = pr['batches'] is List
         ? (pr['batches'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : const <Map<String, dynamic>>[];
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : (_asMap(pr['tracking'])['batches'] is List
+              ? (_asMap(pr['tracking'])['batches'] as List)
+                    .whereType<Map>()
+                    .map((e) => Map<String, dynamic>.from(e))
+                    .toList()
+              : const <Map<String, dynamic>>[]);
     final batchInfos = _asMap(
       pr['batch_infos'] ??
           pr['batch'] ??
           (batchList.isNotEmpty ? batchList.first : null),
     );
-    final pid = _str(pr['product_id'] ?? pr['inventory_id']) ?? '';
-    final variantInfos = _asMap(pr['variant_infos'] ?? pr['variant']);
+    final pid =
+        _str(pr['product_id'] ?? prodObj['id'] ?? pr['inventory_id']) ?? '';
+    final variantInfos = _asMap(
+      pr['variant_infos'] ?? pr['variant_info'] ?? pr['variant'],
+    );
+    final vid = _str(
+      pr['variant_id'] ?? variantInfos['id'] ?? variantInfos['variant_id'],
+    );
+    final vMeta = vid != null ? variantLookup[vid] : null;
+    final pMeta = productMetaLookup[pid];
     final storageInfos = _asMap(pr['storage_location_infos']);
     final datas = _asMap(pr['datas']);
 
-    final rawSerials = pr['serialno_numbers'] ??
+    final rawSerials =
+        pr['serialno_numbers'] ??
         pr['serial_numbers'] ??
+        _asMap(pr['tracking'])['serial_numbers'] ??
         _asMap(pr['serial_info'])['serial_numbers'];
     final serials = <String>[];
     if (rawSerials is List) {
@@ -527,75 +664,154 @@ class PurchaseDtoMapper {
     final batchNum = _str(
       batchInfos['name'] ?? batchInfos['batch_name'] ?? pr['batch_number'],
     );
-    final hasBatch = (pr['has_batch'] as bool?) ??
+    final hasBatch =
+        (pr['has_batch'] as bool?) ??
         (pr['batch_tracking'] as bool?) ??
         (batchInfos.isNotEmpty || batchNum != null);
+
+    final resolvedVariantName =
+        _nonUuidStr(pr['variant_name']) ??
+        _nonUuidStr(pr['variantName']) ??
+        _nonUuidStr(variantInfos['variant_name']) ??
+        _nonUuidStr(variantInfos['variantName']) ??
+        _nonUuidStr(variantInfos['combination_name']) ??
+        _nonUuidStr(variantInfos['name']) ??
+        _nonUuidStr(variantInfos['title']) ??
+        _nonUuidStr(variantInfos['label']) ??
+        (pr['variant'] is String ? _nonUuidStr(pr['variant']) : null) ??
+        vMeta?.name;
+
+    final resolvedProductName =
+        _nonUuidStr(pr['name']) ??
+        _nonUuidStr(pr['product_name']) ??
+        _nonUuidStr(prodObj['name']) ??
+        _nonUuidStr(productLookup[pid]?.name) ??
+        'Item';
+
+    final resolvedSellPrice =
+        _toDouble(
+          pricing['sell_price'] ??
+              pricing['offline_sell_price'] ??
+              sellingPricesObj['offline'] ??
+              pr['sell_price'] ??
+              pr['offline_sell_price'],
+        ) ??
+        vMeta?.sellPrice ??
+        pMeta?.sellPrice ??
+        0.0;
+
+    final resolvedMrp =
+        _toDouble(pricing['mrp'] ?? pr['mrp'] ?? variantInfos['mrp']) ??
+        vMeta?.mrp ??
+        pMeta?.mrp;
+
+    final resolvedGstRate =
+        _toDouble(
+          pr['gst_percent'] ??
+              pr['gst_rate'] ??
+              pr['gst'] ??
+              pricing['gst_percent'] ??
+              pricing['gst_rate'] ??
+              pricing['gst'] ??
+              datas['gst'] ??
+              pr['tax_gst'],
+        ) ??
+        vMeta?.gstPercent ??
+        pMeta?.gstPercent ??
+        0.0;
 
     return PurchaseItemModel(
       id: _str(pr['id'] ?? pr['purchase_item_id']) ?? '',
       productId: pid,
-      variantId: _str(pr['variant_id'] ?? variantInfos['id']),
-      name: _str(pr['name'] ?? pr['product_name']) ??
-          productLookup[pid]?.name ??
-          'Item',
-      variantName: _str(
-        pr['variant_name'] ?? variantInfos['variant_name'] ?? variantInfos['name'],
-      ),
-      sku: _str(pr['sku'] ?? pr['barcode']) ?? productLookup[pid]?.sku ?? '',
-      barcode: _str(pr['barcode'] ?? pr['sku']) ?? '',
-      category: _str(pr['category']),
+      variantId: vid,
+      name: resolvedProductName,
+      variantName: resolvedVariantName,
+      sku:
+          _str(
+            pr['sku'] ?? variantInfos['sku'] ?? prodObj['sku'] ?? pr['barcode'],
+          ) ??
+          vMeta?.sku ??
+          productLookup[pid]?.sku ??
+          '',
+      barcode:
+          _str(
+            pr['barcode'] ??
+                variantInfos['barcode'] ??
+                prodObj['barcode'] ??
+                pr['sku'],
+          ) ??
+          '',
+      category: _str(pr['category'] ?? prodObj['category']),
       unit: _str(pr['unit'] ?? _asMap(pr['unit_infos'])['name']) ?? 'pc',
-      quantity: _toDouble(
+      quantity:
+          _toDouble(
             stockInfos['stocks'] ??
+                qtyObj['ordered'] ??
                 pr['stocks'] ??
                 pr['quantity'] ??
                 pr['qty'],
           ) ??
           0.0,
-      receivedQty: _toDouble(
-            pr['received_stocks'] ?? pr['received_qty'] ?? pr['received_quantity'],
+      receivedQty:
+          _toDouble(
+            pr['received_stocks'] ??
+                pr['received_qty'] ??
+                pr['received_quantity'],
           ) ??
           0.0,
-      returnedQty: _toDouble(pr['returned_quantity'] ?? pr['returned_qty']) ?? 0.0,
-      stocksBefore: _toDouble(stockInfos['stocks_before'] ?? pr['stocks_before']),
+      returnedQty:
+          _toDouble(
+            qtyObj['returned'] ?? pr['returned_quantity'] ?? pr['returned_qty'],
+          ) ??
+          0.0,
+      stocksBefore: _toDouble(
+        stockInfos['stocks_before'] ?? pr['stocks_before'],
+      ),
       buyPrice: _toDouble(pricing['buy_price'] ?? pr['buy_price']) ?? 0.0,
-      sellingPrice: _toDouble(
-            pricing['sell_price'] ?? pr['sell_price'] ?? pr['offline_sell_price'],
+      sellingPrice: resolvedSellPrice,
+      mrp: resolvedMrp,
+      gstRate: resolvedGstRate,
+      allocatedCharge:
+          _toDouble(
+            pricing['allocated_additional_charge'] ??
+                pr['allocated_additional_charge'] ??
+                pr['allocated_charge'],
           ) ??
           0.0,
-      mrp: _toDouble(pricing['mrp'] ?? pr['mrp']),
-      gstRate: _toDouble(
-            pr['gst_percent'] ?? pr['gst'] ?? datas['gst'] ?? pr['tax_gst'],
-          ) ??
-          18.0,
-      allocatedCharge: _toDouble(
-            pr['allocated_additional_charge'] ?? pr['allocated_charge'],
-          ) ??
-          0.0,
-      landedCostPerUnit: _toDouble(
-            pr['effective_unit_cost'] ?? pr['landed_cost_per_unit'],
+      landedCostPerUnit:
+          _toDouble(
+            pricing['landed_cost_per_unit'] ??
+                pricing['effective_unit_cost'] ??
+                pr['landed_cost_per_unit'] ??
+                pr['effective_unit_cost'],
           ) ??
           0.0,
       batchTracking: hasBatch,
       batchId: _str(batchInfos['id'] ?? pr['batch_id']),
       batchNumber: batchNum,
-      mfgDate: (batchInfos['mfg_date'] ?? batchInfos['manufacturing_date']) != null
-          ? _parseDate(batchInfos['mfg_date'] ?? batchInfos['manufacturing_date'])
+      mfgDate:
+          (batchInfos['mfg_date'] ?? batchInfos['manufacturing_date']) != null
+          ? _parseDate(
+              batchInfos['mfg_date'] ?? batchInfos['manufacturing_date'],
+            )
           : null,
       expDate: (batchInfos['exp_date'] ?? batchInfos['expiry_date']) != null
           ? _parseDate(batchInfos['exp_date'] ?? batchInfos['expiry_date'])
           : null,
-      serialTracking: (pr['has_serialno'] as bool?) ??
+      serialTracking:
+          (pr['has_serialno'] as bool?) ??
           (pr['serial_tracking'] as bool?) ??
           serials.isNotEmpty,
       serialNumbers: serials,
       storageLocation: _str(
         storageInfos['name'] ??
+            _asMap(pr['inventory'])['storage_location'] ??
             pr['storage_location'] ??
             datas['storage_location'],
       ),
       reorderPoint: _toDouble(
         _asMap(pr['reorder_point_infos'])['reorder_point'] ??
+            _asMap(pr['reorder_levels'])['offline'] ??
             pr['offline_rop'] ??
             pr['reorder_point'],
       ),
@@ -603,17 +819,33 @@ class PurchaseDtoMapper {
   }
 
   static PurchaseReturnModel purchaseReturnFromBackendJson(
-    Map<String, dynamic> ret,
-  ) {
+    Map<String, dynamic> ret, {
+    GstPricingMode gstMode = GstPricingMode.inclusive,
+  }) {
     final payInfo = _asMap(ret['payment_infos']);
     final rawItems = (ret['items'] ?? ret['return_items'] ?? const []) as List?;
     final items = (rawItems ?? const []).whereType<Map>().map((raw) {
       final it = _asMap(raw);
       final qty = _toDouble(it['entered_qty'] ?? it['quantity']) ?? 0.0;
       final buyPrice = _toDouble(it['buy_price']) ?? 0.0;
-      final gstRate = _toDouble(it['gst_rate'] ?? it['gst']) ?? 0.0;
-      final gstAmt = _toDouble(it['gst_amount']) ?? 0.0;
-      final total = _toDouble(it['refund_amount']) ?? (qty * buyPrice);
+      final gstRate =
+          _toDouble(it['gst_percent'] ?? it['gst_rate'] ?? it['gst']) ?? 0.0;
+      final total = _toDouble(it['refund_amount']) ?? _round2(qty * buyPrice);
+      var gstAmt = _toDouble(it['gst_amount']) ?? 0.0;
+      if (gstAmt <= 0 && gstRate > 0) {
+        final itemBase = qty * buyPrice;
+        if (gstMode == GstPricingMode.inclusive) {
+          final taxableItem = _round2(itemBase / (1.0 + gstRate / 100.0));
+          gstAmt = math.max(0.0, _round2(itemBase - taxableItem));
+        } else {
+          var uGross = buyPrice * (1.0 + gstRate / 100.0);
+          if ((uGross - uGross.round()).abs() < 0.01) {
+            uGross = uGross.roundToDouble();
+          }
+          final lTot = _round2(qty * uGross);
+          gstAmt = math.max(0.0, _round2(lTot - itemBase));
+        }
+      }
       return PurchaseReturnItemModel(
         purchaseItemId: _str(it['purchase_item_id']) ?? '',
         productId: _str(it['product_id']) ?? '',
@@ -623,17 +855,21 @@ class PurchaseDtoMapper {
         returnedQty: qty,
         unitBuyPrice: buyPrice,
         gstRate: gstRate,
-        baseAmount: math.max(0.0, total - gstAmt),
+        baseAmount: math.max(0.0, _round2(total - gstAmt)),
         gstAmount: gstAmt,
         lineReturnTotal: total,
       );
     }).toList();
 
-    final returnValue = _toDouble(
-          payInfo['return_value'] ?? ret['total_refund_amount'] ?? ret['refund_amount'],
+    final returnValue =
+        _toDouble(
+          payInfo['return_value'] ??
+              ret['total_refund_amount'] ??
+              ret['refund_amount'],
         ) ??
         items.fold<double>(0.0, (s, i) => s + i.lineReturnTotal);
-    final gstAmt = _toDouble(
+    final gstAmt =
+        _toDouble(
           payInfo['total_gst_amount'] ??
               payInfo['gst_amount'] ??
               ret['total_gst_amount'],
@@ -641,7 +877,8 @@ class PurchaseDtoMapper {
         items.fold<double>(0.0, (s, i) => s + i.gstAmount);
     final adjusted = _toDouble(payInfo['adjusted_against_outstanding']) ?? 0.0;
     final cashRefund =
-        _toDouble(payInfo['cash_refund']) ?? math.max(0.0, returnValue - adjusted);
+        _toDouble(payInfo['cash_refund']) ??
+        math.max(0.0, returnValue - adjusted);
 
     return PurchaseReturnModel(
       id: _str(ret['id']) ?? '',
@@ -727,6 +964,55 @@ class PurchaseDtoMapper {
     };
   }
 
+  /// Builds a minimal safe PATCH payload matching React `planSafePurchaseEdit`.
+  /// When `includesItems` is false, omits `items`, charges, and tax settings so
+  /// the backend preserves existing item GST percentages and financial totals.
+  static Map<String, dynamic> toSafeUpdatePayload({
+    required PurchaseModel purchase,
+    required PurchaseModel original,
+    required bool includesItems,
+  }) {
+    final patch = <String, dynamic>{};
+    final origDate = _formatYmd(original.purchaseDate);
+    final nextDate = _formatYmd(purchase.purchaseDate);
+    final nextPaid = purchase.paymentMethod == PurchasePaymentMethod.none
+        ? 0.0
+        : _round2(purchase.paidAmount);
+    final origPaid = original.paymentMethod == PurchasePaymentMethod.none
+        ? 0.0
+        : _round2(original.paidAmount);
+    final nextNote = (purchase.notes ?? '').trim();
+    final origNote = (original.notes ?? '').trim();
+
+    if (!includesItems) {
+      if (nextDate != origDate) patch['invoice_date'] = nextDate;
+      if ((nextPaid - origPaid).abs() > 0.005) patch['paid_amount'] = nextPaid;
+      if (purchase.paymentMethod != original.paymentMethod) {
+        patch['payment_method'] = paymentMethodApi(purchase.paymentMethod);
+      }
+      if (nextNote != origNote) {
+        patch['note'] = nextNote.isEmpty ? null : nextNote;
+      }
+      return patch;
+    }
+
+    return <String, dynamic>{
+      'invoice_date': nextDate,
+      'gst_type': purchase.gstMode == GstPricingMode.inclusive
+          ? 'INCLUSIVE'
+          : 'EXCLUSIVE',
+      'split_type': _splitTypeApi(purchase.chargeAllocationMethod),
+      'transport_charge': _round2(purchase.transportCharge),
+      'other_charge': _round2(purchase.otherCharge),
+      'paid_amount': nextPaid,
+      'payment_method': paymentMethodApi(purchase.paymentMethod),
+      if (nextNote.isNotEmpty) 'note': nextNote,
+      'items': purchase.items
+          .map((item) => _itemPayload(purchase, item))
+          .toList(),
+    };
+  }
+
   static String _splitTypeApi(ChargeAllocationMethod method) {
     switch (method) {
       case ChargeAllocationMethod.byUnit:
@@ -776,14 +1062,14 @@ class PurchaseDtoMapper {
         if (item.mfgDate != null) 'mfg_date': _formatYmd(item.mfgDate!),
         if (item.expDate != null) 'expiry_date': _formatYmd(item.expDate!),
         'qty': qty,
-        if (item.serialNumbers.isNotEmpty)
-          'serial_numbers': item.serialNumbers,
+        if (item.serialNumbers.isNotEmpty) 'serial_numbers': item.serialNumbers,
       });
     }
 
     return <String, dynamic>{
       'product_id': item.productId,
-      if ((item.variantId ?? '').trim().isNotEmpty) 'variant_id': item.variantId,
+      if ((item.variantId ?? '').trim().isNotEmpty)
+        'variant_id': item.variantId,
       'qty': qty,
       'buy_price': buyPrice,
       'offline_sell_price': sellPrice,
@@ -792,8 +1078,7 @@ class PurchaseDtoMapper {
       if ((item.storageLocation ?? '').trim().isNotEmpty)
         'storage_location': item.storageLocation!.trim(),
       if (batches.isNotEmpty) 'batches': batches,
-      if (item.serialNumbers.isNotEmpty)
-        'serial_numbers': item.serialNumbers,
+      if (item.serialNumbers.isNotEmpty) 'serial_numbers': item.serialNumbers,
     };
   }
 
@@ -807,10 +1092,16 @@ class PurchaseDtoMapper {
     required String productionStatus,
     required Map<String, double> productionCosts,
   }) {
-    final totalProdCosts = productionCosts.values.fold<double>(0.0, (a, b) => a + b);
+    final totalProdCosts = productionCosts.values.fold<double>(
+      0.0,
+      (a, b) => a + b,
+    );
     final totalExtraCharges =
         totalProdCosts + production.transportCharge + production.otherCharge;
-    final totalQty = production.items.fold<double>(0.0, (a, i) => a + i.quantity);
+    final totalQty = production.items.fold<double>(
+      0.0,
+      (a, i) => a + i.quantity,
+    );
     final totalBaseVal = production.items.fold<double>(
       0.0,
       (a, i) => a + (i.quantity * i.buyPrice),
@@ -822,7 +1113,9 @@ class PurchaseDtoMapper {
         switch (production.chargeAllocationMethod) {
           case ChargeAllocationMethod.byValue:
             if (totalBaseVal > 0) {
-              final share = ((item.quantity * item.buyPrice) / totalBaseVal) * totalExtraCharges;
+              final share =
+                  ((item.quantity * item.buyPrice) / totalBaseVal) *
+                  totalExtraCharges;
               allocPerUnit = share / item.quantity;
             }
             break;
@@ -833,7 +1126,8 @@ class PurchaseDtoMapper {
             break;
           case ChargeAllocationMethod.equally:
             if (production.items.isNotEmpty) {
-              allocPerUnit = (totalExtraCharges / production.items.length) / item.quantity;
+              allocPerUnit =
+                  (totalExtraCharges / production.items.length) / item.quantity;
             }
             break;
           case ChargeAllocationMethod.none:
@@ -856,12 +1150,14 @@ class PurchaseDtoMapper {
         'sell_price': _round2(item.sellingPrice),
         if (item.mrp != null) 'mrp': item.mrp,
         'unit': item.unit,
-        'gst': '${item.gstRate.toStringAsFixed(item.gstRate % 1 == 0 ? 0 : 2)}%',
+        'gst':
+            '${item.gstRate.toStringAsFixed(item.gstRate % 1 == 0 ? 0 : 2)}%',
         'batch_tracking': item.batchTracking,
         'serial_tracking': item.serialTracking,
         if (item.batchNumber != null && item.batchNumber!.isNotEmpty)
           'batch_number': item.batchNumber,
-        if (item.mfgDate != null) 'manufacturing_date': _formatYmd(item.mfgDate!),
+        if (item.mfgDate != null)
+          'manufacturing_date': _formatYmd(item.mfgDate!),
         if (item.expDate != null) 'expiry_date': _formatYmd(item.expDate!),
         if (item.serialNumbers.isNotEmpty)
           'serial_numbers': item.serialNumbers.map((s) => {'name': s}).toList(),
@@ -875,9 +1171,13 @@ class PurchaseDtoMapper {
       'shop_id': shopId,
       'type': 'PRODUCTION',
       'supplier_id': 'INTERNAL_PRODUCTION',
-      'status': production.status == PurchaseStatus.draft ? 'DRAFT' : 'COMPLETED',
+      'status': production.status == PurchaseStatus.draft
+          ? 'DRAFT'
+          : 'COMPLETED',
       'calculation_infos': {
-        'distribute_by': chargeMethodApiValue(production.chargeAllocationMethod),
+        'distribute_by': chargeMethodApiValue(
+          production.chargeAllocationMethod,
+        ),
         'divided_by': _splitTypeApi(production.chargeAllocationMethod),
         'gst_type': production.gstMode == GstPricingMode.inclusive
             ? 'inclusive'

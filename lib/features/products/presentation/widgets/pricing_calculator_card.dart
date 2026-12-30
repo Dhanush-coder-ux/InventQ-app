@@ -16,6 +16,7 @@ class PricingCalculatorCard extends StatelessWidget {
   final double discountPercent;
   final double discountAmount;
   final DateTime? offerValidUntil;
+  final bool isGstRegistered;
 
   const PricingCalculatorCard({
     super.key,
@@ -28,6 +29,7 @@ class PricingCalculatorCard extends StatelessWidget {
     this.discountPercent = 0.0,
     this.discountAmount = 0.0,
     this.offerValidUntil,
+    this.isGstRegistered = true,
   });
 
   @override
@@ -42,7 +44,7 @@ class PricingCalculatorCard extends StatelessWidget {
       offerValidUntil: offerValidUntil,
       costPrice: costPrice > 0 ? costPrice : null,
       costGstInclusive: costGstInclusive,
-      isGstRegistered: true,
+      isGstRegistered: isGstRegistered,
     );
 
     final mrpValidationError =
@@ -97,7 +99,7 @@ class PricingCalculatorCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.xs),
               AppBadge(
-                label: 'GST ${pricing.tax.gstRate.toStringAsFixed(pricing.tax.gstRate % 1 == 0 ? 0 : 1)}%',
+                label: 'GST ${gstRate.toStringAsFixed(gstRate % 1 == 0 ? 0 : 1)}%',
                 variant: BadgeVariant.info,
                 showDot: false,
               ),

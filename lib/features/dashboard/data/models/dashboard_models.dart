@@ -49,10 +49,15 @@ class DashboardKpis {
   final double totalCostOfGoods;
   final double grossProfit;
   final double totalPurchaseAmount;
+  final double purchaseGrossSpend;
+  final double purchaseTaxableSpend;
   final int totalPurchaseCount;
   final int totalPurchaseStocks;
   final double totalPurchaseReturns;
   final int totalPurchaseReturnsCount;
+  final double canceledPurchaseAmount;
+  final int canceledPurchaseCount;
+  final double purchaseInputGst;
   final double purchasePaidAmount;
   final double supplierPayables;
   final double customerReceivables;
@@ -87,10 +92,15 @@ class DashboardKpis {
     this.totalCostOfGoods = 0.0,
     this.grossProfit = 0.0,
     this.totalPurchaseAmount = 0.0,
+    this.purchaseGrossSpend = 0.0,
+    this.purchaseTaxableSpend = 0.0,
     this.totalPurchaseCount = 0,
     this.totalPurchaseStocks = 0,
     this.totalPurchaseReturns = 0.0,
     this.totalPurchaseReturnsCount = 0,
+    this.canceledPurchaseAmount = 0.0,
+    this.canceledPurchaseCount = 0,
+    this.purchaseInputGst = 0.0,
     this.purchasePaidAmount = 0.0,
     this.supplierPayables = 0.0,
     this.customerReceivables = 0.0,
@@ -206,7 +216,9 @@ class TopProductItem {
   final String category;
   final String sku;
   final int unitsSold;
+  final String unit;
   final double revenue;
+  final double profit;
   final double profitMargin;
 
   const TopProductItem({
@@ -215,7 +227,9 @@ class TopProductItem {
     required this.category,
     required this.sku,
     required this.unitsSold,
+    this.unit = '',
     required this.revenue,
+    this.profit = 0.0,
     required this.profitMargin,
   });
 }

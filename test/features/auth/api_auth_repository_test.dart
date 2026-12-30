@@ -649,7 +649,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Merchant Sign In'), findsOneWidget);
+      expect(find.text('Sign in with Email OTP'), findsOneWidget);
       expect(find.text('Sign in with Email OTP'), findsOneWidget);
       expect(find.text('Forgot password?'), findsOneWidget);
 
@@ -719,7 +719,7 @@ void main() {
         'otp': '112233',
         'new_password': 'newpass123',
       });
-      expect(find.text('Merchant Sign In'), findsOneWidget);
+      expect(find.text('Sign in with Email OTP'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

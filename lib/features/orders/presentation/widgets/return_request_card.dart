@@ -25,13 +25,17 @@ class ReturnRequestDecisions {
     VoidCallback? onCompleted,
   }) async {
     final notesController = TextEditingController();
+    final isExchange = request.isExchangeRequest;
     var submitting = false;
 
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
-          title: const Text('Accept Return Request'),
+          title: Text(
+            isExchange ? 'Accept Exchange Request' : 'Accept Return Request',
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -45,10 +49,11 @@ class ReturnRequestDecisions {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.warningBg,
+                    color: isExchange ? AppColors.warningBg : AppColors.successBg,
                     borderRadius: BorderRadius.circular(AppRadii.md),
                     border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.4),
+                      color: (isExchange ? AppColors.warning : AppColors.success)
+                          .withValues(alpha: 0.4),
                     ),
                   ),
                   child: Column(
@@ -56,14 +61,25 @@ class ReturnRequestDecisions {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.warning_amber_rounded,
-                              size: 16, color: Color(0xFFB45309)),
+                          Icon(
+                            isExchange
+                                ? Icons.swap_horiz_rounded
+                                : Icons.check_circle_outline_rounded,
+                            size: 16,
+                            color: isExchange
+                                ? const Color(0xFFB45309)
+                                : AppColors.success,
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Return will NOT execute automatically',
+                              isExchange
+                                  ? 'Replacement item selection required'
+                                  : 'Restores stock automatically on accept',
                               style: AppTypography.captionBold.copyWith(
-                                color: const Color(0xFF92400E),
+                                color: isExchange
+                                    ? const Color(0xFF92400E)
+                                    : AppColors.primaryDark,
                               ),
                             ),
                           ),
@@ -71,21 +87,27 @@ class ReturnRequestDecisions {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Accepting approves this request for the customer, but you must go to Sales > Return for this order to process the stock restock and refund.',
+                        isExchange
+                            ? 'Confirming opens the Sales Return & Exchange flow so you can select replacement items and settle any price difference.'
+                            : 'Accepting executes the return directly against this order, restores item quantities to inventory, and refreshes sales records.',
                         style: AppTypography.caption.copyWith(
-                          color: const Color(0xFF92400E),
+                          color: isExchange
+                              ? const Color(0xFF92400E)
+                              : AppColors.primaryDark,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                AppTextField(
-                  controller: notesController,
-                  label: 'Merchant Notes (Optional)',
-                  hint: 'e.g. Approved. Please return in original packaging.',
-                  maxLines: 2,
-                ),
+                if (!isExchange) ...[
+                  const SizedBox(height: 12),
+                  AppTextField(
+                    controller: notesController,
+                    label: 'Merchant Notes (Optional)',
+                    hint: 'e.g. Return request accepted',
+                    maxLines: 2,
+                  ),
+                ],
               ],
             ),
           ),
@@ -99,63 +121,49 @@ class ReturnRequestDecisions {
               onPressed: submitting
                   ? null
                   : () async {
+                      if (isExchange) {
+                        Navigator.of(ctx).pop();
+                        onCompleted?.call();
+                        ToastService.info(
+                          'Opening Sales Exchange to select replacement items.',
+                        );
+                        if (context.mounted) {
+                          context.push('/sales/${request.orderId}/return');
+                        }
+                        return;
+                      }
                       setLocalState(() => submitting = true);
                       try {
                         await ref
                             .read(orderActionsControllerProvider.notifier)
-                            .updateReturnRequestStatus(
-                              requestId: request.id,
-                              status: ReturnRequestStatus.accepted,
+                            .acceptReturnRequest(
+                              request: request,
                               adminNotes: notesController.text.trim(),
                             );
                         if (!ctx.mounted) return;
                         Navigator.of(ctx).pop();
                         onCompleted?.call();
-                        if (context.mounted) {
-                          _showPostAcceptGuidance(context, request);
-                        }
-                      } catch (_) {
+                        ToastService.success(
+                          'Return accepted and stock restored to inventory.',
+                        );
+                      } catch (e) {
                         setLocalState(() => submitting = false);
+                        ToastService.error(
+                          e.toString().replaceFirst('Exception: ', ''),
+                        );
                       }
                     },
-              child: Text(submitting ? 'Saving...' : 'Confirm & Accept'),
+              child: Text(
+                isExchange
+                    ? 'Open Exchange Flow'
+                    : (submitting ? 'Processing...' : 'Confirm & Accept'),
+              ),
             ),
           ],
         ),
       ),
     );
     notesController.dispose();
-  }
-
-  static Future<void> _showPostAcceptGuidance(
-    BuildContext context,
-    CustomerReturnRequest request,
-  ) {
-    return showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Return Request Accepted'),
-        content: Text(
-          'Order #${request.orderUiId} return request is now Accepted.\n\nPlease note: Return is NOT automatically executed. Go to Sales > Return to process stock restock & refund.',
-          style: AppTypography.bodySmall,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Stay Here'),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              context.push('/sales/${request.orderId}/return');
-            },
-            icon: const Icon(Icons.assignment_return_outlined, size: 16),
-            label: const Text('Go to Sales Return'),
-          ),
-        ],
-      ),
-    );
   }
 
   static Future<void> showRejectDialog({
@@ -351,7 +359,7 @@ class ReturnRequestCard extends ConsumerWidget {
             ),
           ),
 
-          if (isAccepted) ...[
+          if (isAccepted && request.isExchangeRequest) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(8),
@@ -367,7 +375,7 @@ class ReturnRequestCard extends ConsumerWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Accepted — execute return & refund in Sales > Return.',
+                      'Exchange accepted — select replacement items in Sales > Exchange.',
                       style: AppTypography.caption.copyWith(
                         color: const Color(0xFF92400E),
                         fontWeight: FontWeight.w600,
@@ -417,9 +425,9 @@ class ReturnRequestCard extends ConsumerWidget {
                     ),
                   ],
                 ),
-              if (isAccepted)
+              if (isAccepted && request.isExchangeRequest)
                 AppButton(
-                  text: 'Go to Sales Return',
+                  text: 'Go to Sales Exchange',
                   height: 36,
                   onPressed: () =>
                       context.push('/sales/${request.orderId}/return'),

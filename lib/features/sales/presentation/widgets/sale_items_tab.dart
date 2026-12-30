@@ -32,8 +32,7 @@ class SaleItemsTab extends ConsumerWidget {
     return '${d.day.toString().padLeft(2, '0')} ${months[d.month - 1]} ${d.year}';
   }
 
-  static String _fmtQty(double q) =>
-      (q - q.roundToDouble()).abs() < 0.001
+  static String _fmtQty(double q) => (q - q.roundToDouble()).abs() < 0.001
       ? q.round().toString()
       : q.toStringAsFixed(2);
 
@@ -324,6 +323,7 @@ class SaleItemsTab extends ConsumerWidget {
             const SizedBox(height: 6),
             // Taxable & GST/Unit row matching React Items table columns
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
@@ -333,12 +333,16 @@ class SaleItemsTab extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Text(
-                  'GST/Unit: ${CurrencyFormatter.format(unitGst)}'
-                  '${item.gstRate > 0 ? ' @${_fmtQty(item.gstRate)}%' : ''}'
-                  '${item.quantity > 1 ? ' (Total: ${CurrencyFormatter.format(item.gstAmount)})' : ''}',
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.textSecondary,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'GST/Unit: ${CurrencyFormatter.format(unitGst)}'
+                    '${item.gstRate > 0 ? ' @${_fmtQty(item.gstRate)}%' : ''}'
+                    '${item.quantity > 1 ? ' (Total: ${CurrencyFormatter.format(item.gstAmount)})' : ''}',
+                    textAlign: TextAlign.right,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
               ],

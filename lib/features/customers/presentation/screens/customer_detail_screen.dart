@@ -25,7 +25,8 @@ class CustomerDetailScreen extends ConsumerStatefulWidget {
   const CustomerDetailScreen({super.key, required this.customerId});
 
   @override
-  ConsumerState<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
+  ConsumerState<CustomerDetailScreen> createState() =>
+      _CustomerDetailScreenState();
 }
 
 class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
@@ -101,34 +102,35 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
               ? SwitchListTile(
                   title: Text(def.labelName),
                   value: draft.toLowerCase() == 'true',
-                  onChanged: (val) => setDialogState(() => draft = val ? 'true' : 'false'),
+                  onChanged: (val) =>
+                      setDialogState(() => draft = val ? 'true' : 'false'),
                 )
               : (def.type == CustomFieldType.select && def.options.isNotEmpty)
-                  ? DropdownButtonFormField<String>(
-                      initialValue: def.options.contains(draft) ? draft : null,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: def.labelName,
-                        border: const OutlineInputBorder(),
-                      ),
-                      items: def.options
-                          .map((o) => DropdownMenuItem(value: o, child: Text(o)))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => draft = v);
-                      },
-                    )
-                  : TextField(
-                      controller: controller,
-                      keyboardType: def.type == CustomFieldType.number
-                          ? TextInputType.number
-                          : TextInputType.text,
-                      decoration: InputDecoration(
-                        labelText: def.labelName,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: (v) => draft = v,
-                    ),
+              ? DropdownButtonFormField<String>(
+                  initialValue: def.options.contains(draft) ? draft : null,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: def.labelName,
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: def.options
+                      .map((o) => DropdownMenuItem(value: o, child: Text(o)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => draft = v);
+                  },
+                )
+              : TextField(
+                  controller: controller,
+                  keyboardType: def.type == CustomFieldType.number
+                      ? TextInputType.number
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: def.labelName,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (v) => draft = v,
+                ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -179,8 +181,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  nextActive ? AppColors.primary : AppColors.warning,
+              backgroundColor: nextActive
+                  ? AppColors.primary
+                  : AppColors.warning,
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(action),
@@ -216,9 +219,8 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
     final customerAsync = ref.watch(customerDetailProvider(widget.customerId));
 
     return customerAsync.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, _) => Scaffold(
         appBar: AppBar(title: const Text('Customer')),
         body: Center(child: Text('Error: $err')),
@@ -230,6 +232,24 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
             body: const Center(child: Text('Customer not found')),
           );
         }
+
+        final ordersForBalance =
+            ref.watch(customerOrdersProvider(customer.id)).valueOrNull ??
+            const [];
+        final nonCancelledOrders = ordersForBalance.where(
+          (o) => o.status.trim().toUpperCase() != 'CANCELLED',
+        );
+        final hasOrderRemaining = nonCancelledOrders.any(
+          (o) => o.remainingAmount != null,
+        );
+        final computedOutstanding = hasOrderRemaining
+            ? nonCancelledOrders.fold<double>(
+                0.0,
+                (s, o) => s + (o.remainingAmount ?? 0.0),
+              )
+            : customer.outstanding;
+        final canPay = computedOutstanding > 0.009 || customer.hasOutstanding;
+        final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -247,10 +267,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                 ),
                 if (!customer.isActive) ...[
                   const SizedBox(width: 6),
-                  const AppBadge(
-                    label: 'Inactive',
-                    type: AppBadgeType.error,
-                  ),
+                  const AppBadge(label: 'Inactive', type: AppBadgeType.error),
                 ],
               ],
             ),
@@ -295,12 +312,15 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Outstanding Balance', style: AppTypography.caption),
                         Text(
-                          '₹${customer.outstanding.toStringAsFixed(2)}',
+                          'Outstanding Balance',
+                          style: AppTypography.caption,
+                        ),
+                        Text(
+                          inr.format(computedOutstanding),
                           style: AppTypography.monoBold.copyWith(
                             fontSize: 18,
-                            color: customer.hasOutstanding
+                            color: computedOutstanding > 0.009
                                 ? AppColors.error
                                 : AppColors.success,
                           ),
@@ -314,13 +334,14 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                       text: 'Record Payment',
                       icon: const Icon(Icons.payments_outlined, size: 18),
                       variant: AppButtonVariant.primary,
-                      onPressed: customer.hasOutstanding
+                      onPressed: canPay
                           ? () => showModalBottomSheet<bool>(
-                                context: context,
-                                isScrollControlled: true,
-                                backgroundColor: Colors.transparent,
-                                builder: (_) => CollectPaymentSheet(customer: customer),
-                              )
+                              context: context,
+                              isScrollControlled: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) =>
+                                  CollectPaymentSheet(customer: customer),
+                            )
                           : null,
                     ),
                   ),
@@ -343,7 +364,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                           backgroundColor: AppColors.primaryLighter,
                           child: Text(
                             customer.initials,
-                            style: AppTypography.h3.copyWith(color: AppColors.primary),
+                            style: AppTypography.h3.copyWith(
+                              color: AppColors.primary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.md),
@@ -442,7 +465,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                   children: [
                     Text('Credit & Account Summary', style: AppTypography.h4),
                     AppBadge(
-                      label: customer.creditInfo.enabled ? 'Credit Enabled' : 'Cash Only',
+                      label: customer.creditInfo.enabled
+                          ? 'Credit Enabled'
+                          : 'Cash Only',
                       type: customer.creditInfo.enabled
                           ? AppBadgeType.success
                           : AppBadgeType.neutral,
@@ -454,7 +479,10 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
               const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
-                  _metricBox('Total Spent', '₹${customer.totalSpent.toStringAsFixed(2)}'),
+                  _metricBox(
+                    'Total Spent',
+                    '₹${customer.totalSpent.toStringAsFixed(2)}',
+                  ),
                   _metricBox(
                     'Credit Limit',
                     customer.creditInfo.enabled
@@ -493,7 +521,8 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
               _infoRow('Customer ID', customer.uiId),
               _infoRow('Mobile Number', customer.phone ?? '—'),
               _infoRow('Email Address', customer.email ?? '—'),
-              if (customer.company != null) _infoRow('Company', customer.company!),
+              if (customer.company != null)
+                _infoRow('Company', customer.company!),
               _infoRow('GST Number', customer.gstNumber ?? '—'),
               if (customer.createdAt != null)
                 _infoRow(
@@ -518,11 +547,21 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                     ? customer.address.fullAddress
                     : 'No address provided',
               ),
-              _infoRow('City', customer.address.city.isNotEmpty ? customer.address.city : '—'),
-              _infoRow('State', customer.address.state.isNotEmpty ? customer.address.state : '—'),
+              _infoRow(
+                'City',
+                customer.address.city.isNotEmpty ? customer.address.city : '—',
+              ),
+              _infoRow(
+                'State',
+                customer.address.state.isNotEmpty
+                    ? customer.address.state
+                    : '—',
+              ),
               _infoRow(
                 'Zip Code',
-                customer.address.zipcode.isNotEmpty ? customer.address.zipcode : '—',
+                customer.address.zipcode.isNotEmpty
+                    ? customer.address.zipcode
+                    : '—',
               ),
               _infoRow('Country', customer.address.country),
             ],
@@ -543,7 +582,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                   Text('Additional Information', style: AppTypography.h4),
                   const SizedBox(height: AppSpacing.sm),
                   ...defs.map((def) {
-                    final match = customer.customFields.where((v) => v.fieldId == def.id);
+                    final match = customer.customFields.where(
+                      (v) => v.fieldId == def.id,
+                    );
                     final val = match.isNotEmpty ? match.first.value : '';
                     final display = def.type == CustomFieldType.boolean
                         ? (val.toLowerCase() == 'true' ? 'Yes' : 'No')
@@ -583,7 +624,11 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  const Icon(Icons.edit_outlined, size: 14, color: AppColors.textMuted),
+                                  const Icon(
+                                    Icons.edit_outlined,
+                                    size: 14,
+                                    color: AppColors.textMuted,
+                                  ),
                                 ],
                               ),
                             ),
@@ -608,7 +653,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   customer.notes ?? customer.creditInfo.notes ?? '',
-                  style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -620,6 +667,7 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
 
   Widget _buildSalesTab(CustomerModel customer) {
     final ordersAsync = ref.watch(customerOrdersProvider(customer.id));
+    final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
     return ordersAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -629,71 +677,269 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
           return const AppEmptyState(
             icon: Icons.receipt_long_outlined,
             title: 'No sales recorded yet',
-            description: 'Invoices and Billing receipts for this customer will appear here.',
+            description:
+                'Invoices and Billing receipts for this customer will appear here.',
           );
         }
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: orders.length,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, idx) {
-            final sale = orders[idx];
-            return AppCard(
-              onTap: () => context.push('/sales/${sale.id}'),
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          sale.uiId,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.monoBold.copyWith(color: AppColors.primary),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          DateFormat('dd MMM yyyy · hh:mm a').format(sale.date),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${sale.items.length} items · ${sale.paymentInfos.keys.join(', ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption,
-                        ),
-                      ],
+                    child: Text(
+                      'Order History',
+                      style: AppTypography.captionBold.copyWith(
+                        color: AppColors.textSecondary,
+                        letterSpacing: 0.5,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '₹${sale.calculationInfos.payable.toStringAsFixed(2)}',
-                        style: AppTypography.monoBold,
-                      ),
-                      const SizedBox(height: 4),
-                      StatusBadge(
-                        label: sale.status,
-                        style: sale.status.toUpperCase() == 'REFUNDED' ||
-                                sale.status.toUpperCase().contains('RETURN')
-                            ? MetaLabelColors.salesReturned
-                            : sale.status.toUpperCase() == 'PENDING'
-                                ? PaymentStatusColors.pending
-                                : PurchaseStatusColors.completed,
-                        compact: true,
-                      ),
-                    ],
+                  AppBadge(
+                    label:
+                        '${orders.length} Order${orders.length == 1 ? '' : 's'}',
+                    type: AppBadgeType.neutral,
+                    showDot: false,
                   ),
                 ],
               ),
-            );
-          },
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+                itemCount: orders.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.sm),
+                itemBuilder: (context, idx) {
+                  final sale = orders[idx];
+                  final isInvoice =
+                      sale.billingType.toUpperCase() == 'INVOICE' ||
+                      (sale.invoiceNo != null && sale.invoiceNo!.isNotEmpty);
+                  final isOnline = sale.origin.toUpperCase().contains('ONLINE');
+                  final hasReturns =
+                      sale.returns.isNotEmpty ||
+                      sale.items.any(
+                        (it) =>
+                            it.returnedQuantity > 0 ||
+                            it.status?.toUpperCase() == 'REFUNDED' ||
+                            it.status?.toUpperCase() == 'EXCHANGED',
+                      ) ||
+                      sale.status.toUpperCase().contains('RETURN');
+                  final refundedCount = sale.items
+                      .where((it) => it.status?.toUpperCase() == 'REFUNDED')
+                      .length;
+                  final exchangedCount = sale.items
+                      .where((it) => it.status?.toUpperCase() == 'EXCHANGED')
+                      .length;
+                  final hasDiscount =
+                      sale.calculationInfos.totalDiscountGiven > 0 ||
+                      sale.items.any((it) => it.discountAmount > 0);
+                  final statusUpper = sale.status.toUpperCase();
+                  final statusStyle =
+                      statusUpper == 'REFUNDED' ||
+                          statusUpper.contains('RETURN') ||
+                          statusUpper == 'CANCELLED'
+                      ? MetaLabelColors.salesReturned
+                      : statusUpper == 'PENDING'
+                      ? PaymentStatusColors.pending
+                      : PurchaseStatusColors.completed;
+
+                  final totalQty = sale.totalUnits;
+                  final qtyText =
+                      (totalQty - totalQty.roundToDouble()).abs() < 0.001
+                      ? totalQty.round().toString()
+                      : totalQty.toStringAsFixed(2);
+
+                  return AppCard(
+                    padding: EdgeInsets.zero,
+                    onTap: () => context.push('/sales/${sale.id}'),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            color: hasReturns
+                                ? AppColors.error
+                                : AppColors.primary,
+                            width: 3.5,
+                          ),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Top row: Order ID / Date vs Amount / Status
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          sale.uiId,
+                                          style: AppTypography.monoBold
+                                              .copyWith(
+                                                color: AppColors.primary,
+                                                fontSize: 13.5,
+                                              ),
+                                        ),
+                                        if (isInvoice)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF3E8FF),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                              border: Border.all(
+                                                color: const Color(0xFFD8B4FE),
+                                              ),
+                                            ),
+                                            child: const Text(
+                                              'Invoice',
+                                              style: TextStyle(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF7E22CE),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      DateFormat(
+                                        'dd MMM yyyy · hh:mm a',
+                                      ).format(sale.date),
+                                      style: AppTypography.caption.copyWith(
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    inr.format(sale.calculationInfos.payable),
+                                    style: AppTypography.monoBold.copyWith(
+                                      fontSize: 14.5,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  StatusBadge(
+                                    label: sale.status,
+                                    style: statusStyle,
+                                    compact: true,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          // Tags row: Returned, Exchanged, Discounted
+                          if (hasReturns ||
+                              refundedCount > 0 ||
+                              exchangedCount > 0 ||
+                              hasDiscount) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                if (hasReturns)
+                                  const StatusBadge(
+                                    label: 'Returned',
+                                    style: MetaLabelColors.salesReturned,
+                                    compact: true,
+                                    showDot: false,
+                                  ),
+                                if (refundedCount > 0)
+                                  StatusBadge(
+                                    label: '$refundedCount Refunded',
+                                    style: PaymentStatusColors.pending,
+                                    compact: true,
+                                    showDot: false,
+                                  ),
+                                if (exchangedCount > 0)
+                                  StatusBadge(
+                                    label: '$exchangedCount Exchanged',
+                                    style: MetaLabelColors.salesReturned,
+                                    compact: true,
+                                    showDot: false,
+                                  ),
+                                if (hasDiscount)
+                                  const AppBadge(
+                                    label: 'Discounted',
+                                    type: AppBadgeType.success,
+                                    showDot: false,
+                                  ),
+                              ],
+                            ),
+                          ],
+                          const Divider(height: 16),
+                          // Footer row: Origin, Payment Modes, Item count / Qty
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              AppBadge(
+                                label: isOnline ? 'Online' : 'Offline',
+                                type: isOnline
+                                    ? AppBadgeType.info
+                                    : AppBadgeType.neutral,
+                                showDot: false,
+                              ),
+                              ...sale.paymentInfos.keys.map(
+                                (mode) => AppBadge(
+                                  label: mode.replaceAll('_', ' '),
+                                  type: mode.toUpperCase().contains('CREDIT')
+                                      ? AppBadgeType.warning
+                                      : AppBadgeType.success,
+                                  showDot: false,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Text(
+                                  '${sale.items.length} ${sale.items.length == 1 ? 'item' : 'items'} · $qtyText qty',
+                                  style: AppTypography.captionBold.copyWith(
+                                    fontSize: 10.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
@@ -717,12 +963,32 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
           clearingHistory: history,
         );
 
-        final filtered = history.where((h) {
+        final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
+        final seenIds = <String>{};
+        final deduped =
+            history.where((h) => h.id.isEmpty || seenIds.add(h.id)).toList()
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final filtered = deduped.where((h) {
           if (_ledgerSearch.trim().isEmpty) return true;
           final q = _ledgerSearch.trim().toLowerCase();
-          return (h.invoiceNo?.toLowerCase().contains(q) ?? false) ||
+          final resolvedRef =
+              (h.invoiceNo ??
+                      (h.entityId != null
+                          ? orderUiIdById[h.entityId!]
+                          : null) ??
+                      '')
+                  .toLowerCase();
+          final rowAmt =
+              (computedMap[h.id]?.displayAmount ?? h.clearedAmount ?? 0.0)
+                  .toString();
+          final methods =
+              '${h.paymentInfos.map((p) => p.method.toLowerCase()).join(' ')} ${h.paymentMethod.toLowerCase()}';
+          final amounts =
+              '${h.paymentInfos.map((p) => p.amount.toString()).join(' ')} ${h.clearedAmount ?? h.paidAmount ?? 0.0} $rowAmt';
+          return resolvedRef.contains(q) ||
               h.notes.toLowerCase().contains(q) ||
-              h.paymentMethod.toLowerCase().contains(q);
+              methods.contains(q) ||
+              amounts.contains(q);
         }).toList();
 
         return Column(
@@ -752,100 +1018,259 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
                   ? const AppEmptyState(
                       icon: Icons.account_balance_outlined,
                       title: 'No ledger entries',
-                      description: 'Credit bills, refunds, and collected payments appear here.',
+                      description:
+                          'Credit bills, refunds, and collected payments appear here.',
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                       itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
                       itemBuilder: (context, idx) {
                         final entry = filtered[idx];
                         final row = computedMap[entry.id];
-                        final displayAmount = row?.displayAmount ?? entry.clearedAmount ?? 0.0;
+                        final displayAmount =
+                            row?.displayAmount ?? entry.clearedAmount ?? 0.0;
                         final invOutstanding =
                             row?.invoiceOutstanding ?? entry.outstandingAfter;
-                        final isCreditOrRefund = entry.isRefund ||
-                            entry.paymentMethod.toUpperCase().contains('CREDIT');
+
+                        // Match React Customerdetail.tsx displayNotes normalization
+                        var displayNotes = entry.notes.trim().isNotEmpty
+                            ? entry.notes.trim()
+                            : (entry.isRefund ? 'Customer refund' : '—');
+                        displayNotes = displayNotes
+                            .replaceAll(
+                              RegExp(
+                                r'\s*\((?:Return|Exchange):\s*[^)]+\)',
+                                caseSensitive: false,
+                              ),
+                              '',
+                            )
+                            .replaceAllMapped(RegExp(r'([0-9]+\.[0-9]+)'), (m) {
+                              final parsed = double.tryParse(m.group(1)!);
+                              return parsed == null
+                                  ? m.group(1)!
+                                  : parsed.toStringAsFixed(2);
+                            });
+
+                        // Match React payment method inference & label cleanup
+                        var methodStr = entry.paymentInfos.isNotEmpty
+                            ? entry.paymentInfos.map((p) => p.method).join(', ')
+                            : entry.paymentMethod;
+                        final lowerNotes = displayNotes.toLowerCase();
+                        if (methodStr.trim().isEmpty ||
+                            methodStr.trim().toUpperCase() == 'CASH') {
+                          if (lowerNotes.contains('(on credit)') ||
+                              lowerNotes.contains('on credit') ||
+                              lowerNotes.contains('on_credit')) {
+                            methodStr = 'ON_CREDIT';
+                          } else if (methodStr.trim().isEmpty) {
+                            methodStr = 'CASH';
+                          }
+                        }
+                        final methodLabel = methodStr
+                            .replaceAll(
+                              RegExp(r'_REFUND$', caseSensitive: false),
+                              '',
+                            )
+                            .replaceAll(
+                              RegExp(r'REFUND', caseSensitive: false),
+                              '',
+                            )
+                            .replaceAll('_', ' ')
+                            .trim();
+                        final finalMethodLabel = methodLabel.isEmpty
+                            ? 'CASH'
+                            : methodLabel;
+                        final isCreditOrRefund =
+                            entry.isRefund ||
+                            methodStr.toUpperCase().contains('ON_CREDIT') ||
+                            methodStr.toUpperCase().contains('CREDIT');
 
                         return AppCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      entry.invoiceNo ??
-                                          (entry.entityId != null
-                                              ? orderUiIdById[entry.entityId!]
-                                              : null) ??
-                                          entry.entityId ??
-                                          '—',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.monoBold.copyWith(
-                                        color: AppColors.primary,
+                          padding: EdgeInsets.zero,
+                          onTap:
+                              (entry.entityId != null &&
+                                  orderUiIdById.containsKey(entry.entityId!))
+                              ? () => context.push('/sales/${entry.entityId!}')
+                              : null,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border(
+                                left: BorderSide(
+                                  color: entry.isRefund
+                                      ? AppColors.error
+                                      : (isCreditOrRefund
+                                            ? AppColors.warning
+                                            : AppColors.success),
+                                  width: 3.5,
+                                ),
+                              ),
+                            ),
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Header: Ref / Invoice No + Payment Mode Badge
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            (entry.entityId != null
+                                                    ? orderUiIdById[entry
+                                                          .entityId!]
+                                                    : null) ??
+                                                entry.invoiceNo ??
+                                                entry.entityName ??
+                                                'Payment Entry',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypography.monoBold
+                                                .copyWith(
+                                                  color: AppColors.primary,
+                                                  fontSize: 13.5,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            DateFormat(
+                                              'dd MMM yyyy · hh:mm a',
+                                            ).format(entry.createdAt),
+                                            style: AppTypography.caption
+                                                .copyWith(
+                                                  color: AppColors.textMuted,
+                                                ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  StatusBadge(
-                                    label: entry.paymentMethod.replaceAll('_', ' '),
-                                    style: entry.isRefund
-                                        ? MetaLabelColors.salesReturned
-                                        : (isCreditOrRefund
-                                            ? PaymentStatusColors.pending
-                                            : PaymentStatusColors.paid),
-                                    compact: true,
-                                    showDot: false,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      DateFormat('dd MMM yyyy · hh:mm a')
-                                          .format(entry.createdAt),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.caption,
+                                    const SizedBox(width: 8),
+                                    StatusBadge(
+                                      label: finalMethodLabel,
+                                      style: entry.isRefund
+                                          ? MetaLabelColors.salesReturned
+                                          : (isCreditOrRefund
+                                                ? PaymentStatusColors.pending
+                                                : PaymentStatusColors.paid),
+                                      compact: true,
+                                      showDot: false,
                                     ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                // Structured 2-column metrics: Amount | Invoice Outstanding
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Amount: ₹${displayAmount.toStringAsFixed(2)}',
-                                    style: AppTypography.monoBold.copyWith(
-                                      color: entry.isRefund
-                                          ? AppColors.error
-                                          : AppColors.success,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.sm,
                                     ),
+                                    border: Border.all(color: AppColors.border),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      entry.notes,
-                                      style: AppTypography.caption,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'AMOUNT',
+                                              style: AppTypography.caption
+                                                  .copyWith(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.textMuted,
+                                                    letterSpacing: 0.4,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              inr.format(displayAmount),
+                                              style: AppTypography.monoBold
+                                                  .copyWith(
+                                                    fontSize: 14,
+                                                    color: entry.isRefund
+                                                        ? AppColors.error
+                                                        : AppColors.success,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1,
+                                        height: 28,
+                                        color: AppColors.border,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              'INVOICE OUTSTANDING',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTypography.caption
+                                                  .copyWith(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.textMuted,
+                                                    letterSpacing: 0.4,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              inr.format(invOutstanding),
+                                              style: AppTypography.monoBold
+                                                  .copyWith(
+                                                    fontSize: 14,
+                                                    color:
+                                                        invOutstanding > 0.009
+                                                        ? AppColors.warning
+                                                        : AppColors.textPrimary,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                // Notes
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Notes: ',
+                                      style: AppTypography.captionBold.copyWith(
+                                        color: AppColors.textMuted,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Due: ₹${invOutstanding.toStringAsFixed(2)}',
-                                    style: AppTypography.caption.copyWith(
-                                      fontWeight: FontWeight.w700,
+                                    Expanded(
+                                      child: Text(
+                                        displayNotes,
+                                        style: AppTypography.caption.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -894,7 +1319,9 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen>
           Expanded(
             child: Text(
               value,
-              style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.w600),
+              style: AppTypography.bodySmall.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

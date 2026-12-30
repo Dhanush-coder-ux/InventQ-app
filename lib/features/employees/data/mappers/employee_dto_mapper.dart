@@ -53,18 +53,23 @@ class EmployeeDtoMapper {
     );
     final rawAddress = _asStringMap(json['address'] ?? datas['address']);
 
-    final fullAddress = (rawAddress['full_address'] ??
-            rawAddress['fullAddress'] ??
-            rawAddress['street'] ??
-            json['address'])
+    final fullAddress =
+        (rawAddress['full_address'] ??
+                rawAddress['fullAddress'] ??
+                rawAddress['street'] ??
+                json['address'])
+            ?.toString()
+            .trim();
+    final city = (json['city'] ?? rawAddress['city'] ?? datas['city'])
         ?.toString()
         .trim();
-    final zipCode = (rawAddress['zip_code'] ??
-            rawAddress['zipCode'] ??
-            rawAddress['pincode'] ??
-            json['zip_code'])
-        ?.toString()
-        .trim();
+    final zipCode =
+        (rawAddress['zip_code'] ??
+                rawAddress['zipCode'] ??
+                rawAddress['pincode'] ??
+                json['zip_code'])
+            ?.toString()
+            .trim();
 
     final createdAt = _parseDateTime(
       json['created_at'] ?? json['createdAt'],
@@ -79,7 +84,8 @@ class EmployeeDtoMapper {
       fallback: createdAt,
     );
 
-    final rawCustomModules = datas['allowed_modules'] ?? json['allowed_modules'];
+    final rawCustomModules =
+        datas['allowed_modules'] ?? json['allowed_modules'];
     final Set<AppModuleKey>? customModules = rawCustomModules is List
         ? parseAllowedModules(rawCustomModules)
         : null;
@@ -88,9 +94,7 @@ class EmployeeDtoMapper {
       id: (json['id'] ?? json['employee_id'] ?? '').toString(),
       uiId: (json['ui_id'] ?? json['uiId'] ?? '').toString(),
       shopId: (json['shop_id'] ?? json['shopId'] ?? fallbackShopId).toString(),
-      shopName: (json['shop_name'] ??
-              json['shopName'] ??
-              (fallbackShopName.isNotEmpty ? fallbackShopName : 'Retail Store'))
+      shopName: (json['shop_name'] ?? json['shopName'] ?? fallbackShopName)
           .toString(),
       name: (json['full_name'] ?? json['name'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
@@ -98,8 +102,9 @@ class EmployeeDtoMapper {
           (json['phone'] ?? json['mobile_number'] ?? json['mobileNumber'] ?? '')
               .toString(),
       role: EmployeeRole.fromApiValue(json['role']?.toString()),
-      department:
-          EmployeeDepartment.fromApiValue(json['department']?.toString()),
+      department: EmployeeDepartment.fromApiValue(
+        json['department']?.toString(),
+      ),
       joinedDate: joinedDate,
       salaryRange: _toDouble(
         json['salary'] ?? datas['salary_range'] ?? json['salary_range'],
@@ -108,15 +113,15 @@ class EmployeeDtoMapper {
         fullAddress: (fullAddress != null && fullAddress.isNotEmpty)
             ? fullAddress
             : null,
+        city: (city != null && city.isNotEmpty) ? city : null,
         zipCode: (zipCode != null && zipCode.isNotEmpty) ? zipCode : null,
       ),
       // The backend has no invitation/acceptance state.
       accepted: true,
       isActive: json['is_active'] != false,
-      customAllowedModules:
-          (customModules != null && customModules.isNotEmpty)
-              ? customModules
-              : null,
+      customAllowedModules: (customModules != null && customModules.isNotEmpty)
+          ? customModules
+          : null,
       lastInviteSentAt: null,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -187,10 +192,9 @@ class EmployeeDtoMapper {
     final status = (json['status'] ?? '').toString().trim().toLowerCase();
     final hasSub = json['has_subscription'] == true;
 
-    final maxUsers = _toInt(limits['max_users'] ?? json['max_users']) ??
-        (hasSub ? 5 : 50);
-    final currentUsers =
-        _toInt(usage['current_users']) ?? currentEmployeeCount;
+    final maxUsers =
+        _toInt(limits['max_users'] ?? json['max_users']) ?? (hasSub ? 5 : 50);
+    final currentUsers = _toInt(usage['current_users']) ?? currentEmployeeCount;
     final effectiveCount = currentUsers > currentEmployeeCount
         ? currentUsers
         : currentEmployeeCount;
@@ -226,7 +230,8 @@ class EmployeeDtoMapper {
   static Set<AppModuleKey> parseAllowedModules(dynamic raw) {
     dynamic candidate = raw;
     if (candidate is Map) {
-      candidate = candidate['data'] ??
+      candidate =
+          candidate['data'] ??
           candidate['datas'] ??
           candidate['modules'] ??
           candidate['allowed_modules'];
@@ -235,8 +240,12 @@ class EmployeeDtoMapper {
 
     final resolved = <AppModuleKey>{};
     for (final entry in candidate) {
-      final key =
-          entry.toString().trim().toUpperCase().replaceAll('-', '_').replaceAll(' ', '_');
+      final key = entry
+          .toString()
+          .trim()
+          .toUpperCase()
+          .replaceAll('-', '_')
+          .replaceAll(' ', '_');
       for (final mod in AppModuleKey.values) {
         if (mod.apiKey == key) {
           resolved.add(mod);

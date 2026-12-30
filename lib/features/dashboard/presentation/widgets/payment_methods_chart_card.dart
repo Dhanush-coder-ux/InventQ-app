@@ -24,17 +24,20 @@ class _PaymentMethodsChartCardState extends State<PaymentMethodsChartCard> {
 
   Color _getMethodColor(String method) {
     switch (method.toLowerCase()) {
-      case 'upi':
-        return const Color(0xFF6366F1);
       case 'cash':
         return const Color(0xFF286038);
-      case 'card':
+      case 'upi':
         return const Color(0xFF0D9F6E);
+      case 'card':
+        return const Color(0xFF27364B);
+      case 'bank transfer':
+      case 'bank':
+        return const Color(0xFF88B878);
       case 'on credit':
       case 'credit':
         return const Color(0xFFD69A35);
       default:
-        return const Color(0xFF3B82F6);
+        return const Color(0xFF286038);
     }
   }
 

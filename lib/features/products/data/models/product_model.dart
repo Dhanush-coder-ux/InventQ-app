@@ -15,10 +15,10 @@ class ProductSubUnitModel {
   });
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        if (shortName != null) 'short_name': shortName,
-        'factor': factor,
-      };
+    'name': name,
+    if (shortName != null) 'short_name': shortName,
+    'factor': factor,
+  };
 
   factory ProductSubUnitModel.fromJson(Map<String, dynamic> json) {
     return ProductSubUnitModel(
@@ -65,13 +65,13 @@ class ProductSerialModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'variantId': variantId,
-        'batchId': batchId,
-        'serialNumber': serialNumber,
-        'status': status.name,
-        'createdAt': createdAt?.toIso8601String(),
-      };
+    'id': id,
+    'variantId': variantId,
+    'batchId': batchId,
+    'serialNumber': serialNumber,
+    'status': status.name,
+    'createdAt': createdAt?.toIso8601String(),
+  };
 
   factory ProductSerialModel.fromJson(Map<String, dynamic> json) {
     return ProductSerialModel(
@@ -140,14 +140,14 @@ class ProductBatchModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'batchNumber': batchNumber,
-        'mfgDate': mfgDate.toIso8601String(),
-        'expDate': expDate.toIso8601String(),
-        'initialQty': initialQty,
-        'currentQty': currentQty,
-        'costPrice': costPrice,
-      };
+    'id': id,
+    'batchNumber': batchNumber,
+    'mfgDate': mfgDate.toIso8601String(),
+    'expDate': expDate.toIso8601String(),
+    'initialQty': initialQty,
+    'currentQty': currentQty,
+    'costPrice': costPrice,
+  };
 
   factory ProductBatchModel.fromJson(Map<String, dynamic> json) {
     return ProductBatchModel(
@@ -174,6 +174,9 @@ class ProductVariantModel {
   final double stock;
   final double reorderPoint;
   final bool isActive;
+  final bool visibleOnline;
+  final List<String> onlineBatches;
+  final List<ProductBatchModel> batches;
 
   const ProductVariantModel({
     required this.id,
@@ -187,6 +190,9 @@ class ProductVariantModel {
     this.stock = 0,
     this.reorderPoint = 1,
     this.isActive = true,
+    this.visibleOnline = false,
+    this.onlineBatches = const [],
+    this.batches = const [],
   });
 
   String get displayName {
@@ -206,6 +212,9 @@ class ProductVariantModel {
     double? stock,
     double? reorderPoint,
     bool? isActive,
+    bool? visibleOnline,
+    List<String>? onlineBatches,
+    List<ProductBatchModel>? batches,
   }) {
     return ProductVariantModel(
       id: id ?? this.id,
@@ -219,21 +228,27 @@ class ProductVariantModel {
       stock: stock ?? this.stock,
       reorderPoint: reorderPoint ?? this.reorderPoint,
       isActive: isActive ?? this.isActive,
+      visibleOnline: visibleOnline ?? this.visibleOnline,
+      onlineBatches: onlineBatches ?? this.onlineBatches,
+      batches: batches ?? this.batches,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'sku': sku,
-        'barcode': barcode,
-        'attributes': attributes,
-        'sellingPrice': sellingPrice,
-        'costPrice': costPrice,
-        'mrp': mrp,
-        'stock': stock,
-        'reorderPoint': reorderPoint,
-        'isActive': isActive,
-      };
+    'id': id,
+    'sku': sku,
+    'barcode': barcode,
+    'attributes': attributes,
+    'sellingPrice': sellingPrice,
+    'costPrice': costPrice,
+    'mrp': mrp,
+    'stock': stock,
+    'reorderPoint': reorderPoint,
+    'isActive': isActive,
+    'visibleOnline': visibleOnline,
+    'onlineBatches': onlineBatches,
+    'batches': batches.map((b) => b.toJson()).toList(),
+  };
 
   factory ProductVariantModel.fromJson(Map<String, dynamic> json) {
     return ProductVariantModel(
@@ -247,14 +262,30 @@ class ProductVariantModel {
       stock: (json['stock'] as num?)?.toDouble() ?? 0,
       reorderPoint: (json['reorderPoint'] as num?)?.toDouble() ?? 1,
       isActive: json['isActive'] as bool? ?? true,
+      visibleOnline:
+          (json['visibleOnline'] ?? json['is_online']) as bool? ?? false,
+      onlineBatches:
+          (json['onlineBatches'] as List<dynamic>? ??
+                  json['online_batches'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      batches:
+          (json['batches'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(ProductBatchModel.fromJson)
+              .toList() ??
+          const [],
     );
   }
 }
 
 class StockMovementModel {
   final String id;
-  final String type; // 'Purchase', 'Sale', 'Adjustment', 'Purchase Return', etc.
-  final String sourceCategory; // 'purchase', 'sales', 'return', 'exchange', 'stock'
+  final String
+  type; // 'Purchase', 'Sale', 'Adjustment', 'Purchase Return', etc.
+  final String
+  sourceCategory; // 'purchase', 'sales', 'return', 'exchange', 'stock'
   final double quantity; // positive for in, negative for out
   final double? beforeQty;
   final double? afterQty;
@@ -277,17 +308,17 @@ class StockMovementModel {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'type': type,
-        'sourceCategory': sourceCategory,
-        'quantity': quantity,
-        'beforeQty': beforeQty,
-        'afterQty': afterQty,
-        'variantName': variantName,
-        'referenceNo': referenceNo,
-        'timestamp': timestamp.toIso8601String(),
-        'note': note,
-      };
+    'id': id,
+    'type': type,
+    'sourceCategory': sourceCategory,
+    'quantity': quantity,
+    'beforeQty': beforeQty,
+    'afterQty': afterQty,
+    'variantName': variantName,
+    'referenceNo': referenceNo,
+    'timestamp': timestamp.toIso8601String(),
+    'note': note,
+  };
 
   factory StockMovementModel.fromJson(Map<String, dynamic> json) {
     return StockMovementModel(
@@ -308,45 +339,81 @@ class StockMovementModel {
 class PurchaseHistoryItem {
   final String id;
   final String poNumber;
+  final String? invoiceNo;
   final String vendorName;
   final DateTime date;
   final double unitPrice;
+  final double? sellPrice;
   final double allocatedCharges;
   final double landedCost;
   final double qty;
+  final double? stockAfter;
+  final String? variantName;
+  final String? batchName;
+  final String? paymentMethod;
+  final String? gstType;
+  final String? version;
+  final bool isReturn;
 
   const PurchaseHistoryItem({
     required this.id,
     required this.poNumber,
+    this.invoiceNo,
     required this.vendorName,
     required this.date,
     required this.unitPrice,
+    this.sellPrice,
     required this.allocatedCharges,
     required this.landedCost,
     required this.qty,
+    this.stockAfter,
+    this.variantName,
+    this.batchName,
+    this.paymentMethod,
+    this.gstType,
+    this.version,
+    this.isReturn = false,
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'poNumber': poNumber,
-        'vendorName': vendorName,
-        'date': date.toIso8601String(),
-        'unitPrice': unitPrice,
-        'allocatedCharges': allocatedCharges,
-        'landedCost': landedCost,
-        'qty': qty,
-      };
+    'id': id,
+    'poNumber': poNumber,
+    if (invoiceNo != null) 'invoiceNo': invoiceNo,
+    'vendorName': vendorName,
+    'date': date.toIso8601String(),
+    'unitPrice': unitPrice,
+    if (sellPrice != null) 'sellPrice': sellPrice,
+    'allocatedCharges': allocatedCharges,
+    'landedCost': landedCost,
+    'qty': qty,
+    if (stockAfter != null) 'stockAfter': stockAfter,
+    if (variantName != null) 'variantName': variantName,
+    if (batchName != null) 'batchName': batchName,
+    if (paymentMethod != null) 'paymentMethod': paymentMethod,
+    if (gstType != null) 'gstType': gstType,
+    if (version != null) 'version': version,
+    'isReturn': isReturn,
+  };
 
   factory PurchaseHistoryItem.fromJson(Map<String, dynamic> json) {
     return PurchaseHistoryItem(
       id: json['id'] as String,
       poNumber: json['poNumber'] as String,
+      invoiceNo: json['invoiceNo'] as String?,
       vendorName: json['vendorName'] as String,
       date: DateTime.parse(json['date'] as String),
       unitPrice: (json['unitPrice'] as num).toDouble(),
+      sellPrice: (json['sellPrice'] as num?)?.toDouble(),
       allocatedCharges: (json['allocatedCharges'] as num).toDouble(),
       landedCost: (json['landedCost'] as num).toDouble(),
       qty: (json['qty'] as num).toDouble(),
+      stockAfter: (json['stockAfter'] as num?)?.toDouble(),
+      variantName: json['variantName'] as String?,
+      batchName: json['batchName'] as String?,
+      paymentMethod: json['paymentMethod'] as String?,
+      gstType: json['gstType'] as String?,
+      version: json['version'] as String?,
+      isReturn: json['isReturn'] as bool? ?? false,
     );
   }
 }
@@ -354,6 +421,7 @@ class PurchaseHistoryItem {
 @immutable
 class ProductModel {
   final String id;
+  final String? uiId;
   final String name;
   final String brand;
   final String categoryId;
@@ -382,6 +450,7 @@ class ProductModel {
 
   // Stock & Inventory
   final bool trackStock;
+
   /// `'UNLIMITED'` or `'LIMITED'` when [trackStock] is `false`.
   final String? notTrackedType;
   final double openingStock;
@@ -390,6 +459,7 @@ class ProductModel {
   final double? maxStock;
   final String? location; // Shelf / Rack / Bin
   final bool visibleOnline;
+  final List<String> onlineBatches;
 
   // Tracking Modes
   final bool hasVariants;
@@ -410,6 +480,7 @@ class ProductModel {
 
   const ProductModel({
     required this.id,
+    this.uiId,
     required this.name,
     required this.brand,
     required this.categoryId,
@@ -439,6 +510,7 @@ class ProductModel {
     this.maxStock,
     this.location,
     this.visibleOnline = true,
+    this.onlineBatches = const [],
     this.hasVariants = false,
     this.batchTracking = false,
     this.serialTracking = false,
@@ -456,7 +528,9 @@ class ProductModel {
 
   // Effective stock computed across variants/batches if enabled
   double get effectiveStock {
-    if (!trackStock) return 999.0;
+    if (!trackStock) {
+      return isLimitedNonTracked ? currentStock : 999.0;
+    }
     if (hasVariants && variants.isNotEmpty) {
       return variants
           .where((v) => v.isActive)
@@ -479,7 +553,8 @@ class ProductModel {
 
   bool get isUnlimitedNonTracked => !trackStock && !isLimitedNonTracked;
 
-  bool get isOutOfStock => (trackStock || isLimitedNonTracked) && effectiveStock <= 0;
+  bool get isOutOfStock =>
+      (trackStock || isLimitedNonTracked) && effectiveStock <= 0;
   bool get isLowStock =>
       (trackStock || isLimitedNonTracked) &&
       effectiveStock > 0 &&
@@ -512,6 +587,7 @@ class ProductModel {
 
   ProductModel copyWith({
     String? id,
+    String? uiId,
     String? name,
     String? brand,
     String? categoryId,
@@ -540,6 +616,7 @@ class ProductModel {
     double? maxStock,
     String? location,
     bool? visibleOnline,
+    List<String>? onlineBatches,
     bool? hasVariants,
     bool? batchTracking,
     bool? serialTracking,
@@ -556,6 +633,7 @@ class ProductModel {
   }) {
     return ProductModel(
       id: id ?? this.id,
+      uiId: uiId ?? this.uiId,
       name: name ?? this.name,
       brand: brand ?? this.brand,
       categoryId: categoryId ?? this.categoryId,
@@ -585,6 +663,7 @@ class ProductModel {
       maxStock: maxStock ?? this.maxStock,
       location: location ?? this.location,
       visibleOnline: visibleOnline ?? this.visibleOnline,
+      onlineBatches: onlineBatches ?? this.onlineBatches,
       hasVariants: hasVariants ?? this.hasVariants,
       batchTracking: batchTracking ?? this.batchTracking,
       serialTracking: serialTracking ?? this.serialTracking,
@@ -602,53 +681,56 @@ class ProductModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'brand': brand,
-        'categoryId': categoryId,
-        'categoryName': categoryName,
-        'unitId': unitId,
-        'unitName': unitName,
-        'description': description,
-        'barcode': barcode,
-        'sku': sku,
-        'hsnCode': hsnCode,
-        'mrp': mrp,
-        'sellingPrice': sellingPrice,
-        if (onlineSellingPrice != null) 'onlineSellingPrice': onlineSellingPrice,
-        'costPrice': costPrice,
-        'buyPriceTaxInclusive': buyPriceTaxInclusive,
-        'gstRate': gstRate,
-        'discountType': discountType,
-        'discountPercent': discountPercent,
-        'discountAmount': discountAmount,
-        'offerValidUntil': offerValidUntil?.toIso8601String(),
-        'trackStock': trackStock,
-        'notTrackedType': notTrackedType,
-        'openingStock': openingStock,
-        'currentStock': currentStock,
-        'reorderPoint': reorderPoint,
-        'maxStock': maxStock,
-        'location': location,
-        'visibleOnline': visibleOnline,
-        'hasVariants': hasVariants,
-        'batchTracking': batchTracking,
-        'serialTracking': serialTracking,
-        'subUnits': subUnits.map((u) => u.toJson()).toList(),
-        'variants': variants.map((v) => v.toJson()).toList(),
-        'batches': batches.map((b) => b.toJson()).toList(),
-        'serials': serials.map((s) => s.toJson()).toList(),
-        'stockMovements': stockMovements.map((m) => m.toJson()).toList(),
-        'purchaseHistory': purchaseHistory.map((p) => p.toJson()).toList(),
-        'imageUrls': imageUrls,
-        'customFieldValues': customFieldValues,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-      };
+    'id': id,
+    if (uiId != null) 'uiId': uiId,
+    'name': name,
+    'brand': brand,
+    'categoryId': categoryId,
+    'categoryName': categoryName,
+    'unitId': unitId,
+    'unitName': unitName,
+    'description': description,
+    'barcode': barcode,
+    'sku': sku,
+    'hsnCode': hsnCode,
+    'mrp': mrp,
+    'sellingPrice': sellingPrice,
+    if (onlineSellingPrice != null) 'onlineSellingPrice': onlineSellingPrice,
+    'costPrice': costPrice,
+    'buyPriceTaxInclusive': buyPriceTaxInclusive,
+    'gstRate': gstRate,
+    'discountType': discountType,
+    'discountPercent': discountPercent,
+    'discountAmount': discountAmount,
+    'offerValidUntil': offerValidUntil?.toIso8601String(),
+    'trackStock': trackStock,
+    'notTrackedType': notTrackedType,
+    'openingStock': openingStock,
+    'currentStock': currentStock,
+    'reorderPoint': reorderPoint,
+    'maxStock': maxStock,
+    'location': location,
+    'visibleOnline': visibleOnline,
+    'onlineBatches': onlineBatches,
+    'hasVariants': hasVariants,
+    'batchTracking': batchTracking,
+    'serialTracking': serialTracking,
+    'subUnits': subUnits.map((u) => u.toJson()).toList(),
+    'variants': variants.map((v) => v.toJson()).toList(),
+    'batches': batches.map((b) => b.toJson()).toList(),
+    'serials': serials.map((s) => s.toJson()).toList(),
+    'stockMovements': stockMovements.map((m) => m.toJson()).toList(),
+    'purchaseHistory': purchaseHistory.map((p) => p.toJson()).toList(),
+    'imageUrls': imageUrls,
+    'customFieldValues': customFieldValues,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+  };
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
     return ProductModel(
       id: json['id'] as String,
+      uiId: (json['uiId'] ?? json['ui_id']) as String?,
       name: json['name'] as String,
       brand: json['brand'] as String,
       categoryId: json['categoryId'] as String,
@@ -683,39 +765,66 @@ class ProductModel {
           : null,
       location: json['location'] as String?,
       visibleOnline: json['visibleOnline'] as bool? ?? true,
+      onlineBatches:
+          (json['onlineBatches'] as List<dynamic>? ??
+                  json['online_batches'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
       hasVariants: json['hasVariants'] as bool? ?? false,
       batchTracking: json['batchTracking'] as bool? ?? false,
       serialTracking: json['serialTracking'] as bool? ?? false,
-      subUnits: (json['subUnits'] as List<dynamic>?)
-              ?.map((u) => ProductSubUnitModel.fromJson(u as Map<String, dynamic>))
+      subUnits:
+          (json['subUnits'] as List<dynamic>?)
+              ?.map(
+                (u) => ProductSubUnitModel.fromJson(u as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      variants: (json['variants'] as List<dynamic>?)
-              ?.map((v) => ProductVariantModel.fromJson(v as Map<String, dynamic>))
+      variants:
+          (json['variants'] as List<dynamic>?)
+              ?.map(
+                (v) => ProductVariantModel.fromJson(v as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      batches: (json['batches'] as List<dynamic>?)
-              ?.map((b) => ProductBatchModel.fromJson(b as Map<String, dynamic>))
+      batches:
+          (json['batches'] as List<dynamic>?)
+              ?.map(
+                (b) => ProductBatchModel.fromJson(b as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      serials: (json['serials'] as List<dynamic>?)
-              ?.map((s) => ProductSerialModel.fromJson(s as Map<String, dynamic>))
+      serials:
+          (json['serials'] as List<dynamic>?)
+              ?.map(
+                (s) => ProductSerialModel.fromJson(s as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      stockMovements: (json['stockMovements'] as List<dynamic>?)
-              ?.map((m) => StockMovementModel.fromJson(m as Map<String, dynamic>))
+      stockMovements:
+          (json['stockMovements'] as List<dynamic>?)
+              ?.map(
+                (m) => StockMovementModel.fromJson(m as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      purchaseHistory: (json['purchaseHistory'] as List<dynamic>?)
-              ?.map((p) => PurchaseHistoryItem.fromJson(p as Map<String, dynamic>))
+      purchaseHistory:
+          (json['purchaseHistory'] as List<dynamic>?)
+              ?.map(
+                (p) => PurchaseHistoryItem.fromJson(p as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      imageUrls: (json['imageUrls'] as List<dynamic>?)
+      imageUrls:
+          (json['imageUrls'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           const [],
-      customFieldValues: (json['customFieldValues'] as Map?)
-              ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
+      customFieldValues:
+          (json['customFieldValues'] as Map?)?.map(
+            (k, v) => MapEntry(k.toString(), v.toString()),
+          ) ??
           const {},
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),

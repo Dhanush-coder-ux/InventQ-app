@@ -3,32 +3,35 @@ import 'role_permission_model.dart';
 /// Structured address nested inside `EmployeeRecord.datas.address`.
 class EmployeeAddress {
   final String? fullAddress;
+  final String? city;
   final String? zipCode;
 
-  const EmployeeAddress({
-    this.fullAddress,
-    this.zipCode,
-  });
+  const EmployeeAddress({this.fullAddress, this.city, this.zipCode});
 
   bool get isEmpty =>
       (fullAddress == null || fullAddress!.trim().isEmpty) &&
+      (city == null || city!.trim().isEmpty) &&
       (zipCode == null || zipCode!.trim().isEmpty);
 
   String get formatted {
     final addr = fullAddress?.trim() ?? '';
+    final c = city?.trim() ?? '';
     final zip = zipCode?.trim() ?? '';
-    if (addr.isNotEmpty && zip.isNotEmpty) return '$addr - $zip';
-    if (addr.isNotEmpty) return addr;
+    final base = [addr, c].where((s) => s.isNotEmpty).join(', ');
+    if (base.isNotEmpty && zip.isNotEmpty) return '$base - $zip';
+    if (base.isNotEmpty) return base;
     if (zip.isNotEmpty) return 'PIN: $zip';
     return '—';
   }
 
   EmployeeAddress copyWith({
     String? fullAddress,
+    String? city,
     String? zipCode,
   }) {
     return EmployeeAddress(
       fullAddress: fullAddress ?? this.fullAddress,
+      city: city ?? this.city,
       zipCode: zipCode ?? this.zipCode,
     );
   }
@@ -77,9 +80,17 @@ class EmployeeModel {
   });
 
   String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return 'EM';
-    if (parts.length == 1) return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    if (parts.length == 1) {
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
+    }
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
@@ -87,7 +98,10 @@ class EmployeeModel {
 
   Set<AppModuleKey> effectiveAllowedModules(RolePermissionMatrix matrix) {
     if (customAllowedModules != null) {
-      return Set<AppModuleKey>.unmodifiable({...customAllowedModules!, AppModuleKey.dashboard});
+      return Set<AppModuleKey>.unmodifiable({
+        ...customAllowedModules!,
+        AppModuleKey.dashboard,
+      });
     }
     return matrix.allowedModulesFor(role);
   }
@@ -130,8 +144,9 @@ class EmployeeModel {
       address: address ?? this.address,
       accepted: accepted ?? this.accepted,
       isActive: isActive ?? this.isActive,
-      customAllowedModules:
-          clearCustomModules ? null : (customAllowedModules ?? this.customAllowedModules),
+      customAllowedModules: clearCustomModules
+          ? null
+          : (customAllowedModules ?? this.customAllowedModules),
       lastInviteSentAt: lastInviteSentAt ?? this.lastInviteSentAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -154,7 +169,8 @@ class EmployeeSeatQuota {
   });
 
   bool get isLimitReached => isSubscriptionExpired || currentCount >= maxUsers;
-  int get remainingSeats => (maxUsers - currentCount) < 0 ? 0 : (maxUsers - currentCount);
+  int get remainingSeats =>
+      (maxUsers - currentCount) < 0 ? 0 : (maxUsers - currentCount);
 }
 
 /// Directory summary metrics for KPI cards.
@@ -169,7 +185,8 @@ class EmployeeStats {
     required this.pendingCount,
   });
 
-  int get onboardingPercent => totalCount == 0 ? 0 : ((acceptedCount / totalCount) * 100).round();
+  int get onboardingPercent =>
+      totalCount == 0 ? 0 : ((acceptedCount / totalCount) * 100).round();
 }
 
 /// Filter criteria matching `Employee.tsx` search, role, status, and joining date filters.
@@ -214,7 +231,9 @@ class EmployeeFilterModel {
     return EmployeeFilterModel(
       searchQuery: searchQuery ?? this.searchQuery,
       role: clearRole ? null : (role ?? this.role),
-      acceptedFilter: clearAccepted ? null : (acceptedFilter ?? this.acceptedFilter),
+      acceptedFilter: clearAccepted
+          ? null
+          : (acceptedFilter ?? this.acceptedFilter),
       activeOnly: activeOnly ?? this.activeOnly,
       fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
       toDate: clearToDate ? null : (toDate ?? this.toDate),

@@ -26,6 +26,7 @@ enum PurchaseRecordType {
 enum PurchaseStatus {
   draft,
   completed,
+  edited,
   cancelled,
   pending,
   partial;
@@ -36,6 +37,8 @@ enum PurchaseStatus {
         return 'Draft';
       case PurchaseStatus.completed:
         return 'Completed';
+      case PurchaseStatus.edited:
+        return 'Edited';
       case PurchaseStatus.cancelled:
         return 'Cancelled';
       case PurchaseStatus.pending:
@@ -230,7 +233,7 @@ class PurchaseItemModel {
     this.buyPriceIsDefault = false,
     this.sellingPrice = 0.0,
     this.mrp,
-    this.gstRate = 18.0,
+    this.gstRate = 0.0,
     this.marginType = MarginInputMode.sellingPrice,
     this.marginValue,
     this.allocatedCharge = 0.0,
@@ -276,6 +279,7 @@ class PurchaseItemModel {
     double? gstRate,
     MarginInputMode? marginType,
     double? marginValue,
+    bool clearMarginValue = false,
     double? allocatedCharge,
     double? landedCostPerUnit,
     bool? batchTracking,
@@ -316,7 +320,7 @@ class PurchaseItemModel {
       mrp: clearMrp ? null : (mrp ?? this.mrp),
       gstRate: gstRate ?? this.gstRate,
       marginType: marginType ?? this.marginType,
-      marginValue: marginValue ?? this.marginValue,
+      marginValue: clearMarginValue ? null : (marginValue ?? this.marginValue),
       allocatedCharge: allocatedCharge ?? this.allocatedCharge,
       landedCostPerUnit: landedCostPerUnit ?? this.landedCostPerUnit,
       batchTracking: batchTracking ?? this.batchTracking,
@@ -467,6 +471,10 @@ class PurchaseModel {
   final List<PurchaseReturnModel> returns;
   final List<GrnReceiptLogModel> receiptLogs;
   final List<CustomFieldValue> customFields;
+  final bool isEdited;
+  final int editCount;
+  final String? sagaId;
+  final String? sagaStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -502,6 +510,10 @@ class PurchaseModel {
     this.returns = const [],
     this.receiptLogs = const [],
     this.customFields = const [],
+    this.isEdited = false,
+    this.editCount = 0,
+    this.sagaId,
+    this.sagaStatus,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -512,7 +524,11 @@ class PurchaseModel {
       ? (subtotal + totalAdditionalCharges)
       : (subtotal + totalGst + totalAdditionalCharges);
 
-  double get effectiveNetTotal => math.max(0.0, grandTotal - totalReturnAmount);
+  /// Backend `grand_total` is already net after purchase returns
+  /// (`p_rec.grand_total = max(0, grand_total - return_value)`).
+  double get originalGrandTotal => grandTotal + totalReturnAmount;
+
+  double get effectiveNetTotal => grandTotal;
 
   double get effectiveOutstanding {
     if (status == PurchaseStatus.cancelled || status == PurchaseStatus.draft) {
@@ -523,9 +539,16 @@ class PurchaseModel {
 
   bool get hasReturns => returns.isNotEmpty || totalReturnAmount > 0;
 
+  bool get isEditBlockedOnce =>
+      status == PurchaseStatus.edited || isEdited || editCount >= 1;
+
+  bool get isTerminalForEdit =>
+      status == PurchaseStatus.cancelled || hasReturns;
+
   bool get canEdit =>
       type == PurchaseRecordType.direct &&
       status != PurchaseStatus.cancelled &&
+      !isEditBlockedOnce &&
       !hasReturns;
 
   bool get canReturn =>
@@ -539,7 +562,8 @@ class PurchaseModel {
 
   double get totalOrderedQty => items.fold(0.0, (s, i) => s + i.quantity);
   double get totalReceivedQty => items.fold(0.0, (s, i) => s + i.receivedQty);
-  double get totalRemainingQty => items.fold(0.0, (s, i) => s + i.remainingToReceive);
+  double get totalRemainingQty =>
+      items.fold(0.0, (s, i) => s + i.remainingToReceive);
 
   PurchaseModel copyWith({
     String? id,
@@ -573,6 +597,10 @@ class PurchaseModel {
     List<PurchaseReturnModel>? returns,
     List<GrnReceiptLogModel>? receiptLogs,
     List<CustomFieldValue>? customFields,
+    bool? isEdited,
+    int? editCount,
+    String? sagaId,
+    String? sagaStatus,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -591,7 +619,8 @@ class PurchaseModel {
       purchaseDate: purchaseDate ?? this.purchaseDate,
       gstMode: gstMode ?? this.gstMode,
       isGstRegistered: isGstRegistered ?? this.isGstRegistered,
-      chargeAllocationMethod: chargeAllocationMethod ?? this.chargeAllocationMethod,
+      chargeAllocationMethod:
+          chargeAllocationMethod ?? this.chargeAllocationMethod,
       transportCharge: transportCharge ?? this.transportCharge,
       otherCharge: otherCharge ?? this.otherCharge,
       subtotal: subtotal ?? this.subtotal,
@@ -608,6 +637,10 @@ class PurchaseModel {
       returns: returns ?? this.returns,
       receiptLogs: receiptLogs ?? this.receiptLogs,
       customFields: customFields ?? this.customFields,
+      isEdited: isEdited ?? this.isEdited,
+      editCount: editCount ?? this.editCount,
+      sagaId: sagaId ?? this.sagaId,
+      sagaStatus: sagaStatus ?? this.sagaStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -666,9 +699,13 @@ class PurchaseFilterModel {
       searchQuery: searchQuery ?? this.searchQuery,
       kpiTab: kpiTab ?? this.kpiTab,
       status: clearStatus ? null : (status ?? this.status),
-      paymentStatus: clearPaymentStatus ? null : (paymentStatus ?? this.paymentStatus),
+      paymentStatus: clearPaymentStatus
+          ? null
+          : (paymentStatus ?? this.paymentStatus),
       supplierId: clearSupplierId ? null : (supplierId ?? this.supplierId),
-      paymentMethod: clearPaymentMethod ? null : (paymentMethod ?? this.paymentMethod),
+      paymentMethod: clearPaymentMethod
+          ? null
+          : (paymentMethod ?? this.paymentMethod),
       fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
       toDate: clearToDate ? null : (toDate ?? this.toDate),
     );

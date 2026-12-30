@@ -114,8 +114,20 @@ class DashboardScreen extends ConsumerWidget {
                         const SizedBox(height: AppSpacing.md),
 
                         // Primary Business KPI Cards
-                        KpiCardsSection(kpis: data.kpis),
+                        KpiCardsSection(kpis: data.kpis, period: data.period),
                         const SizedBox(height: AppSpacing.lg),
+
+                        // Sales Performance Header matching React AnalyticDashboard.tsx
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            'Sales Performance',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF27364B),
+                                ),
+                          ),
+                        ),
 
                         // Revenue and Profit Trends Line/Area Chart
                         RevenueTrendChartCard(

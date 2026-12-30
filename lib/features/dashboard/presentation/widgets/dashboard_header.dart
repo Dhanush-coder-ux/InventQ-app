@@ -25,10 +25,8 @@ class DashboardHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
-    final user = authState.user;
     final shop = authState.currentShop;
     final currentDate = DateFormat('EEEE, d MMM yyyy').format(DateTime.now());
-    final userName = user?.name.split(' ').first ?? 'Manager';
     final unreadNotifCount = ref.watch(unreadNotificationsCountProvider);
 
     return Container(
@@ -176,7 +174,7 @@ class DashboardHeader extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${_getGreeting()}, $userName',
+                      _getGreeting(),
                       style: AppTypography.h2.copyWith(
                         color: AppColors.textPrimary,
                       ),

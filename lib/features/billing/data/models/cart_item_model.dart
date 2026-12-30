@@ -1,4 +1,5 @@
 import '../../../../core/utils/pricing_calculator.dart';
+import '../../../../core/utils/sub_unit_converter.dart';
 import '../../../products/data/models/product_model.dart';
 
 class CartItemModel {
@@ -51,7 +52,7 @@ class CartItemModel {
     this.sellAtMrp = false,
     this.lineDiscountMode = DiscountMode.fixedAmount,
     this.lineDiscountValue = 0.0,
-    this.gstRate = 18.0,
+    this.gstRate = 0.0,
     this.variantId,
     this.variantName,
     this.batchId,
@@ -113,6 +114,19 @@ class CartItemModel {
   /// Net line total before any bill-level discount
   double get lineNetTotal => (baseTotal - productDiscountAmount - lineDiscountAmount).clamp(0.0, double.infinity);
 
+  /// MRP scaled to the currently selected sub-unit without double conversion.
+  ///
+  /// Flutter stores [unitFactor] as base-units-per-sub-unit (e.g. `0.001` for
+  /// `g` in `kg`), whereas React stores `factor` as sub-units-per-base-unit
+  /// (`1000`). Passing `1.0 / unitFactor` to [SubUnitConverter.convertMrpToSubUnit]
+  /// produces the exact same sub-unit MRP (`mrp / 1000`).
+  double? get effectiveMrp {
+    if (mrp == null) return null;
+    final safeFactor = unitFactor > 0 ? unitFactor : 1.0;
+    if (safeFactor == 1.0) return mrp;
+    return SubUnitConverter.convertMrpToSubUnit(mrp, 1.0 / safeFactor);
+  }
+
   /// Convert to pricing calculator ItemPricingInput
   ItemPricingInput toPricingInput() {
     return ItemPricingInput(
@@ -122,7 +136,7 @@ class CartItemModel {
       code: code,
       qty: qty,
       sellingPrice: price,
-      mrp: mrp,
+      mrp: effectiveMrp,
       gstRate: gstRate,
       productDiscountPercent:
           (sellAtMrp || !productDiscountEnabled) ? 0.0 : productDiscountPercent,
@@ -254,7 +268,7 @@ class CartItemModel {
     sellAtMrp: json['sell_at_mrp'] as bool? ?? false,
     lineDiscountMode: json['line_discount_mode'] == '%' ? DiscountMode.percentage : DiscountMode.fixedAmount,
     lineDiscountValue: (json['line_discount_value'] as num?)?.toDouble() ?? 0.0,
-    gstRate: (json['gst_rate'] as num?)?.toDouble() ?? 18.0,
+    gstRate: ((json['gst_percent'] ?? json['gst_rate']) as num?)?.toDouble() ?? 0.0,
     variantId: json['variant_id'] as String?,
     variantName: json['variant_name'] as String?,
     batchId: json['batch_id'] as String?,

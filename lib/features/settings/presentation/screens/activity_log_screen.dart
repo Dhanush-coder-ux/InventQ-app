@@ -269,7 +269,9 @@ class _AuditLogCardState extends State<_AuditLogCard> {
     final dateFmt = DateFormat('dd MMM yyyy').format(e.timestamp);
     final timeFmt = DateFormat('hh:mm a').format(e.timestamp);
     final fullTimeFmt = DateFormat('dd MMM yyyy, hh:mm:ss a').format(e.timestamp);
-    final shortId = e.id.length > 8 ? '#${e.id.substring(0, 8)}' : '#${e.id}';
+    final shortId = (e.recordUiId != null && e.recordUiId!.trim().isNotEmpty)
+        ? e.recordUiId!.trim()
+        : (e.id.length > 8 ? '#${e.id.substring(0, 8)}' : '#${e.id}');
     final recordLabel = e.recordUiId?.isNotEmpty == true
         ? e.recordUiId!
         : (e.entityName.isNotEmpty ? e.entityName : e.module.label);
@@ -503,7 +505,12 @@ class _AuditLogCardState extends State<_AuditLogCard> {
                     ),
                     const SizedBox(height: 6),
                     _detailRow('Reference', e.actionTitle),
-                    _detailRow('Record ID', e.id),
+                    _detailRow(
+                      'Record ID',
+                      (e.recordUiId != null && e.recordUiId!.trim().isNotEmpty)
+                          ? e.recordUiId!.trim()
+                          : e.id,
+                    ),
                     _detailRow('Performed By', '${e.actorName} (${e.actorRole})'),
                     if (e.customerName != null)
                       _detailRow('Customer', e.customerName!),

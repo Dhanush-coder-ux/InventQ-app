@@ -579,6 +579,41 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
   }
 
   @override
+  Future<void> updateProductOnlineSelection({
+    required String productId,
+    bool? isOnline,
+    List<String>? onlineBatches,
+    List<Map<String, dynamic>>? variants,
+  }) async {
+    final shopId = _requireShopId();
+    final payload = <String, dynamic>{
+      if (variants != null && variants.isNotEmpty)
+        'variants': variants
+      else ...{
+        'is_online': ?isOnline,
+        'online_batches': ?onlineBatches,
+      },
+    };
+    if (payload.isEmpty) return;
+    await _apiClient.patch(
+      ApiEndpoints.productById(productId),
+      queryParameters: <String, dynamic>{'shop_id': shopId},
+      data: payload,
+    );
+    if (variants == null && isOnline != null) {
+      try {
+        await _apiClient.patch(
+          ApiEndpoints.inventoryByProduct(productId),
+          queryParameters: <String, dynamic>{'shop_id': shopId},
+          data: <String, dynamic>{'visible_online': isOnline},
+        );
+      } catch (_) {
+        // Product visibility patch succeeded; inventory sync may be handled server-side.
+      }
+    }
+  }
+
+  @override
   Future<({int updated, int skippedNoImage})> bulkToggleProductVisibility(
     List<String> productIds,
     bool visible,
@@ -629,6 +664,15 @@ class ApiDigitalStoreRepository implements IDigitalStoreRepository {
     final patchData = <String, dynamic>{
       if (override.visibleOnline != null) 'is_online': override.visibleOnline,
       if (override.description != null) 'description': override.description,
+      if (override.onlineDiscountValue != null) ...{
+        'online_discount_type':
+            override.onlineDiscountType.toUpperCase() == 'AMOUNT'
+                ? 'AMOUNT'
+                : 'PERCENT',
+        'online_discount_value': override.onlineDiscountValue! < 0
+            ? 0.0
+            : override.onlineDiscountValue,
+      },
     };
     if (patchData.isNotEmpty) {
       await _apiClient.patch(

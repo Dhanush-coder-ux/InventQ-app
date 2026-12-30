@@ -168,7 +168,7 @@ void main() {
       auth.finishBootstrap();
       await tester.pumpAndSettle();
       expect(router.routeInformationProvider.value.uri.path, '/login');
-      expect(find.text('Merchant Sign In'), findsOneWidget);
+      expect(find.text('Sign in with Email OTP'), findsOneWidget);
     });
 
     testWidgets(
@@ -200,7 +200,7 @@ void main() {
         router.go('/callback?error=cancelled');
         await tester.pumpAndSettle();
         expect(router.routeInformationProvider.value.uri.path, '/login');
-        expect(find.text('Merchant Sign In'), findsOneWidget);
+        expect(find.text('Sign in with Email OTP'), findsOneWidget);
 
         router.go('/employee-activate');
         await tester.pumpAndSettle();

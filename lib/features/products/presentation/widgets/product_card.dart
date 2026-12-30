@@ -201,20 +201,28 @@ class ProductCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
-              _buildStockBadge(),
               if (onEdit != null || onDelete != null)
-                PopupMenuButton<String>(
-                  icon: const Icon(
-                    Icons.more_vert,
-                    size: 18,
-                    color: AppColors.textSecondary,
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onSelected: (val) {
-                    if (val == 'edit') onEdit?.call();
-                    if (val == 'delete') onDelete?.call();
-                  },
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: PopupMenuButton<String>(
+                    icon: const Icon(
+                      Icons.more_vert,
+                      size: 18,
+                      color: AppColors.textSecondary,
+                    ),
+                    iconSize: 18,
+                    padding: EdgeInsets.zero,
+                    splashRadius: 16,
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onSelected: (val) {
+                      if (val == 'edit') onEdit?.call();
+                      if (val == 'delete') onDelete?.call();
+                    },
                   itemBuilder: (ctx) => [
                     if (onEdit != null)
                       const PopupMenuItem(
@@ -246,6 +254,7 @@ class ProductCard extends StatelessWidget {
                         ),
                       ),
                   ],
+                  ),
                 ),
             ],
           ),
@@ -438,45 +447,17 @@ class ProductCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (product.isUnlimitedNonTracked)
-                    Text(
-                      'Unlimited',
-                      style: AppTypography.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.info,
-                      ),
-                    )
-                  else
-                    Text(
-                      '${product.effectiveStock % 1 == 0 ? product.effectiveStock.toInt() : product.effectiveStock.toStringAsFixed(2)} ${product.unitName}'
-                      '${product.isLimitedNonTracked ? ' (Ltd)' : ''}',
-                      style: AppTypography.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: product.isOutOfStock
-                            ? StockStatusColors.outOfStock.effectiveTableText
-                            : product.isLowStock
-                            ? StockStatusColors.lowStock.effectiveTableText
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  if (_hasAnySellPrice && product.costPrice > 0) ...[
-                    const SizedBox(height: 2),
-                    StatusBadge(
-                      label: '${product.marginPercent.toStringAsFixed(0)}% mg',
-                      style: product.marginPercent >= 20
-                          ? PurchaseStatusColors.completed
-                          : product.marginPercent >= 10
-                          ? StockStatusColors.lowStock
-                          : PurchaseStatusColors.draft,
-                      compact: true,
-                      showDot: false,
-                    ),
-                  ],
-                ],
-              ),
+              if (_hasAnySellPrice && product.costPrice > 0)
+                StatusBadge(
+                  label: '${product.marginPercent.toStringAsFixed(0)}% mg',
+                  style: product.marginPercent >= 20
+                      ? PurchaseStatusColors.completed
+                      : product.marginPercent >= 10
+                      ? StockStatusColors.lowStock
+                      : PurchaseStatusColors.draft,
+                  compact: true,
+                  showDot: false,
+                ),
             ],
           ),
         ],
@@ -497,31 +478,6 @@ class ProductCard extends StatelessWidget {
         color: AppColors.primary,
         size: 26,
       ),
-    );
-  }
-
-  Widget _buildStockBadge() {
-    if (product.isUnlimitedNonTracked) {
-      return const StockStatusBadge(
-        state: SemanticStockState.notTracked,
-        compact: true,
-      );
-    }
-    if (product.isOutOfStock) {
-      return const StockStatusBadge(
-        state: SemanticStockState.outOfStock,
-        compact: true,
-      );
-    }
-    if (product.isLowStock) {
-      return const StockStatusBadge(
-        state: SemanticStockState.lowStock,
-        compact: true,
-      );
-    }
-    return const StockStatusBadge(
-      state: SemanticStockState.inStock,
-      compact: true,
     );
   }
 }

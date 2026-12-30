@@ -494,9 +494,23 @@ class _InvoicesTab extends ConsumerWidget {
                             Text(po.supplierName, style: AppTypography.h4),
                             const SizedBox(height: 2),
                             Text(
-                              '${DateFormat('dd MMM yyyy').format(po.purchaseDate)} · ${po.items.length} item(s)',
+                              '${DateFormat('dd MMM yyyy').format(po.purchaseDate)} · ${po.items.length} item(s)'
+                              '${po.items.any((i) => (i.variantName ?? '').isNotEmpty) ? ' · ${po.items.where((i) => (i.variantName ?? '').isNotEmpty).map((i) => i.variantName!).take(2).join(', ')}' : ''}',
                               style: AppTypography.caption,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
+                            if (po.totalAdditionalCharges > 0) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Charges: ${_inr.format(po.totalAdditionalCharges)}'
+                                '${po.transportCharge > 0 ? ' (Transport ${_inr.format(po.transportCharge)})' : ''}'
+                                '${po.otherCharge > 0 ? ' (Other ${_inr.format(po.otherCharge)})' : ''}',
+                                style: AppTypography.caption.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
                             if (po.hasReturns) ...[
                               const SizedBox(height: 6),
                               StatusBadge.returned(

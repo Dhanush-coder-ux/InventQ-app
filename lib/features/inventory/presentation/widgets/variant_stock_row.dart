@@ -58,6 +58,15 @@ class VariantStockRow extends StatelessWidget {
                   color: AppColors.textPrimary,
                 ),
               ),
+              if (variant.mrp != null && variant.mrp! > 0)
+                Text(
+                  'MRP ₹${variant.mrp!.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
               const SizedBox(height: 2),
               Row(
                 children: [

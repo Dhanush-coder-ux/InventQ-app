@@ -41,6 +41,9 @@ class CustomerReturnRequestItem {
   final double quantity;
   final double price;
   final double totalAmount;
+  final double gstPercent;
+  final double gstAmount;
+  final double taxableAmount;
   final String unit;
   final String? reason;
 
@@ -52,12 +55,18 @@ class CustomerReturnRequestItem {
     required this.quantity,
     required this.price,
     required this.totalAmount,
+    this.gstPercent = 0.0,
+    this.gstAmount = 0.0,
+    this.taxableAmount = 0.0,
     this.unit = 'pcs',
     this.reason,
   });
 
   double get effectiveTotal =>
       totalAmount > 0 ? totalAmount : (price * quantity);
+
+  double get effectiveTaxableAmount =>
+      taxableAmount > 0 ? taxableAmount : effectiveTotal;
 
   Map<String, dynamic> toJson() => {
         'order_item_id': orderItemId,
@@ -67,6 +76,9 @@ class CustomerReturnRequestItem {
         'quantity': quantity,
         'price': price,
         'total_amount': effectiveTotal,
+        'gst_percent': gstPercent,
+        'gst_amount': gstAmount,
+        'taxable_amount': effectiveTaxableAmount,
         'unit': unit,
         'reason': reason,
       };
@@ -75,6 +87,10 @@ class CustomerReturnRequestItem {
     final qty = (json['quantity'] as num?)?.toDouble() ?? 1.0;
     final price = (json['price'] as num?)?.toDouble() ?? 0.0;
     final total = (json['total_amount'] as num?)?.toDouble() ?? (qty * price);
+    final gstPercent = (json['gst_percent'] as num?)?.toDouble() ?? 0.0;
+    final gstAmount = (json['gst_amount'] as num?)?.toDouble() ?? 0.0;
+    final taxableAmount =
+        (json['taxable_amount'] as num?)?.toDouble() ?? total;
     return CustomerReturnRequestItem(
       orderItemId: json['order_item_id'] as String? ?? '',
       productId: json['product_id'] as String? ?? '',
@@ -83,6 +99,9 @@ class CustomerReturnRequestItem {
       quantity: qty,
       price: price,
       totalAmount: total,
+      gstPercent: gstPercent,
+      gstAmount: gstAmount,
+      taxableAmount: taxableAmount,
       unit: json['unit'] as String? ?? 'pcs',
       reason: json['reason'] as String?,
     );
@@ -131,6 +150,7 @@ class CustomerReturnRequest {
   final String customerPhone;
   final String? customerEmail;
   final List<CustomerReturnRequestItem> items;
+  final String requestType; // 'RETURN' or 'EXCHANGE'
   final String description;
   final ReturnRequestStatus status;
   final String? adminNotes;
@@ -148,6 +168,7 @@ class CustomerReturnRequest {
     required this.customerPhone,
     this.customerEmail,
     this.items = const [],
+    this.requestType = 'RETURN',
     required this.description,
     this.status = ReturnRequestStatus.pending,
     this.adminNotes,
@@ -155,6 +176,8 @@ class CustomerReturnRequest {
     required this.createdAt,
     required this.updatedAt,
   });
+
+  bool get isExchangeRequest => requestType.trim().toUpperCase() == 'EXCHANGE';
 
   double get totalRefundAmount =>
       items.fold(0.0, (sum, item) => sum + item.effectiveTotal);
@@ -172,6 +195,7 @@ class CustomerReturnRequest {
     String? customerPhone,
     String? customerEmail,
     List<CustomerReturnRequestItem>? items,
+    String? requestType,
     String? description,
     ReturnRequestStatus? status,
     String? adminNotes,
@@ -189,6 +213,7 @@ class CustomerReturnRequest {
       customerPhone: customerPhone ?? this.customerPhone,
       customerEmail: customerEmail ?? this.customerEmail,
       items: items ?? this.items,
+      requestType: requestType ?? this.requestType,
       description: description ?? this.description,
       status: status ?? this.status,
       adminNotes: adminNotes ?? this.adminNotes,

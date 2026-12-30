@@ -472,6 +472,8 @@ class StoreAdditionalDetail {
 
 class ProductOnlineOverride {
   final double? onlineSellingPrice;
+  final String onlineDiscountType; // 'PERCENT' or 'AMOUNT'
+  final double? onlineDiscountValue;
   final ReturnPolicyPreset? returnPolicyOverride; // null = inherit store default
   final String? description;
   final List<StoreAdditionalDetail> additionalDetails;
@@ -479,11 +481,30 @@ class ProductOnlineOverride {
 
   const ProductOnlineOverride({
     this.onlineSellingPrice,
+    this.onlineDiscountType = 'PERCENT',
+    this.onlineDiscountValue,
     this.returnPolicyOverride,
     this.description,
     this.additionalDetails = const [],
     this.visibleOnline,
   });
+
+  /// Effective online price after applying online discount (matches React
+  /// `StoreProductManagement.tsx`).
+  double effectivePrice(double fallbackStorePrice) {
+    final base = (onlineSellingPrice != null && onlineSellingPrice! > 0)
+        ? onlineSellingPrice!
+        : fallbackStorePrice;
+    final val = onlineDiscountValue ?? 0.0;
+    if (val <= 0 || base <= 0) return base;
+    if (onlineDiscountType.toUpperCase() == 'AMOUNT') {
+      final result = base - val;
+      return result < 0 ? 0.0 : ((result * 100).roundToDouble() / 100.0);
+    }
+    final clampedPct = val > 100 ? 100.0 : val;
+    final result = base - (base * clampedPct / 100.0);
+    return result < 0 ? 0.0 : ((result * 100).roundToDouble() / 100.0);
+  }
 }
 
 class DigitalStoreProfile {

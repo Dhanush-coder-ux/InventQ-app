@@ -126,10 +126,6 @@ class SalesScreen extends ConsumerWidget {
                     _filterChip(ref, 'Online Store', filters.origin == 'ONLINE', () {
                       ref.read(salesFilterProvider.notifier).state = filters.copyWith(origin: 'ONLINE', returnsOnly: false);
                     }),
-                    const SizedBox(width: 8),
-                    _filterChip(ref, 'Sales Returns', filters.isReturnFilter, () {
-                      ref.read(salesFilterProvider.notifier).state = filters.copyWith(clearOrigin: true, returnsOnly: true);
-                    }),
                   ],
                 ),
               ),

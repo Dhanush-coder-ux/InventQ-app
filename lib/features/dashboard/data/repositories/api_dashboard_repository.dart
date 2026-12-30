@@ -180,10 +180,25 @@ class ApiDashboardRepository implements IDashboardRepository {
         message: 'Active shop_id is required to sync analytics.',
       );
     }
-    await _apiClient.post(
-      ApiEndpoints.automationAnalyticsSync,
-      queryParameters: <String, dynamic>{'shop_id': cleanShopId},
-      data: const <String, dynamic>{},
-    );
+    try {
+      await _apiClient.post(
+        ApiEndpoints.automationAnalyticsSync,
+        queryParameters: <String, dynamic>{'shop_id': cleanShopId},
+        data: const <String, dynamic>{},
+      );
+    } on ApiException catch (e) {
+      // If Automation Service is unreachable from the gateway (e.g. 502/503/504
+      // "All connection attempts failed"), fall back to the direct Analytics
+      // Service sync endpoint.
+      if (e.statusCode == 502 || e.statusCode == 503 || e.statusCode == 504) {
+        await _apiClient.post(
+          ApiEndpoints.analyticsSync,
+          queryParameters: <String, dynamic>{'shop_id': cleanShopId},
+          data: const <String, dynamic>{},
+        );
+        return;
+      }
+      rethrow;
+    }
   }
 }

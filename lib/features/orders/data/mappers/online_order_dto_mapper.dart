@@ -118,7 +118,8 @@ class OnlineOrderDtoMapper {
             m['total'] ?? m['final_inclusive'] ?? m['total_amount'],
           ) ??
           (inclusive * qty);
-      final gstRate = _toDouble(m['gst_rate'] ?? m['gst']) ?? 0.0;
+      final gstRate =
+          _toDouble(m['gst_percent'] ?? m['gst_rate'] ?? m['gst']) ?? 0.0;
       final gstAmt = _toDouble(m['gst_amount']) ??
           (gstRate > 0 ? total - (total / (1 + gstRate / 100)) : 0.0);
       final base = _toDouble(m['base_price'] ?? m['taxable_value']) ??

@@ -44,7 +44,7 @@ class ItemPricingInput {
     required this.qty,
     required this.sellingPrice,
     this.mrp,
-    this.gstRate = 18.0,
+    this.gstRate = 0.0,
     this.productDiscountPercent = 0.0,
     this.lineDiscountMode = DiscountMode.fixedAmount,
     this.lineDiscountValue = 0.0,

@@ -20,7 +20,7 @@ enum MovementType {
       case MovementType.opening:
         return 'Opening Stock';
       case MovementType.stockCreated:
-        return 'Stock Created';
+        return 'Stock Added';
       case MovementType.purchase:
         return 'Purchase';
       case MovementType.poPurchase:

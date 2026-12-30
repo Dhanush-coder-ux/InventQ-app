@@ -969,8 +969,10 @@ class ApiSettingsRepository implements ISettingsRepository {
       queryParameters: <String, dynamic>{'limit': 200, 'offset': 0},
     );
 
+    final idLookup = await _buildAuditIdLookup(shopId);
+
     final mapped = ApiResponseParser.extractList(res)
-        .map(SettingsDtoMapper.auditLogFromApi)
+        .map((raw) => SettingsDtoMapper.auditLogFromApi(raw, idLookup: idLookup))
         .where((entry) {
           if (module != null && entry.module != module) return false;
           if (actionFilter == AuditActionFilter.sales && !entry.isSalesEvent) {
@@ -1008,5 +1010,74 @@ class ApiSettingsRepository implements ISettingsRepository {
           : a.timestamp.compareTo(b.timestamp),
     );
     return mapped;
+  }
+
+  Future<Map<String, String>> _buildAuditIdLookup(String shopId) async {
+    final lookup = <String, String>{};
+    Future<void> collect(
+      String path, {
+      required List<String> nameKeys,
+      bool includeVariants = false,
+    }) async {
+      try {
+        final raw = await _apiClient.get(
+          path,
+          queryParameters: const <String, dynamic>{'limit': 200, 'offset': 0},
+        );
+        for (final row in ApiResponseParser.extractList(raw)) {
+          final id = (row['id'] ?? row['_id'] ?? '').toString().trim();
+          String? name;
+          for (final k in nameKeys) {
+            final v = row[k]?.toString().trim();
+            if (v != null && v.isNotEmpty) {
+              name = v;
+              break;
+            }
+          }
+          if (id.isNotEmpty && name != null) {
+            lookup[id] = name;
+            lookup[id.toLowerCase()] = name;
+          }
+          if (includeVariants && row['variants'] is List) {
+            for (final rv in (row['variants'] as List).whereType<Map>()) {
+              final vid = (rv['id'] ?? rv['variant_id'] ?? '').toString().trim();
+              final vName = (rv['name'] ?? rv['variant_name'] ?? '').toString().trim();
+              if (vid.isNotEmpty && vName.isNotEmpty) {
+                lookup[vid] = vName;
+                lookup[vid.toLowerCase()] = vName;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore individual lookup errors (e.g. role-restricted endpoints).
+      }
+    }
+
+    await Future.wait([
+      collect(
+        ApiEndpoints.customFieldDefinitionsByShop(shopId),
+        nameKeys: const ['label_name', 'label', 'name'],
+      ),
+      collect(
+        ApiEndpoints.productsByShop(shopId),
+        nameKeys: const ['name', 'product_name'],
+        includeVariants: true,
+      ),
+      collect(
+        ApiEndpoints.customersByShop(shopId),
+        nameKeys: const ['name', 'full_name', 'customer_name'],
+      ),
+      collect(
+        ApiEndpoints.suppliersByShop(shopId),
+        nameKeys: const ['name', 'supplier_name'],
+      ),
+      collect(
+        ApiEndpoints.employeesByShop(shopId),
+        nameKeys: const ['name', 'full_name', 'email'],
+      ),
+    ]);
+
+    return lookup;
   }
 }

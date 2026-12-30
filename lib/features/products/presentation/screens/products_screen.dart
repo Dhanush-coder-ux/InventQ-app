@@ -55,7 +55,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       }
     });
     ToastService.show(
-      ok ? 'Selected products deleted successfully' : (ref.read(productActionControllerProvider).errorMessage ?? 'Bulk delete failed'),
+      ok
+          ? 'Selected products deleted successfully'
+          : (ref.read(productActionControllerProvider).errorMessage ??
+                'Bulk delete failed'),
       type: ok ? ToastType.success : ToastType.error,
     );
   }
@@ -106,7 +109,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Product'),
-        content: Text('Are you sure you want to delete "${product.name}"? This action cannot be undone.'),
+        content: Text(
+          'Are you sure you want to delete "${product.name}"? This action cannot be undone.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -121,7 +126,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   .deleteProduct(product.id);
               if (mounted) {
                 ToastService.show(
-                  success ? 'Product deleted successfully' : 'Failed to delete product',
+                  success
+                      ? 'Product deleted successfully'
+                      : 'Failed to delete product',
                   type: success ? ToastType.success : ToastType.error,
                 );
               }
@@ -163,49 +170,54 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             tooltip: 'Filter Products',
             onPressed: () => _openFilterSheet(categories, brands),
           ),
-          if (isDemo) IconButton(
-            icon: Icon(
-              _selectionMode
-                  ? Icons.close_rounded
-                  : Icons.checklist_rtl_rounded,
+          if (isDemo)
+            IconButton(
+              icon: Icon(
+                _selectionMode
+                    ? Icons.close_rounded
+                    : Icons.checklist_rtl_rounded,
+              ),
+              tooltip: _selectionMode ? 'Cancel Selection' : 'Bulk Select',
+              onPressed: () => setState(() {
+                _selectionMode = !_selectionMode;
+                if (!_selectionMode) _selectedIds.clear();
+              }),
             ),
-            tooltip: _selectionMode ? 'Cancel Selection' : 'Bulk Select',
-            onPressed: () => setState(() {
-              _selectionMode = !_selectionMode;
-              if (!_selectionMode) _selectedIds.clear();
-            }),
-          ),
           PopupMenuButton<String>(
             tooltip: 'More Actions',
             onSelected: (value) {
-              if (value == 'export') {
-                if (isDemo) {
-                  ProductExportSheet.show(
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                if (value == 'export') {
+                  if (isDemo) {
+                    ProductExportSheet.show(
+                      context,
+                      activeFilter: filter,
+                      visibleProducts: productsAsync.valueOrNull ?? const [],
+                    );
+                  } else {
+                    BackendExportSheet.show(
+                      context,
+                      servicePath: '/inventory',
+                      title: 'Export Products',
+                      filters: {
+                        if (filter.query.trim().isNotEmpty)
+                          'search': filter.query.trim(),
+                        if (filter.categoryId != null &&
+                            filter.categoryId!.isNotEmpty)
+                          'category': filter.categoryId,
+                        if (filter.brand != null && filter.brand!.isNotEmpty)
+                          'brand': filter.brand,
+                      },
+                    );
+                  }
+                } else if (value == 'import') {
+                  ExcelImportSheet.show(
                     context,
-                    activeFilter: filter,
-                    visibleProducts: productsAsync.valueOrNull ?? const [],
-                  );
-                } else {
-                  BackendExportSheet.show(
-                    context,
-                    servicePath: '/inventory',
-                    title: 'Export Products',
-                    filters: {
-                      if (filter.query.trim().isNotEmpty)
-                        'search': filter.query.trim(),
-                      if (filter.categoryId != null && filter.categoryId!.isNotEmpty)
-                        'category': filter.categoryId,
-                      if (filter.brand != null && filter.brand!.isNotEmpty)
-                        'brand': filter.brand,
-                    },
+                    entityType: ImportEntityType.products,
                   );
                 }
-              } else if (value == 'import') {
-                ExcelImportSheet.show(
-                  context,
-                  entityType: ImportEntityType.products,
-                );
-              }
+              });
             },
             itemBuilder: (_) => [
               const PopupMenuItem(
@@ -242,57 +254,98 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       body: Column(
         children: [
           if (!isDemo)
-            ref.watch(productListAnalyticsProvider).when(
-              loading: () => const LinearProgressIndicator(),
-              error: (_, _) => TextButton(
-                onPressed: () => ref.invalidate(productListAnalyticsProvider),
-                child: const Text('Retry product metrics'),
-              ),
-              data: (metrics) {
-                if (metrics == null) return const SizedBox.shrink();
-                final total = analyticsMetric(metrics, 'total_products').toInt();
-                final active = analyticsMetric(metrics, 'active_products').toInt();
-                final tracked = analyticsMetric(metrics, 'tracked_products').toInt();
-                void filterBy({bool inactive = false, bool untracked = false}) {
-                  ref.read(productFilterProvider.notifier).state = filter.copyWith(
-                    inactiveOnly: inactive,
-                    untrackedOnly: untracked,
-                  );
-                }
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Row(
-                    children: [
-                      for (final (title, count, subtitle, icon, action) in [
-                        ('All Products', total, '$active active · ${analyticsMetric(metrics, 'online_products')} online', Icons.inventory_2_outlined, () => filterBy()),
-                        ('Inactive Products', (total - active).clamp(0, total), 'Inactive catalog items', Icons.pause_circle_outline, () => filterBy(inactive: !filter.inactiveOnly)),
-                        ('Stock Not Tracking', (total - tracked).clamp(0, total), '$tracked tracked items', Icons.warning_amber_outlined, () => filterBy(untracked: !filter.untrackedOnly)),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: SizedBox(
-                            width: 140,
-                            child: StatCard(
-                              title: title,
-                              titleMaxLines: 2,
-                              value: '$count',
-                              subtitle: subtitle,
-                              icon: icon,
-                              isSelected: switch (title) {
-                                'Inactive Products' => filter.inactiveOnly,
-                                'Stock Not Tracking' => filter.untrackedOnly,
-                                _ => !filter.inactiveOnly && !filter.untrackedOnly,
-                              },
-                              onTap: action,
-                            ),
-                          ),
-                        ),
-                    ],
+            ref
+                .watch(productListAnalyticsProvider)
+                .when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (_, _) => TextButton(
+                    onPressed: () =>
+                        ref.invalidate(productListAnalyticsProvider),
+                    child: const Text('Retry product metrics'),
                   ),
-                );
-              },
-            ),
+                  data: (metrics) {
+                    if (metrics == null) return const SizedBox.shrink();
+                    final total = analyticsMetric(
+                      metrics,
+                      'total_products',
+                    ).toInt();
+                    final active = analyticsMetric(
+                      metrics,
+                      'active_products',
+                    ).toInt();
+                    final tracked = analyticsMetric(
+                      metrics,
+                      'tracked_products',
+                    ).toInt();
+                    void filterBy({
+                      bool inactive = false,
+                      bool untracked = false,
+                    }) {
+                      ref.read(productFilterProvider.notifier).state = filter
+                          .copyWith(
+                            inactiveOnly: inactive,
+                            untrackedOnly: untracked,
+                          );
+                    }
+
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          for (final (title, count, subtitle, icon, action) in [
+                            (
+                              'All Products',
+                              total,
+                              '$active active · ${analyticsMetric(metrics, 'online_products')} online',
+                              Icons.inventory_2_outlined,
+                              () => filterBy(),
+                            ),
+                            (
+                              'Inactive Products',
+                              (total - active).clamp(0, total),
+                              'Inactive catalog items',
+                              Icons.pause_circle_outline,
+                              () => filterBy(inactive: !filter.inactiveOnly),
+                            ),
+                            (
+                              'Stock Not Tracking',
+                              (total - tracked).clamp(0, total),
+                              '$tracked tracked items',
+                              Icons.warning_amber_outlined,
+                              () => filterBy(untracked: !filter.untrackedOnly),
+                            ),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: SizedBox(
+                                width: 140,
+                                child: StatCard(
+                                  title: title,
+                                  titleMaxLines: 2,
+                                  value: '$count',
+                                  subtitle: subtitle,
+                                  icon: icon,
+                                  isSelected: switch (title) {
+                                    'Inactive Products' => filter.inactiveOnly,
+                                    'Stock Not Tracking' =>
+                                      filter.untrackedOnly,
+                                    _ =>
+                                      !filter.inactiveOnly &&
+                                          !filter.untrackedOnly,
+                                  },
+                                  onTap: action,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
           // Search & Action Header
           Padding(
             padding: const EdgeInsets.symmetric(
@@ -316,7 +369,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         icon: const Icon(Icons.qr_code_scanner, size: 18),
                         onPressed: _openBarcodeScanner,
                       ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
               ),
               onChanged: _onSearchChanged,
             ),
@@ -329,19 +385,28 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               children: [
-                _buildCategoryChip('All', isSelected: filter.categoryId == null, onTap: () {
-                  ref.read(productFilterProvider.notifier).update(
-                        (s) => s.copyWith(clearCategory: true),
-                      );
-                }),
+                _buildCategoryChip(
+                  'All',
+                  isSelected: filter.categoryId == null,
+                  onTap: () {
+                    ref
+                        .read(productFilterProvider.notifier)
+                        .update((s) => s.copyWith(clearCategory: true));
+                  },
+                ),
                 ...categories.map((c) {
                   final isSel = filter.categoryId == c;
                   return _buildCategoryChip(
                     c,
                     isSelected: isSel,
                     onTap: () {
-                      ref.read(productFilterProvider.notifier).update(
-                            (s) => s.copyWith(categoryId: isSel ? null : c, clearCategory: isSel),
+                      ref
+                          .read(productFilterProvider.notifier)
+                          .update(
+                            (s) => s.copyWith(
+                              categoryId: isSel ? null : c,
+                              clearCategory: isSel,
+                            ),
                           );
                     },
                   );
@@ -359,7 +424,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 children: [
                   Text(
                     'Active filters (${filter.activeFilterCount}):',
-                    style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
@@ -368,26 +435,44 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       child: Row(
                         children: [
                           if (filter.inactiveOnly)
-                            _buildFilterPill('Inactive', onClear: () => ref
-                                .read(productFilterProvider.notifier)
-                                .update((s) => s.copyWith(inactiveOnly: false))),
+                            _buildFilterPill(
+                              'Inactive',
+                              onClear: () => ref
+                                  .read(productFilterProvider.notifier)
+                                  .update(
+                                    (s) => s.copyWith(inactiveOnly: false),
+                                  ),
+                            ),
                           if (filter.untrackedOnly)
-                            _buildFilterPill('Untracked', onClear: () => ref
-                                .read(productFilterProvider.notifier)
-                                .update((s) => s.copyWith(untrackedOnly: false))),
+                            _buildFilterPill(
+                              'Untracked',
+                              onClear: () => ref
+                                  .read(productFilterProvider.notifier)
+                                  .update(
+                                    (s) => s.copyWith(untrackedOnly: false),
+                                  ),
+                            ),
                           if (filter.stockStatus != StockFilterStatus.all)
                             _buildFilterPill(
                               filter.stockStatus.name,
                               onClear: () => ref
                                   .read(productFilterProvider.notifier)
-                                  .update((s) => s.copyWith(stockStatus: StockFilterStatus.all)),
+                                  .update(
+                                    (s) => s.copyWith(
+                                      stockStatus: StockFilterStatus.all,
+                                    ),
+                                  ),
                             ),
                           if (filter.trackingType != TrackingFilterType.all)
                             _buildFilterPill(
                               filter.trackingType.name,
                               onClear: () => ref
                                   .read(productFilterProvider.notifier)
-                                  .update((s) => s.copyWith(trackingType: TrackingFilterType.all)),
+                                  .update(
+                                    (s) => s.copyWith(
+                                      trackingType: TrackingFilterType.all,
+                                    ),
+                                  ),
                             ),
                           if (filter.brand != null)
                             _buildFilterPill(
@@ -403,7 +488,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   TextButton(
                     onPressed: () {
                       _searchController.clear();
-                      ref.read(productFilterProvider.notifier).state = const ProductFilter();
+                      ref.read(productFilterProvider.notifier).state =
+                          const ProductFilter();
                     },
                     child: const Text('Reset', style: TextStyle(fontSize: 12)),
                   ),
@@ -455,11 +541,14 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       description: filter.hasActiveFilters
                           ? 'Try adjusting your search or active filters.'
                           : 'Get started by creating your first retail product.',
-                      actionText: filter.hasActiveFilters ? 'Clear Filters' : 'Add Product',
+                      actionText: filter.hasActiveFilters
+                          ? 'Clear Filters'
+                          : 'Add Product',
                       onActionPressed: () {
                         if (filter.hasActiveFilters) {
                           _searchController.clear();
-                          ref.read(productFilterProvider.notifier).state = const ProductFilter();
+                          ref.read(productFilterProvider.notifier).state =
+                              const ProductFilter();
                         } else {
                           context.push('/products/add');
                         }
@@ -480,7 +569,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       80, // bottom padding for FAB
                     ),
                     itemCount: products.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.sm),
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: AppSpacing.sm),
                     itemBuilder: (context, index) {
                       final product = products[index];
                       final isSelected = _selectedIds.contains(product.id);
@@ -496,7 +586,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           }
                         }),
                         onTap: () => context.push('/products/${product.id}'),
-                        onEdit: () => context.push('/products/${product.id}/edit'),
+                        onEdit: () =>
+                            context.push('/products/${product.id}/edit'),
                         onDelete: () => _confirmDelete(product),
                       );
                     },
@@ -510,7 +601,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
-  Widget _buildCategoryChip(String label, {required bool isSelected, required VoidCallback onTap}) {
+  Widget _buildCategoryChip(
+    String label, {
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(right: AppSpacing.xs),
       child: FilterChip(
@@ -528,7 +623,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       padding: const EdgeInsets.only(right: AppSpacing.xxs),
       child: Chip(
         label: Text(label),
-        deleteIcon: const Icon(Icons.close, size: 13, color: AppColors.chipSelectedPrimary),
+        deleteIcon: const Icon(
+          Icons.close,
+          size: 13,
+          color: AppColors.chipSelectedPrimary,
+        ),
         onDeleted: onClear,
         backgroundColor: AppColors.chipSelectedBg,
         side: const BorderSide(color: AppColors.chipSelectedBorder, width: 1.0),

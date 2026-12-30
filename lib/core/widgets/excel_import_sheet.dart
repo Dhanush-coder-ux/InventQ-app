@@ -1,7 +1,7 @@
-import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_app/core/notifications/toast_service.dart';
 import '../../features/customers/data/providers/customer_providers.dart';
 import '../../features/customers/data/repositories/customer_repository.dart';
 import '../../features/inventory/data/providers/inventory_controller.dart';
@@ -14,12 +14,14 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/device_file_ops.dart';
+import '../utils/excel_import_validator.dart';
 import '../utils/spreadsheet_codec.dart';
 
 enum ImportEntityType {
   products(
     title: 'Import Products (Excel / CSV)',
     entityLabel: 'Products',
+    schema: ImportSchemaEntity.product,
     headers: [
       'name',
       'brand',
@@ -34,6 +36,7 @@ enum ImportEntityType {
       'gst',
       'opening_stock',
       'reorder_point',
+      'have_tracking',
     ],
     sampleRow: [
       'Sample Basmati Rice 5kg',
@@ -49,11 +52,13 @@ enum ImportEntityType {
       '5',
       '20',
       '5',
+      'true',
     ],
   ),
   customers(
     title: 'Import Customers (Excel / CSV)',
     entityLabel: 'Customers',
+    schema: ImportSchemaEntity.customer,
     headers: [
       'name',
       'mobile_number',
@@ -84,6 +89,7 @@ enum ImportEntityType {
   suppliers(
     title: 'Import Suppliers (Excel / CSV)',
     entityLabel: 'Suppliers',
+    schema: ImportSchemaEntity.supplier,
     headers: [
       'name',
       'mobile_number',
@@ -110,6 +116,7 @@ enum ImportEntityType {
   inventory(
     title: 'Import Inventory & Stock (Excel / CSV)',
     entityLabel: 'Inventory Items',
+    schema: ImportSchemaEntity.inventory,
     headers: [
       'name',
       'brand',
@@ -122,6 +129,7 @@ enum ImportEntityType {
       'offline_rop',
       'gst_percent',
       'storage_location',
+      'have_tracking',
     ],
     sampleRow: [
       'Sample Basmati Rice 5kg',
@@ -135,23 +143,28 @@ enum ImportEntityType {
       '5',
       '5',
       'Rack A1',
+      'true',
     ],
   );
 
   final String title;
   final String entityLabel;
+  final ImportSchemaEntity schema;
   final List<String> headers;
   final List<String> sampleRow;
 
   const ImportEntityType({
     required this.title,
     required this.entityLabel,
+    required this.schema,
     required this.headers,
     required this.sampleRow,
   });
 }
 
-/// Shared Excel / CSV bulk import sheet for Products, Customers, and Suppliers.
+/// Shared Excel / CSV bulk import sheet matching React `ExcelImportModal.tsx`
+/// with live per-row / per-field validation, duplicate detection, error filtering,
+/// inline row editing, error-row removal, and clear backend error reasons.
 class ExcelImportSheet extends ConsumerStatefulWidget {
   final ImportEntityType entityType;
 
@@ -164,6 +177,7 @@ class ExcelImportSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -181,9 +195,24 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
   bool _showPasteBox = false;
   bool _loadingFile = false;
   bool _submitting = false;
+  bool _errorsOnly = false;
   String? _selectedFileName;
   List<Map<String, String>> _parsedRows = const [];
+  List<ImportRowError> _rowErrors = const [];
+  List<String> _existingProductNames = const [];
   String? _errorText;
+
+  bool get _checksDuplicates =>
+      widget.entityType == ImportEntityType.inventory ||
+      widget.entityType == ImportEntityType.products;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_checksDuplicates) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadExistingNames());
+    }
+  }
 
   @override
   void dispose() {
@@ -191,20 +220,67 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
     super.dispose();
   }
 
+  Future<void> _loadExistingNames() async {
+    final nameSet = <String>{};
+    try {
+      final products = await ref.read(productRepositoryProvider).getProducts();
+      for (final p in products) {
+        final n = p.name.trim();
+        if (n.isNotEmpty) nameSet.add(n);
+      }
+    } catch (_) {
+      // Fall through to inventory stock lookup when product catalog lookup fails.
+    }
+    if (widget.entityType == ImportEntityType.inventory) {
+      try {
+        final stockItems = await ref
+            .read(inventoryRepositoryProvider)
+            .getStockItems();
+        for (final s in stockItems) {
+          final n = s.name.trim();
+          if (n.isNotEmpty) nameSet.add(n);
+        }
+      } catch (_) {
+        // Keep client-side validation active even if stock lookup fails.
+      }
+    }
+    if (!mounted || nameSet.isEmpty) return;
+    setState(() {
+      _existingProductNames = nameSet.toList();
+      if (_parsedRows.isNotEmpty) {
+        _rowErrors = ExcelImportValidator.validateAllRows(
+          _parsedRows,
+          widget.entityType.schema,
+          existingProductNames: _existingProductNames,
+        );
+      }
+    });
+  }
+
+  void _revalidate(List<Map<String, String>> rows) {
+    _rowErrors = ExcelImportValidator.validateAllRows(
+      rows,
+      widget.entityType.schema,
+      existingProductNames: _existingProductNames,
+    );
+    if (_rowErrors.isEmpty && _errorsOnly) {
+      _errorsOnly = false;
+    }
+  }
+
   Future<void> _downloadTemplate({required bool asXlsx}) async {
     final ext = asXlsx ? 'xlsx' : 'csv';
     final fileName =
-        'inventq_${widget.entityType.entityLabel.toLowerCase()}_template.$ext';
+        'inventq_${widget.entityType.entityLabel.toLowerCase().replaceAll(' ', '_')}_template.$ext';
     final bytes = asXlsx
         ? SpreadsheetCodec.encodeXlsx(
             widget.entityType.headers,
             [widget.entityType.sampleRow],
             sheetName: '${widget.entityType.entityLabel} Template',
           )
-        : SpreadsheetCodec.encodeCsv(
-            widget.entityType.headers,
-            [widget.entityType.sampleRow],
-          );
+        : SpreadsheetCodec.encodeCsv(widget.entityType.headers, [
+            widget.entityType.sampleRow,
+          ]);
 
     try {
       await DeviceFileOps.shareBytes(
@@ -215,13 +291,9 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
             : 'text/csv',
         subject: '${widget.entityType.entityLabel} Import Template',
       );
-      if (mounted) {
-        ToastService.info('Template ready: $fileName');
-      }
+      if (mounted) ToastService.info('Template ready: $fileName');
     } catch (e) {
-      if (mounted) {
-        ToastService.error('Could not share template: $e');
-      }
+      if (mounted) ToastService.error('Could not share template: $e');
     }
   }
 
@@ -236,17 +308,33 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
         setState(() => _loadingFile = false);
         return;
       }
-      final rows = SpreadsheetCodec.parseSpreadsheet(picked.name, picked.bytes);
+      final rawRows = SpreadsheetCodec.parseSpreadsheet(
+        picked.name,
+        picked.bytes,
+      );
+      final normalized = ExcelImportValidator.normalizeRows(
+        rawRows,
+        widget.entityType.schema,
+      );
       setState(() {
         _selectedFileName = picked.name;
-        _parsedRows = rows;
-        _errorText = rows.isEmpty
-            ? 'No data rows found in "${picked.name}". Include a header row + at least one data row.'
-            : null;
+        _parsedRows = normalized;
+        _errorsOnly = false;
+        if (normalized.isEmpty) {
+          _rowErrors = const [];
+          _errorText =
+              'No data rows found in "${picked.name}". Include a header row + at least one data row.';
+        } else {
+          _errorText = null;
+          _revalidate(normalized);
+        }
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _errorText = 'Failed to parse file: $e');
+        setState(
+          () => _errorText =
+              'Failed to parse file. Please use the provided sample template. (${ExcelImportValidator.extractErrorMessage(e)})',
+        );
       }
     } finally {
       if (mounted) setState(() => _loadingFile = false);
@@ -258,27 +346,91 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
     if (trimmed.isEmpty) {
       setState(() {
         _parsedRows = const [];
+        _rowErrors = const [];
         _selectedFileName = null;
         _errorText = null;
+        _errorsOnly = false;
       });
       return;
     }
     try {
-      final rows = SpreadsheetCodec.decodeCsv(utf8.encode(trimmed));
+      final rawRows = SpreadsheetCodec.decodeCsv(utf8.encode(trimmed));
+      final normalized = ExcelImportValidator.normalizeRows(
+        rawRows,
+        widget.entityType.schema,
+      );
       setState(() {
         _selectedFileName = 'pasted_data.csv';
-        _parsedRows = rows;
-        _errorText = rows.isEmpty
-            ? 'Need header row + at least one CSV data row.'
-            : null;
+        _parsedRows = normalized;
+        if (normalized.isEmpty) {
+          _rowErrors = const [];
+          _errorText = 'Need header row + at least one CSV data row.';
+        } else {
+          _errorText = null;
+          _revalidate(normalized);
+        }
       });
     } catch (e) {
-      setState(() => _errorText = 'Invalid CSV text: $e');
+      setState(
+        () => _errorText =
+            'Invalid CSV text: ${ExcelImportValidator.extractErrorMessage(e)}',
+      );
     }
   }
 
+  void _deleteRow(String rowIndex) {
+    setState(() {
+      _parsedRows = _parsedRows
+          .where((r) => r['_rowIndex'] != rowIndex)
+          .toList();
+      _revalidate(_parsedRows);
+    });
+  }
+
+  void _removeErrorRows() {
+    final errorIndices = _rowErrors.map((e) => '${e.rowIndex}').toSet();
+    setState(() {
+      _parsedRows = _parsedRows
+          .where((r) => !errorIndices.contains(r['_rowIndex']))
+          .toList();
+      _revalidate(_parsedRows);
+      _errorsOnly = false;
+    });
+  }
+
+  Future<void> _editRow(Map<String, String> row) async {
+    final columns = ExcelImportValidator.columnsFor(widget.entityType.schema);
+    final updated = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => _EditImportRowDialog(row: row, columns: columns),
+    );
+    if (updated == null || !mounted) return;
+    setState(() {
+      _parsedRows = _parsedRows
+          .map((r) => r['_rowIndex'] == row['_rowIndex'] ? updated : r)
+          .toList();
+      _revalidate(_parsedRows);
+    });
+  }
+
   Future<void> _submitImport() async {
-    if (_parsedRows.isEmpty) return;
+    if (_parsedRows.isEmpty || _submitting) return;
+    final errors = ExcelImportValidator.validateAllRows(
+      _parsedRows,
+      widget.entityType.schema,
+      existingProductNames: _existingProductNames,
+    );
+    if (errors.isNotEmpty) {
+      setState(() {
+        _rowErrors = errors;
+        _errorsOnly = true;
+        _errorText =
+            'Fix or remove ${errors.length} row(s) with errors before importing.';
+      });
+      return;
+    }
+
+    var popped = false;
     setState(() {
       _submitting = true;
       _errorText = null;
@@ -290,8 +442,9 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
       final int importedCount;
       switch (widget.entityType) {
         case ImportEntityType.products:
-          importedCount =
-              await ref.read(productRepositoryProvider).bulkImportProducts(rows);
+          importedCount = await ref
+              .read(productRepositoryProvider)
+              .bulkImportProducts(rows);
           ref.invalidate(productsListProvider);
           ref.invalidate(productCategoriesProvider);
           ref.invalidate(productBrandsProvider);
@@ -321,7 +474,9 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
       }
 
       if (!mounted) return;
+      FocusManager.instance.primaryFocus?.unfocus();
       if (Navigator.of(context).canPop()) {
+        popped = true;
         Navigator.of(context).pop();
       }
       final isQueued =
@@ -334,157 +489,575 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _errorText = 'Import failed: $e');
+        final msg = ExcelImportValidator.extractErrorMessage(e);
+        setState(() => _errorText = 'Import failed: $msg');
       }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && !popped) setState(() => _submitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.upload_file_rounded, color: AppColors.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(widget.entityType.title, style: AppTypography.h4),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Expected columns: ${widget.entityType.headers.join(', ')}',
-              style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _downloadTemplate(asXlsx: true),
-                  icon: const Icon(Icons.table_view_outlined, size: 16),
-                  label: const Text('Template (.xlsx)'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _downloadTemplate(asXlsx: false),
-                  icon: const Icon(Icons.description_outlined, size: 16),
-                  label: const Text('Template (.csv)'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: _loadingFile || _submitting ? null : _pickFile,
-                icon: _loadingFile
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.folder_open_rounded),
-                label: Text(
-                  _selectedFileName == null
-                      ? 'Choose .xlsx or .csv File'
-                      : 'Selected: $_selectedFileName',
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => setState(() => _showPasteBox = !_showPasteBox),
-              icon: Icon(
-                _showPasteBox ? Icons.expand_less : Icons.content_paste_rounded,
-                size: 16,
-              ),
-              label: const Text('Or Paste CSV Data'),
-            ),
-            if (_showPasteBox) ...[
-              TextField(
-                controller: _csvPasteCtrl,
-                maxLines: 4,
-                onChanged: _parsePastedCsv,
-                decoration: InputDecoration(
-                  hintText:
-                      '${widget.entityType.headers.join(',')}\n${widget.entityType.sampleRow.join(',')}',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (_errorText != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.errorBg,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                ),
-                child: Text(
-                  _errorText!,
-                  style: AppTypography.bodySmall.copyWith(color: AppColors.error),
-                ),
-              ),
-            ],
-            if (_parsedRows.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLighter,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                ),
-                child: Text(
-                  'Ready to import ${_parsedRows.length} row(s). First entry: ${_parsedRows.first.values.take(3).join(' · ')}',
-                  style: AppTypography.bodySmall.copyWith(
+    final maxH = MediaQuery.of(context).size.height * 0.9;
+    final errorByRow = <int, ImportRowError>{
+      for (final e in _rowErrors) e.rowIndex: e,
+    };
+    final errorCount = _rowErrors.length;
+    final validCount = _parsedRows.length - errorCount;
+    final visibleRows = _errorsOnly
+        ? _parsedRows.where((r) {
+            final idx = int.tryParse(r['_rowIndex'] ?? '') ?? -1;
+            return errorByRow.containsKey(idx);
+          }).toList()
+        : _parsedRows;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxH),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.upload_file_rounded,
                     color: AppColors.primary,
-                    fontWeight: FontWeight.w600,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.entityType.title,
+                      style: AppTypography.h4,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // 4-step indicator matching React ExcelImportModal
+              _buildStepIndicator(
+                currentStep: _submitting
+                    ? 3
+                    : _parsedRows.isNotEmpty
+                    ? 2
+                    : (_showPasteBox || _loadingFile ? 1 : 0),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Columns: ${widget.entityType.headers.join(', ')}',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _downloadTemplate(asXlsx: true),
+                    icon: const Icon(Icons.table_view_outlined, size: 16),
+                    label: const Text('Template (.xlsx)'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _downloadTemplate(asXlsx: false),
+                    icon: const Icon(Icons.description_outlined, size: 16),
+                    label: const Text('Template (.csv)'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: _loadingFile || _submitting ? null : _pickFile,
+                  icon: _loadingFile
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.folder_open_rounded),
+                  label: Text(
+                    _selectedFileName == null
+                        ? 'Choose .xlsx or .csv File'
+                        : 'Selected: $_selectedFileName',
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() => _showPasteBox = !_showPasteBox),
+                icon: Icon(
+                  _showPasteBox
+                      ? Icons.expand_less
+                      : Icons.content_paste_rounded,
+                  size: 16,
+                ),
+                label: const Text('Or Paste CSV Data'),
+              ),
+              if (_showPasteBox) ...[
+                TextField(
+                  controller: _csvPasteCtrl,
+                  maxLines: 4,
+                  onChanged: _parsePastedCsv,
+                  decoration: InputDecoration(
+                    hintText:
+                        '${widget.entityType.headers.join(',')}\n${widget.entityType.sampleRow.join(',')}',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_errorText != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.errorBg,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    border: Border.all(
+                      color: AppColors.error.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: AppColors.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _errorText!,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_parsedRows.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                // Summary & filter bar matching React ExcelImportModal
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ChoiceChip(
+                      label: Text('All (${_parsedRows.length})'),
+                      selected: !_errorsOnly,
+                      onSelected: (_) => setState(() => _errorsOnly = false),
+                    ),
+                    ChoiceChip(
+                      label: Text('Errors Only ($errorCount)'),
+                      selected: _errorsOnly,
+                      onSelected: (_) => setState(() => _errorsOnly = true),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.successBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$validCount valid',
+                        style: AppTypography.captionBold.copyWith(
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ),
+                    if (errorCount > 0) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.errorBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$errorCount errors',
+                          style: AppTypography.captionBold.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: _removeErrorRows,
+                        icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                        label: const Text('Remove Errors'),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // Scrollable preview cards with exact per-row error reasons
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: visibleRows.isEmpty
+                      ? Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.successBg.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusSm,
+                            ),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Center(
+                            child: Text(
+                              'No rows with errors remaining!',
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppColors.success,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: visibleRows.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (_, idx) {
+                            final row = visibleRows[idx];
+                            final rowIdxStr = row['_rowIndex'] ?? '${idx + 2}';
+                            final rowIdx = int.tryParse(rowIdxStr) ?? -1;
+                            final rowErr = errorByRow[rowIdx];
+                            final hasErr = rowErr != null;
+                            final displayName = (row['name'] ?? '').isNotEmpty
+                                ? row['name']!
+                                : 'Row #$rowIdxStr';
+
+                            final subtitleParts = <String>[
+                              if ((row['stocks'] ?? '').isNotEmpty)
+                                'Qty: ${row['stocks']}',
+                              if ((row['buy_price'] ?? '').isNotEmpty)
+                                'Buy: ₹${row['buy_price']}',
+                              if ((row['sell_price'] ?? '').isNotEmpty)
+                                'Sell: ₹${row['sell_price']}',
+                              if ((row['mrp'] ?? '').isNotEmpty)
+                                'MRP: ₹${row['mrp']}',
+                              if ((row['mobile_number'] ?? '').isNotEmpty)
+                                row['mobile_number']!,
+                              if ((row['category'] ?? '').isNotEmpty)
+                                row['category']!,
+                            ];
+
+                            return InkWell(
+                              onTap: () => _editRow(row),
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusSm,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: hasErr
+                                      ? AppColors.errorBg.withValues(
+                                          alpha: 0.45,
+                                        )
+                                      : AppColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusSm,
+                                  ),
+                                  border: Border.all(
+                                    color: hasErr
+                                        ? AppColors.error.withValues(alpha: 0.5)
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          '#$rowIdxStr',
+                                          style: AppTypography.captionBold
+                                              .copyWith(
+                                                color: AppColors.textMuted,
+                                              ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Icon(
+                                          hasErr
+                                              ? Icons.warning_amber_rounded
+                                              : Icons.check_circle_outline,
+                                          size: 15,
+                                          color: hasErr
+                                              ? AppColors.error
+                                              : AppColors.success,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            displayName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypography.bodySmall
+                                                .copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          icon: const Icon(
+                                            Icons.edit_outlined,
+                                            size: 16,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                          tooltip: 'Edit Row',
+                                          onPressed: () => _editRow(row),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(),
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 16,
+                                            color: AppColors.error,
+                                          ),
+                                          tooltip: 'Remove Row',
+                                          onPressed: () =>
+                                              _deleteRow(rowIdxStr),
+                                        ),
+                                      ],
+                                    ),
+                                    if (subtitleParts.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        subtitleParts.join(' · '),
+                                        style: AppTypography.caption.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                    if (hasErr) ...[
+                                      const SizedBox(height: 6),
+                                      ...rowErr.errors.values.map(
+                                        (msg) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 2,
+                                          ),
+                                          child: Text(
+                                            '• $msg',
+                                            style: AppTypography.captionBold
+                                                .copyWith(
+                                                  color: AppColors.error,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _parsedRows.isEmpty || _submitting
+                      ? null
+                      : _submitImport,
+                  icon: _submitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.cloud_upload_rounded),
+                  label: Text(
+                    _submitting
+                        ? 'Importing...'
+                        : 'Import ${_parsedRows.length} Row(s)',
                   ),
                 ),
               ),
             ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed:
-                    _parsedRows.isEmpty || _submitting ? null : _submitImport,
-                icon: _submitting
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.cloud_upload_rounded),
-                label: Text(
-                  _submitting
-                      ? 'Importing...'
-                      : 'Import ${_parsedRows.length} Row(s)',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepIndicator({required int currentStep}) {
+    const labels = ['Template', 'Upload', 'Preview', 'Done'];
+    return Row(
+      children: List.generate(labels.length * 2 - 1, (idx) {
+        if (idx.isOdd) {
+          final stepBefore = idx ~/ 2;
+          return Expanded(
+            child: Container(
+              height: 1.5,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              color: stepBefore < currentStep
+                  ? AppColors.primary
+                  : AppColors.border,
+            ),
+          );
+        }
+        final stepIdx = idx ~/ 2;
+        final done = stepIdx < currentStep;
+        final active = stepIdx == currentStep;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: (done || active)
+                    ? AppColors.primary
+                    : AppColors.surfaceSubtle,
+                border: Border.all(
+                  color: (done || active)
+                      ? AppColors.primary
+                      : AppColors.border,
                 ),
+              ),
+              child: Center(
+                child: done
+                    ? const Icon(Icons.check, size: 12, color: Colors.white)
+                    : Text(
+                        '${stepIdx + 1}',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: active ? Colors.white : AppColors.textMuted,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              labels[stepIdx],
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active
+                    ? AppColors.primaryDark
+                    : (done ? AppColors.textSecondary : AppColors.textMuted),
               ),
             ),
           ],
+        );
+      }),
+    );
+  }
+}
+
+class _EditImportRowDialog extends StatefulWidget {
+  final Map<String, String> row;
+  final List<ImportColumnDef> columns;
+
+  const _EditImportRowDialog({required this.row, required this.columns});
+
+  @override
+  State<_EditImportRowDialog> createState() => _EditImportRowDialogState();
+}
+
+class _EditImportRowDialogState extends State<_EditImportRowDialog> {
+  late final Map<String, TextEditingController> _controllers;
+
+  @override
+  void initState() {
+    super.initState();
+    _controllers = <String, TextEditingController>{
+      for (final col in widget.columns)
+        col.key: TextEditingController(text: widget.row[col.key] ?? ''),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rowIdx = widget.row['_rowIndex'] ?? '?';
+    return AlertDialog(
+      title: Text('Fix Row #$rowIdx'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: widget.columns.map((col) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: _controllers[col.key],
+                  keyboardType: col.type == ImportFieldType.number
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: col.required ? '${col.label} *' : col.label,
+                    hintText: col.example.isNotEmpty ? col.example : null,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final next = Map<String, String>.from(widget.row);
+            for (final col in widget.columns) {
+              next[col.key] = _controllers[col.key]!.text.trim();
+            }
+            Navigator.pop(context, next);
+          },
+          child: const Text('Save Row'),
+        ),
+      ],
     );
   }
 }

@@ -50,6 +50,7 @@ class ApiEndpoints {
   static const String employeesSearch = '/employees/search';
 
   // â”€â”€ Products (`inventq-product-service`) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  static const String barcodeGenerate = '/sequences/barcode/generate';
   static const String products = '/products';
   static String productsByShop(String shopId) => '/products/shop/$shopId';
   static String productById(String productId) => '/products/$productId';
@@ -104,6 +105,8 @@ class ApiEndpoints {
   static const String purchases = '/purchases';
   static const String purchasesDraft = '/purchases/draft';
   static String purchasesByShop(String shopId) => '/purchases/shop/$shopId';
+  static String purchasesProjectionByShop(String shopId) =>
+      '/purchases/projection/shop/$shopId';
   static String purchaseById(String purchaseId) => '/purchases/$purchaseId';
   static String purchaseCancel(String purchaseId) =>
       '/purchases/$purchaseId/cancel';
@@ -130,6 +133,8 @@ class ApiEndpoints {
   static String orderStatus(String orderId) => '/orders/$orderId/status';
   static String orderReturnExchangeRequest(String orderId) =>
       '/orders/$orderId/return-exchange-request';
+  static String orderReturnRequestReject(String orderId) =>
+      '/orders/$orderId/return-request/reject';
   static String orderReturn(String orderId) => '/orders/$orderId/return';
   static String orderExchange(String orderId) => '/orders/$orderId/exchange';
   static String orderReturnsExchanges(String orderId) =>

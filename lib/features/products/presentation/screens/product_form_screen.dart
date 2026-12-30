@@ -2,11 +2,17 @@ import 'package:mobile_app/core/notifications/toast_service.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/constants/api_endpoints.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_response_parser.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -67,7 +73,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   DateTime? _offerValidUntil;
   bool _buyPriceTaxInclusive = true;
   bool _trackStock = true;
-  String _notTrackedType = 'UNLIMITED';
+  bool _wasLimitedNonTracked = false;
   bool _visibleOnline = false;
 
   // Dynamic Tracking Modes
@@ -90,6 +96,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   double? _existingOnlineSellingPrice;
   String? _originalName;
+  String _baseName = '';
+  bool _generatingBarcode = false;
   bool _isLoadingInitial = false;
 
   bool get isEdit => widget.productId != null;
@@ -169,6 +177,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     if (product != null && mounted) {
       setState(() {
         _originalName = product.name;
+        final loadedBrand = product.brand.trim();
+        _baseName = (loadedBrand.isNotEmpty &&
+                product.name.startsWith('$loadedBrand '))
+            ? product.name.substring(loadedBrand.length + 1)
+            : product.name;
         _existingOnlineSellingPrice = product.onlineSellingPrice;
         _nameController.text = product.name;
         _brandController.text = product.brand;
@@ -189,7 +202,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         _openingStockController.text =
             (!product.trackStock && (product.notTrackedType ?? '').toUpperCase() == 'LIMITED')
                 ? _fmtNum(product.currentStock)
-                : product.openingStock.toInt().toString();
+                : (!product.trackStock ? '' : product.openingStock.toInt().toString());
         _reorderPointController.text = product.reorderPoint.toInt().toString();
         _maxStockController.text = product.maxStock?.toInt().toString() ?? '';
 
@@ -198,7 +211,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         _selectedGstRate = product.gstRate;
         _buyPriceTaxInclusive = product.buyPriceTaxInclusive;
         _trackStock = product.trackStock;
-        _notTrackedType = (product.notTrackedType ?? 'UNLIMITED').toUpperCase();
+        _wasLimitedNonTracked = product.isLimitedNonTracked;
         _visibleOnline = product.visibleOnline;
 
         _hasVariants = product.hasVariants;
@@ -416,6 +429,97 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     }
   }
 
+  void _onProductNameChanged(String value) {
+    final brand = _brandController.text.trim();
+    _baseName = (brand.isNotEmpty && value.startsWith('$brand '))
+        ? value.substring(brand.length + 1)
+        : value;
+  }
+
+  void _onBrandChanged(String value) {
+    final brand = value.trim();
+    final fullName = brand.isNotEmpty
+        ? '$brand $_baseName'.trim()
+        : _baseName;
+    if (_nameController.text != fullName) {
+      _nameController.value = TextEditingValue(
+        text: fullName,
+        selection: TextSelection.collapsed(offset: fullName.length),
+      );
+    }
+  }
+
+  String _generateLocalUniqueEan13() {
+    final existing = <String>{
+      _barcodeController.text.trim(),
+      ..._variants.map((v) => (v.barcode ?? '').trim()),
+    };
+    final products = ref.read(productsListProvider).valueOrNull ?? const [];
+    for (final p in products) {
+      if (p.barcode.trim().isNotEmpty) existing.add(p.barcode.trim());
+      for (final v in p.variants) {
+        if ((v.barcode ?? '').trim().isNotEmpty) existing.add(v.barcode!.trim());
+      }
+    }
+    final rng = math.Random.secure();
+    for (var attempt = 0; attempt < 50; attempt++) {
+      final base12 = List.generate(12, (_) => rng.nextInt(10)).join();
+      var sum = 0;
+      for (var i = 0; i < 12; i++) {
+        final d = int.parse(base12[i]);
+        sum += i.isEven ? d : d * 3;
+      }
+      final check = (10 - (sum % 10)) % 10;
+      final candidate = '$base12$check';
+      if (!existing.contains(candidate)) return candidate;
+    }
+    return DateTime.now().millisecondsSinceEpoch.toString().padLeft(13, '0').substring(0, 13);
+  }
+
+  Future<void> _generateBarcode() async {
+    if (_generatingBarcode) return;
+    setState(() => _generatingBarcode = true);
+    try {
+      String generated;
+      bool checkedUnique = false;
+      final isLive = ref.read(appDataModeProvider) == DataSourceMode.live;
+      final shopId = ref.read(authControllerProvider).currentShop?.id.trim() ?? '';
+      if (isLive && shopId.isNotEmpty) {
+        final res = await ref.read(apiClientProvider).post(
+          ApiEndpoints.barcodeGenerate,
+          data: <String, dynamic>{'shop_id': shopId, 'count': 1},
+        );
+        final map = ApiResponseParser.extractMap(res);
+        generated = (map?['barcode'] ?? '').toString().trim();
+        checkedUnique = map?['checked_shop_uniqueness'] == true;
+        if (generated.isEmpty) {
+          generated = _generateLocalUniqueEan13();
+        }
+      } else {
+        generated = _generateLocalUniqueEan13();
+        checkedUnique = true;
+      }
+      if (!mounted) return;
+      setState(() {
+        _barcodeController.text = generated;
+        _generatingBarcode = false;
+      });
+      ToastService.success(
+        checkedUnique
+            ? 'Unique barcode generated: $generated'
+            : 'Barcode generated: $generated',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final fallback = _generateLocalUniqueEan13();
+      setState(() {
+        _barcodeController.text = fallback;
+        _generatingBarcode = false;
+      });
+      ToastService.warning('Generated local unique barcode: $fallback');
+    }
+  }
+
   void _scanBarcode() async {
     final code = await BarcodeScannerSheet.show(context);
     if (code != null && code.isNotEmpty) {
@@ -477,10 +581,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           ToastService.error('Cost to make (buy price) is required when purchase tracking is turned off.');
           return;
         }
-        if (_notTrackedType == 'LIMITED') {
+        if (_openingStockController.text.trim().isNotEmpty) {
           final parsedQty = double.tryParse(_openingStockController.text.trim());
           if (parsedQty == null || parsedQty < 0) {
-            ToastService.error('Stock quantity (0 or more) is required for Limited mode.');
+            ToastService.error('Stock quantity must be 0 or more.');
             return;
           }
         }
@@ -490,12 +594,18 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             ToastService.error('Sell price and buy price are required for all variants when purchase tracking is turned off.');
             return;
           }
-          if (_notTrackedType == 'LIMITED' && v.stock < 0) {
-            ToastService.error('Stock quantity (0 or more) is required for all variants when Limited mode is selected.');
+          if (v.stock < 0) {
+            ToastService.error('Variant stock quantity must be 0 or more.');
             return;
           }
         }
       }
+    }
+
+    // MRP is optional; only block if negative (matches React ProductForm.tsx)
+    if (mrp != null && mrp < 0) {
+      ToastService.error('MRP cannot be negative.');
+      return;
     }
 
     // Rule 2 validation: Selling price <= MRP
@@ -503,6 +613,51 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     if (mrpViolation != null) {
       ToastService.warning(mrpViolation);
       return;
+    }
+
+    // Discount validation (matches React V2 & V3)
+    final discPct = double.tryParse(_discountPercentController.text.trim()) ?? 0.0;
+    if (_discountType == 'percent') {
+      if (discPct >= 100) {
+        ToastService.error('Discount cannot be 100% or more.');
+        return;
+      }
+      if (discPct < 0) {
+        ToastService.error('Discount cannot be negative.');
+        return;
+      }
+    }
+
+    // Non-blocking React V5 warning: selling below cost
+    final effectiveFinalPrice = sellingPrice > 0
+        ? (_discountType == 'percent'
+              ? sellingPrice - (sellingPrice * discPct / 100)
+              : sellingPrice -
+                    (double.tryParse(_discountAmountController.text.trim()) ??
+                        0.0))
+        : 0.0;
+    if (costPrice > 0 && sellingPrice > 0 && effectiveFinalPrice < costPrice) {
+      final loss = costPrice - effectiveFinalPrice;
+      ToastService.warning(
+        'Warning: This price is below your cost of ₹${costPrice.toStringAsFixed(2)}. You will lose ₹${loss.toStringAsFixed(2)} on each sale.',
+      );
+    }
+
+    // Non-blocking React V8 warning: expired offer date
+    if (_offerValidUntil != null) {
+      final expEnd = DateTime(
+        _offerValidUntil!.year,
+        _offerValidUntil!.month,
+        _offerValidUntil!.day,
+        23,
+        59,
+        59,
+      );
+      if (expEnd.isBefore(DateTime.now())) {
+        ToastService.warning(
+          'Warning: This offer expired on ${DateFormat('dd MMM yyyy').format(_offerValidUntil!)} and is no longer applied.',
+        );
+      }
     }
 
     // Product Name Duplicate Check (on create or rename)
@@ -670,7 +825,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       discountAmount: !_hasVariants && _discountType == 'price' ? discountAmount : 0.0,
       offerValidUntil: _offerValidUntil,
       trackStock: _trackStock,
-      notTrackedType: _trackStock ? null : _notTrackedType,
+      notTrackedType: _trackStock
+          ? null
+          : ((_hasVariants
+                  ? (_variants.any((v) => v.stock > 0) || _wasLimitedNonTracked)
+                  : (_openingStockController.text.trim().isNotEmpty &&
+                      double.tryParse(_openingStockController.text.trim()) !=
+                          null))
+              ? 'LIMITED'
+              : 'UNLIMITED'),
       openingStock: openingStock,
       currentStock: openingStock,
       reorderPoint: reorderPoint,
@@ -835,6 +998,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   controller: _nameController,
                   label: 'Product Title *',
                   hint: 'e.g. Tata Sampann Organic Turmeric Powder',
+                  onChanged: _onProductNameChanged,
                   validator: (val) {
                     if (val == null || val.trim().length < 2) {
                       return 'Product name is required (min 2 chars)';
@@ -847,6 +1011,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   controller: _brandController,
                   label: 'Brand',
                   hint: 'e.g. Tata Sampann',
+                  onChanged: _onBrandChanged,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
@@ -942,6 +1107,22 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.info_outline, size: 13, color: AppColors.textSecondary),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'SKU will be auto-generated after the product is created.',
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
@@ -956,6 +1137,19 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 18),
                       child: IconButton(
+                        icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.textSecondary),
+                        tooltip: 'Copy Barcode',
+                        onPressed: () {
+                          final code = _barcodeController.text.trim();
+                          if (code.isEmpty) return;
+                          Clipboard.setData(ClipboardData(text: code));
+                          ToastService.info('Barcode copied: $code');
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 18),
+                      child: IconButton(
                         icon: const Icon(Icons.qr_code_scanner, color: AppColors.primary),
                         tooltip: 'Scan Barcode',
                         onPressed: _scanBarcode,
@@ -963,12 +1157,53 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _generatingBarcode ? null : _generateBarcode,
+                    icon: _generatingBarcode
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 16),
+                    label: Text(
+                      _generatingBarcode ? 'Generating...' : 'Generate Barcode',
+                    ),
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 const Divider(),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Enable Tracking Modes:',
-                  style: AppTypography.captionBold.copyWith(color: AppColors.primaryDark),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      'Enable Tracking Modes:',
+                      style: AppTypography.captionBold.copyWith(color: AppColors.primaryDark),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Text(
+                        '${[_trackStock, _batchTracking, _serialTracking].where((e) => e).length} of 3 active',
+                        style: AppTypography.caption.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -979,9 +1214,6 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   activeThumbColor: AppColors.primary,
                   onChanged: (val) => setState(() {
                     _trackStock = val;
-                    if (!val && _notTrackedType.isEmpty) {
-                      _notTrackedType = 'UNLIMITED';
-                    }
                   }),
                 ),
                 if (!_trackStock) ...[
@@ -998,59 +1230,41 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Non-Tracked Stock Mode',
-                            style: TextStyle(
+                          Text(
+                            _openingStockController.text.trim().isNotEmpty
+                                ? 'Limited Stock Mode (No Purchase Needed)'
+                                : 'Unlimited Stock Mode (No Purchase Needed)',
+                            style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              ChoiceChip(
-                                label: const Text('Unlimited'),
-                                selected: _notTrackedType == 'UNLIMITED',
-                                onSelected: (_) => setState(
-                                  () => _notTrackedType = 'UNLIMITED',
-                                ),
-                              ),
-                              ChoiceChip(
-                                label: const Text('Limited'),
-                                selected: _notTrackedType == 'LIMITED',
-                                onSelected: (_) => setState(
-                                  () => _notTrackedType = 'LIMITED',
-                                ),
-                              ),
-                            ],
-                          ),
                           const SizedBox(height: 6),
                           Text(
-                            _notTrackedType == 'LIMITED'
-                                ? 'Fixed available quantity — enter stock quantity below (or per variant).'
-                                : 'Always available — no stock quantity limit.',
+                            _openingStockController.text.trim().isNotEmpty
+                                ? 'Billing stops when this quantity is sold. Movements are tracked.'
+                                : 'Leave Stock Quantity empty to sell without a limit, or enter a quantity to limit stock.',
                             style: const TextStyle(
                               fontSize: 11,
                               color: AppColors.textSecondary,
                             ),
                           ),
-                          if (_notTrackedType == 'LIMITED' && !_hasVariants) ...[
+                          if (!_hasVariants) ...[
                             const SizedBox(height: 10),
                             AppTextField(
                               controller: _openingStockController,
-                              label: 'Available Quantity *',
-                              hint: 'e.g. 25',
+                              label: 'Stock Quantity (Optional)',
+                              hint: 'Leave empty for unlimited',
                               keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true,
                               ),
+                              onChanged: (_) => setState(() {}),
                               validator: (v) {
                                 if (!_trackStock &&
-                                    _notTrackedType == 'LIMITED' &&
-                                    !_hasVariants) {
-                                  final parsed = double.tryParse(v?.trim() ?? '');
+                                    !_hasVariants &&
+                                    (v ?? '').trim().isNotEmpty) {
+                                  final parsed = double.tryParse(v!.trim());
                                   if (parsed == null || parsed < 0) {
                                     return 'Enter a valid quantity (0 or more)';
                                   }
@@ -1058,6 +1272,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                 return null;
                               },
                             ),
+                            if (_openingStockController.text.trim().isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              AppTextField(
+                                controller: _reorderPointController,
+                                label: 'Reorder Point (default 1)',
+                                hint: '1',
+                                keyboardType: TextInputType.number,
+                              ),
+                            ],
                           ],
                         ],
                       ),
@@ -1106,10 +1329,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 children: [
                   VariantManagerView(
                     baseSku: _skuController.text,
-                    defaultSellingPrice: 0,
-                    defaultCostPrice: 0,
+                    defaultSellingPrice: currentSp,
+                    defaultCostPrice: currentCost,
+                    defaultMrp: currentMrp,
                     trackStock: _trackStock,
-                    showOpeningStock: !_trackStock && _notTrackedType == 'LIMITED',
+                    showOpeningStock: !_trackStock,
                     initialVariants: _variants,
                     onVariantsChanged: (v) => setState(() => _variants = v),
                   ),
@@ -1195,16 +1419,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 ],
                 Row(
                   children: [
-                    if (!_hasVariants) ...[
+                    if (!_hasVariants && !_trackStock) ...[
                       Expanded(
                         child: AppTextField(
                           controller: _costPriceController,
-                          label: _trackStock
-                              ? 'Buy / Cost Price (₹)'
-                              : 'Cost to Make / Buy Price (₹) *',
-                          hint: _trackStock
-                              ? 'Vendor purchase cost'
-                              : 'Required recipe/unit cost',
+                          label: 'Cost to Make (Buy Price) *',
+                          hint: 'Required recipe/unit cost',
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           validator: (val) {
                             final cp = double.tryParse((val ?? '').trim());
@@ -1319,15 +1539,84 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       ),
                     ],
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Buy Price is GST-Inclusive', style: TextStyle(fontSize: 14)),
-                    subtitle: const Text('Extract pre-tax base cost for margin calculation',
-                        style: TextStyle(fontSize: 11)),
-                    value: _buyPriceTaxInclusive,
-                    activeThumbColor: AppColors.primary,
-                    onChanged: (val) => setState(() => _buyPriceTaxInclusive = val),
-                  ),
+                  if (!_trackStock) ...[
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Buy Price is GST-Inclusive', style: TextStyle(fontSize: 14)),
+                      subtitle: const Text('Extract pre-tax base cost for margin calculation',
+                          style: TextStyle(fontSize: 11)),
+                      value: _buyPriceTaxInclusive,
+                      activeThumbColor: AppColors.primary,
+                      onChanged: (val) => setState(() => _buyPriceTaxInclusive = val),
+                    ),
+                    if (currentCost > 0 && _selectedGstRate > 0) ...[
+                      Builder(
+                        builder: (_) {
+                          final gstRate = _selectedGstRate;
+                          final baseCost = _buyPriceTaxInclusive
+                              ? currentCost / (1 + gstRate / 100)
+                              : currentCost;
+                          final gstAmt = _buyPriceTaxInclusive
+                              ? currentCost - baseCost
+                              : currentCost * (gstRate / 100);
+                          final totalCost = _buyPriceTaxInclusive
+                              ? currentCost
+                              : currentCost + gstAmt;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLighter,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: AppColors.primaryLight),
+                            ),
+                            child: Text(
+                              _buyPriceTaxInclusive
+                                  ? '₹${totalCost.toStringAsFixed(2)} incl. GST (₹${baseCost.toStringAsFixed(2)} base + ₹${gstAmt.toStringAsFixed(2)} GST ${gstRate.toStringAsFixed(0)}%)'
+                                  : '₹${baseCost.toStringAsFixed(2)} + ₹${gstAmt.toStringAsFixed(2)} GST (${gstRate.toStringAsFixed(0)}%) = ₹${totalCost.toStringAsFixed(2)} total cost',
+                              style: AppTypography.captionBold.copyWith(
+                                color: AppColors.primaryDark,
+                                fontSize: 11,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ] else ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.info_outline, size: 15, color: Color(0xFFB45309)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              currentMrp != null && currentMrp > 0 && currentSp <= 0
+                                  ? 'Waiting for your first purchase. Once priced, the saving against MRP ₹${currentMrp.toStringAsFixed(2)} will show automatically.'
+                                  : (currentMrp != null && currentMrp > 0 && currentSp > currentMrp)
+                                      ? 'Selling price (₹${currentSp.toStringAsFixed(2)}) cannot exceed MRP (₹${currentMrp.toStringAsFixed(2)}).'
+                                      : 'Price comes from purchase entries so your costs stay accurate automatically. Toggle off purchase tracking for made-to-order items to set cost here.',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF92400E),
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   const SizedBox(height: AppSpacing.xs),
                   // Live interactive pricing breakdown card
                   PricingCalculatorCard(
@@ -1519,7 +1808,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               title: _hasVariants ? 'Digital Storefront Visibility' : '5. Inventory Thresholds & Visibility',
               icon: Icons.inventory_outlined,
               children: [
-                if (!_hasVariants) ...[
+                if (!_hasVariants && _trackStock) ...[
                   Row(
                     children: [
                       Expanded(
@@ -1574,26 +1863,35 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 ),
               ],
             ),
-            if (applicableCfDefs.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              _buildSectionCard(
-                title: '6. Custom Product Attributes (${applicableCfDefs.length})',
-                icon: Icons.tune_outlined,
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        await context.push('/settings/custom-fields');
-                        if (mounted) {
-                          await _loadCustomFieldDefinitions();
-                        }
-                      },
-                      icon: const Icon(Icons.settings_outlined, size: 16),
-                      label: const Text('Manage Fields'),
+            const SizedBox(height: AppSpacing.md),
+            _buildSectionCard(
+              title: '6. Custom Product Attributes (${applicableCfDefs.length})',
+              icon: Icons.tune_outlined,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await context.push('/settings/custom-fields');
+                      if (mounted) {
+                        await _loadCustomFieldDefinitions();
+                      }
+                    },
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: const Text('Manage Fields'),
+                  ),
+                ),
+                if (applicableCfDefs.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'No custom attributes configured for this category yet.',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
-                  ...applicableCfDefs.map((def) {
+                ...applicableCfDefs.map((def) {
                     final currentVal = _customFieldValues[def.id] ?? def.defaultValue;
                     if (def.type == 'boolean') {
                       return SwitchListTile(
@@ -1680,10 +1978,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         onChanged: (v) => _customFieldValues[def.id] = v,
                       ),
                     );
-                  }),
-                ],
-              ),
-            ],
+                }),
+              ],
+            ),
             const SizedBox(height: 80),
           ],
         ),

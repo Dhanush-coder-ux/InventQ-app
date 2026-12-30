@@ -114,16 +114,16 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
             ),
           ),
 
-          // Accepted Warning Banner + Go to Sales Return
+          // Completed Return/Exchange confirmation banner (matches React workflow)
           if (isAccepted) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.warningBg,
+                color: AppColors.successBg,
                 borderRadius: BorderRadius.circular(AppRadii.card),
                 border: Border.all(
-                  color: AppColors.warning.withValues(alpha: 0.45),
+                  color: AppColors.success.withValues(alpha: 0.45),
                 ),
               ),
               child: Column(
@@ -131,14 +131,18 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.warning_amber_rounded,
-                          color: Color(0xFFB45309)),
+                      const Icon(
+                        Icons.check_circle_outline_rounded,
+                        color: AppColors.success,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Manual Return Execution Required in Sales',
+                          request.isExchangeRequest
+                              ? 'Exchange Processed'
+                              : 'Return Processed & Stock Restored',
                           style: AppTypography.h4.copyWith(
-                            color: const Color(0xFF92400E),
+                            color: AppColors.primaryDark,
                           ),
                         ),
                       ),
@@ -146,17 +150,17 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Accepting this request approves it for the customer, but does NOT automatically restock inventory or issue a refund. Go to Sales > Return for this order to process it.',
+                    'This ${request.isExchangeRequest ? 'exchange' : 'return'} has been recorded on the order and inventory quantities have been updated.',
                     style: AppTypography.bodySmall.copyWith(
-                      color: const Color(0xFF92400E),
+                      color: AppColors.primaryDark,
                     ),
                   ),
                   const SizedBox(height: 10),
                   AppButton(
-                    text: 'Go to Sales Return',
+                    text: 'View Sale Details',
+                    variant: AppButtonVariant.outline,
                     isFullWidth: true,
-                    onPressed: () =>
-                        context.push('/sales/${request.orderId}/return'),
+                    onPressed: () => context.push('/sales/${request.orderId}'),
                   ),
                 ],
               ),
@@ -255,6 +259,13 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
                               'Qty: ${itm.quantity.toStringAsFixed(itm.quantity == itm.quantity.truncateToDouble() ? 0 : 1)} ${itm.unit} • Rate: ${formatOrderCurrency(itm.price)}',
                               style: AppTypography.caption,
                             ),
+                            if (itm.gstPercent > 0)
+                              Text(
+                                'Base: ${formatOrderCurrency(itm.effectiveTaxableAmount)} + GST (${itm.gstPercent == itm.gstPercent.roundToDouble() ? itm.gstPercent.toInt() : itm.gstPercent}%): ${formatOrderCurrency(itm.gstAmount)}',
+                                style: AppTypography.caption.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
                             if (itm.reason != null)
                               Text(
                                 'Reason: ${itm.reason}',
@@ -363,7 +374,9 @@ class _ReturnRequestDetailBody extends ConsumerWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: AppButton(
-                        text: 'Accept Return',
+                        text: request.isExchangeRequest
+                            ? 'Accept Exchange'
+                            : 'Accept Return',
                         onPressed: () =>
                             ReturnRequestDecisions.showAcceptDialog(
                           context: context,

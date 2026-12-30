@@ -434,12 +434,50 @@ class _VariantManagerViewState extends State<VariantManagerView> {
             children: [
               Expanded(
                 child: TextFormField(
+                  initialValue: v.sku,
+                  decoration: const InputDecoration(
+                    labelText: 'Variant SKU',
+                    hintText: 'Unique SKU',
+                  ),
+                  onChanged: (val) =>
+                      _updateVariant(index, v.copyWith(sku: val.trim())),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: TextFormField(
+                  initialValue: v.barcode ?? '',
+                  decoration: const InputDecoration(
+                    labelText: 'Variant Barcode',
+                    hintText: 'Optional EAN/UPC',
+                  ),
+                  onChanged: (val) =>
+                      _updateVariant(index, v.copyWith(barcode: val.trim())),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
                   initialValue: isExisting ? sellingPrice : null,
                   decoration: InputDecoration(
                     labelText: 'Sell Price (₹)',
                     hintText: isExisting ? null : sellingPrice,
                   ),
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: (val) {
+                    final d = double.tryParse((val ?? '').trim());
+                    if (!widget.trackStock && (d == null || d <= 0)) {
+                      return 'Required > 0';
+                    }
+                    if (v.mrp != null && v.mrp! > 0 && d != null && d > v.mrp!) {
+                      return '≤ MRP';
+                    }
+                    return null;
+                  },
                   onChanged: (val) {
                     final d = double.tryParse(val) ?? v.sellingPrice;
                     _updateVariant(index, v.copyWith(sellingPrice: d));
@@ -520,6 +558,67 @@ class _VariantManagerViewState extends State<VariantManagerView> {
               ],
             ],
           ),
+          const SizedBox(height: AppSpacing.xs),
+          if (isExisting && (!widget.trackStock || v.stock > 0)) ...[
+            Row(
+              children: [
+                const Icon(
+                  Icons.toggle_on_outlined,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Active',
+                    style: AppTypography.captionBold,
+                  ),
+                ),
+                Switch.adaptive(
+                  value: v.isActive,
+                  activeTrackColor: AppColors.primary,
+                  onChanged: (val) {
+                    if (!val && widget.trackStock && v.stock > 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Cannot deactivate variant while stock is ${v.stock.toInt()}. Stock must be 0 first.',
+                          ),
+                          backgroundColor: AppColors.error,
+                        ),
+                      );
+                      return;
+                    }
+                    _updateVariant(index, v.copyWith(isActive: val));
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+          ],
+          if (!isExisting || !widget.trackStock || v.stock > 0)
+            Row(
+              children: [
+                const Icon(
+                  Icons.storefront_outlined,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Visible on Digital Store',
+                    style: AppTypography.captionBold,
+                  ),
+                ),
+                Switch.adaptive(
+                  value: v.visibleOnline,
+                  activeTrackColor: AppColors.primary,
+                  onChanged: (val) =>
+                      _updateVariant(index, v.copyWith(visibleOnline: val)),
+                ),
+              ],
+            ),
         ],
       ),
     );

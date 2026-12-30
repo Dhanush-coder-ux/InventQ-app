@@ -11,6 +11,7 @@ class ProductDtoMapper {
     Map<String, dynamic> raw, {
     Map<String, String> categoryNamesById = const {},
     Map<String, String> unitNamesById = const {},
+    Map<String, List<ProductSubUnitModel>> unitSubUnitsByCode = const {},
     List<StockMovementModel> stockMovements = const [],
     List<PurchaseHistoryItem> purchaseHistory = const [],
     Map<String, String> customFieldValues = const {},
@@ -24,6 +25,7 @@ class ProductDtoMapper {
     );
 
     final id = _firstNonEmpty([raw['id'], raw['_id'], raw['product_id']]) ?? '';
+    final uiId = _firstNonEmpty([raw['ui_id'], raw['uiId']]);
     final name =
         _firstNonEmpty([raw['name'], raw['product_name']]) ?? 'Unnamed Product';
     final brand = _firstNonEmpty([raw['brand']]) ?? 'Generic';
@@ -80,8 +82,27 @@ class ProductDtoMapper {
     );
     final costPrice = suppliedCost ?? 0.0;
 
+    final firstVariantGst = variantsRaw.isNotEmpty
+        ? _toDoubleOrNull(
+            variantsRaw
+                .map(
+                  (v) =>
+                      v['gst_percent'] ??
+                      v['gst_rate'] ??
+                      _asMap(v['pricing_infos'])['gst_percent'] ??
+                      v['gst'],
+                )
+                .firstWhere((val) => val != null, orElse: () => null),
+          )
+        : null;
     final gstRate =
         _toDoubleOrNull(raw['gst_percent']) ??
+        _toDoubleOrNull(raw['gst_rate']) ??
+        _toDoubleOrNull(inventory['gst_percent']) ??
+        _toDoubleOrNull(inventory['gst_rate']) ??
+        _toDoubleOrNull(_asMap(raw['pricing_infos'])['gst_percent']) ??
+        _toDoubleOrNull(_asMap(raw['pricing_infos'])['gst_rate']) ??
+        firstVariantGst ??
         _parseGst(raw['gst'] ?? _asMap(raw['pricing_infos'])['gst'] ?? '0%');
 
     final rawDiscountType = (raw['discount_type'] ?? '')
@@ -99,6 +120,9 @@ class ProductDtoMapper {
       fallbackMrp: mrp,
       fallbackSell: sellingPrice,
       fallbackCost: suppliedCost,
+      fallbackVisibleOnline: raw['is_online'] is bool
+          ? raw['is_online'] as bool
+          : raw['visible_online'] == true,
     );
     final batches = _parseBatches(
       inventory['batches'] ?? raw['batches'],
@@ -119,7 +143,10 @@ class ProductDtoMapper {
         _toBool(raw['have_tracking'] ?? raw['track_stock']) ?? true;
 
     final currentStock = invItems.isEmpty
-        ? (_toDoubleOrNull(raw['stock_qty'] ?? raw['stocks'] ?? raw['quantity']) ?? 0.0)
+        ? (_toDoubleOrNull(
+                raw['stock_qty'] ?? raw['stocks'] ?? raw['quantity'],
+              ) ??
+              0.0)
         : invItems.fold<double>(
             0.0,
             (sum, e) =>
@@ -141,12 +168,18 @@ class ProductDtoMapper {
       raw['storage_location'],
     ]);
 
-    final bool visibleOnline;
+    final bool baseVisibleOnline;
     if (raw['is_online'] is bool) {
-      visibleOnline = raw['is_online'] as bool;
+      baseVisibleOnline = raw['is_online'] as bool;
     } else {
-      visibleOnline = raw['visible_online'] == true;
+      baseVisibleOnline = raw['visible_online'] == true;
     }
+    final visibleOnline =
+        baseVisibleOnline ||
+        (hasVariants && variants.any((v) => v.visibleOnline));
+    final onlineBatches = raw['online_batches'] is List
+        ? (raw['online_batches'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
 
     final imageSet = <String>{};
     void addImageSource(dynamic src) {
@@ -154,6 +187,12 @@ class ProductDtoMapper {
       if (src is List) {
         for (final item in src) {
           addImageSource(item);
+        }
+        return;
+      }
+      if (src is Map) {
+        for (final key in ['url', 'image_url', 'path', 'src', 'location']) {
+          if (src[key] != null) addImageSource(src[key]);
         }
         return;
       }
@@ -182,26 +221,47 @@ class ProductDtoMapper {
       }
     }
 
+    final datasMap = _asMap(raw['datas']);
+    final addInfosMap = _asMap(raw['additional_infos']);
     for (final src in [
       raw['image_urls'],
       raw['images'],
       raw['image_url'],
       raw['image'],
       raw['image_paths'],
+      datasMap['image_urls'],
+      datasMap['images'],
+      datasMap['image_url'],
+      datasMap['image'],
+      addInfosMap['image_urls'],
+      addInfosMap['images'],
+      addInfosMap['image_url'],
+      addInfosMap['image'],
+      inventory['image_urls'],
+      inventory['images'],
+      inventory['image_url'],
+      inventory['image'],
     ]) {
       addImageSource(src);
+    }
+    for (final v in variantsRaw) {
+      addImageSource(v['image_urls']);
+      addImageSource(v['image_url']);
+      addImageSource(v['images']);
+      addImageSource(v['image']);
     }
 
     final createdAt = _toDateTimeOrNull(raw['created_at']) ?? DateTime.now();
     final updatedAt = _toDateTimeOrNull(raw['updated_at']) ?? createdAt;
 
-    final rawGstType = (inventory['gst_type'] ??
-            raw['gst_type'] ??
-            _asMap(raw['pricing_infos'])['gst_type'] ??
-            '')
-        .toString()
-        .trim()
-        .toUpperCase();
+    final rawGstType =
+        (inventory['gst_type'] ??
+                raw['gst_type'] ??
+                _asMap(raw['pricing_infos'])['gst_type'] ??
+                '')
+            .toString()
+            .trim()
+            .toUpperCase();
     final buyPriceTaxInclusive =
         _toBool(
           inventory['buy_price_tax_inclusive'] ??
@@ -214,6 +274,7 @@ class ProductDtoMapper {
 
     return ProductModel(
       id: id,
+      uiId: uiId,
       name: name,
       brand: brand,
       categoryId: categoryCode,
@@ -239,18 +300,24 @@ class ProductDtoMapper {
       notTrackedType: trackStock
           ? null
           : ((raw['not_tracked_type']?.toString().trim().isNotEmpty ?? false)
-              ? raw['not_tracked_type'].toString().trim().toUpperCase()
-              : 'UNLIMITED'),
+                ? raw['not_tracked_type'].toString().trim().toUpperCase()
+                : 'UNLIMITED'),
       openingStock: openingStock,
       currentStock: currentStock,
       reorderPoint: reorderPoint,
       maxStock: maxStock,
       location: location,
       visibleOnline: visibleOnline,
+      onlineBatches: onlineBatches,
       hasVariants: hasVariants,
       batchTracking: batchTracking,
       serialTracking: serialTracking,
-      subUnits: const [],
+      subUnits: _resolveSubUnits(
+        raw: raw,
+        unitCode: unitCode,
+        unitName: unitName,
+        unitSubUnitsByCode: unitSubUnitsByCode,
+      ),
       variants: variants,
       batches: batches,
       serials: serials,
@@ -261,6 +328,120 @@ class ProductDtoMapper {
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
+  }
+
+  static List<ProductSubUnitModel> _resolveSubUnits({
+    required Map<String, dynamic> raw,
+    required String unitCode,
+    required String unitName,
+    required Map<String, List<ProductSubUnitModel>> unitSubUnitsByCode,
+  }) {
+    final merged = <String, ProductSubUnitModel>{};
+
+    void addEntries(dynamic list) {
+      if (list is! List) return;
+      for (final entry in list) {
+        if (entry is! Map) continue;
+        final name = _firstNonEmpty([
+          entry['sub_unit_code'],
+          entry['name'],
+          entry['short_name'],
+          entry['code'],
+        ]);
+        if (name == null) continue;
+        final rawConversionFactor = entry['conversion_factor'];
+        final rawFactor = _toDoubleOrNull(
+          rawConversionFactor ?? entry['factor'],
+        );
+        if (rawFactor == null || !rawFactor.isFinite || rawFactor <= 0) {
+          continue;
+        }
+        // Backend `conversion_factor` stores sub-units per base unit (e.g.
+        // 1000 for kg -> g, 1000000 for kg -> mg), whereas Flutter Billing
+        // expects base-units per sub-unit (0.001 for g, 0.000001 for mg).
+        final factor = rawConversionFactor != null && rawFactor > 1.0
+            ? 1.0 / rawFactor
+            : rawFactor;
+        final key = name.toLowerCase();
+        merged.putIfAbsent(
+          key,
+          () => ProductSubUnitModel(
+            name: name,
+            shortName: _firstNonEmpty([
+              entry['short_name'],
+              entry['sub_unit_code'],
+              name,
+            ]),
+            factor: factor,
+          ),
+        );
+      }
+    }
+
+    addEntries(_asMap(raw['unit_infos'])['sub_units']);
+    addEntries(raw['sub_units']);
+
+    final catalogMatches =
+        unitSubUnitsByCode[unitCode.trim().toLowerCase()] ??
+        unitSubUnitsByCode[unitName.trim().toLowerCase()] ??
+        const <ProductSubUnitModel>[];
+    for (final su in catalogMatches) {
+      merged.putIfAbsent(su.name.trim().toLowerCase(), () => su);
+    }
+    if (merged.isEmpty) {
+      final norm = unitCode.trim().toLowerCase();
+      final normName = unitName.trim().toLowerCase();
+      final isKg =
+          norm == 'kg' ||
+          norm == 'kgs' ||
+          norm == 'kilogram' ||
+          normName == 'kilogram';
+      final isG =
+          norm == 'g' || norm == 'gm' || norm == 'gram' || normName == 'gram';
+      final isL =
+          norm == 'l' ||
+          norm == 'ltr' ||
+          norm == 'liter' ||
+          norm == 'litre' ||
+          normName == 'liter' ||
+          normName == 'litre';
+      final isM =
+          norm == 'm' ||
+          norm == 'meter' ||
+          norm == 'metre' ||
+          normName == 'meter';
+      if (isKg) {
+        merged['g'] = const ProductSubUnitModel(
+          name: 'g',
+          shortName: 'g',
+          factor: 0.001,
+        );
+        merged['mg'] = const ProductSubUnitModel(
+          name: 'mg',
+          shortName: 'mg',
+          factor: 0.000001,
+        );
+      } else if (isG) {
+        merged['mg'] = const ProductSubUnitModel(
+          name: 'mg',
+          shortName: 'mg',
+          factor: 0.001,
+        );
+      } else if (isL) {
+        merged['ml'] = const ProductSubUnitModel(
+          name: 'ml',
+          shortName: 'ml',
+          factor: 0.001,
+        );
+      } else if (isM) {
+        merged['cm'] = const ProductSubUnitModel(
+          name: 'cm',
+          shortName: 'cm',
+          factor: 0.01,
+        );
+      }
+    }
+    return merged.values.toList();
   }
 
   /// Builds the flat `ProductCreateRequest` for `POST /products`.
@@ -280,6 +461,7 @@ class ProductDtoMapper {
       'description': (p.description ?? '').trim().isEmpty
           ? null
           : p.description!.trim(),
+      if (p.barcode.trim().length >= 4) 'barcode': p.barcode.trim(),
       'mrp': p.mrp,
       'sell_price': p.sellingPrice,
       'gst_percent': p.gstRate,
@@ -325,6 +507,7 @@ class ProductDtoMapper {
       'description': (p.description ?? '').trim().isEmpty
           ? null
           : p.description!.trim(),
+      if (p.barcode.trim().length >= 4) 'barcode': p.barcode.trim(),
       'mrp': p.mrp,
       'sell_price': p.sellingPrice,
       'gst_percent': p.gstRate,
@@ -351,10 +534,15 @@ class ProductDtoMapper {
         'variants': [
           for (final variant in p.variants)
             {
-              if (variant.id.trim().isNotEmpty && !variant.id.startsWith('var-gen-'))
+              if (variant.id.trim().isNotEmpty &&
+                  !variant.id.startsWith('var-gen-'))
                 'id': variant.id,
               'name': variant.displayName,
               'attributes': variant.attributes,
+              if (variant.sku.trim().length >= 2)
+                'variant_sku': variant.sku.trim(),
+              if ((variant.barcode ?? '').trim().length >= 4)
+                'variant_barcode': variant.barcode!.trim(),
               'sell_price': variant.sellingPrice,
               if (variant.mrp != null) 'mrp': variant.mrp,
               'gst_percent': p.gstRate,
@@ -362,7 +550,9 @@ class ProductDtoMapper {
               'discount_value': p.discountType == 'price'
                   ? p.discountAmount
                   : p.discountPercent,
-              'is_online': p.visibleOnline,
+              'is_online': variant.visibleOnline,
+              if (!p.trackStock || variant.stock > 0)
+                'is_active': variant.isActive,
               'rop': variant.reorderPoint.round(),
               if (!p.trackStock) 'buy_price': variant.costPrice,
               if (!p.trackStock) 'cost_to_make': variant.costPrice,
@@ -382,6 +572,9 @@ class ProductDtoMapper {
     return <String, dynamic>{
       'name': v.displayName,
       'attributes': v.attributes,
+      if (v.sku.trim().length >= 2) 'variant_sku': v.sku.trim(),
+      if ((v.barcode ?? '').trim().length >= 4)
+        'variant_barcode': v.barcode!.trim(),
       'mrp': v.mrp ?? parent.mrp ?? v.sellingPrice,
       'sell_price': v.sellingPrice,
       'gst_percent': parent.gstRate,
@@ -389,7 +582,7 @@ class ProductDtoMapper {
       'discount_value': parent.discountType == 'price'
           ? parent.discountAmount
           : parent.discountPercent,
-      'is_online': parent.visibleOnline,
+      'is_online': v.visibleOnline,
       'is_active': !isTracked,
       'rop': v.reorderPoint.round(),
       if (!isTracked) 'buy_price': v.costPrice,
@@ -471,6 +664,7 @@ class ProductDtoMapper {
     required double? fallbackMrp,
     required double fallbackSell,
     required double? fallbackCost,
+    bool fallbackVisibleOnline = false,
   }) {
     return list.asMap().entries.map((entry) {
       final idx = entry.key;
@@ -488,10 +682,20 @@ class ProductDtoMapper {
       final barcode = _firstNonEmpty([v['variant_barcode'], v['barcode']]);
       final sku = _firstNonEmpty([v['variant_sku'], v['sku'], barcode]) ?? id;
       final stock =
-          _toDoubleOrNull(inv['available_qty'] ?? inv['stock_qty'] ?? v['stock_qty']) ?? 0.0;
+          _toDoubleOrNull(
+            inv['available_qty'] ?? inv['stock_qty'] ?? v['stock_qty'],
+          ) ??
+          0.0;
 
       final suppliedCost =
           _toDoubleOrNull(v['buy_price'] ?? inv['buy_price']) ?? fallbackCost;
+      final vOnlineBatches = v['online_batches'] is List
+          ? (v['online_batches'] as List).map((e) => e.toString()).toList()
+          : const <String>[];
+      final vBatches = _parseBatches(
+        inv['batches'] ?? v['batches'] ?? v['batch_infos'],
+        fallbackCost: suppliedCost ?? 0.0,
+      );
       return ProductVariantModel(
         id: id,
         sku: sku,
@@ -506,6 +710,13 @@ class ProductDtoMapper {
         stock: stock,
         reorderPoint: _toDoubleOrNull(v['rop'] ?? inv['offline_rop']) ?? 1.0,
         isActive: v['is_active'] == true,
+        visibleOnline: (v['is_online'] is bool)
+            ? v['is_online'] as bool
+            : ((v['visible_online'] is bool)
+                  ? v['visible_online'] as bool
+                  : fallbackVisibleOnline),
+        onlineBatches: vOnlineBatches,
+        batches: vBatches,
       );
     }).toList();
   }
@@ -708,6 +919,44 @@ class ProductDtoMapper {
     return DateTime.tryParse(val.toString().trim());
   }
 
+  static String _movementTypeLabel(String raw) {
+    final t = raw.trim().toUpperCase();
+    if (t.contains('STOCK_CREATED') ||
+        t.contains('STOCK CREATED') ||
+        t == 'CREATED') {
+      return 'Stock Added';
+    }
+    if (t.contains('OPENING')) return 'Opening';
+    if (t.contains('PURCHASE_CANCEL')) return 'Purchase Cancel';
+    if (t.contains('PURCHASE_RETURN')) return 'Purchase Return';
+    if (t.contains('PURCHASE_UPDATE') || t.contains('PURCHASE_EDIT')) {
+      return 'Purchase Update';
+    }
+    if (t.contains('PO_PURCHASE') || t.contains('STOCK_UPDATE')) {
+      return 'PO Purchase';
+    }
+    if (t.contains('PURCHASE') || t == 'DIRECT') return 'Purchase';
+    if (t.contains('ONLINE_SALES_RETURN') || t.contains('ONLINE_RETURN')) {
+      return 'Online Sales Return';
+    }
+    if (t.contains('SALES_RETURN') || t.contains('SALE_RETURN')) {
+      return 'Sales Return';
+    }
+    if (t.contains('ONLINE_EXCHANGE')) return 'Online Exchange';
+    if (t.contains('EXCHANGE')) return 'Sales Exchange';
+    if (t.contains('ONLINE_SALES') || t.contains('ONLINE_SALE')) {
+      return 'Online Sales';
+    }
+    if (t.contains('SALES')) return 'Sales';
+    if (t == 'TRANSFER') return 'Transfer';
+    if (t.contains('ADJUSTMENT')) return 'Adjustment';
+    return t
+        .split('_')
+        .where((w) => w.isNotEmpty)
+        .map((w) => w == 'PO' ? 'PO' : '${w[0]}${w.substring(1).toLowerCase()}')
+        .join(' ');
+  }
+
   static String _dateOnly(DateTime dt) => dt.toIso8601String().split('T').first;
 
   /// Parses `GET /stock-movements/shop/{shop_id}?product_id=` records into
@@ -722,20 +971,18 @@ class ProductDtoMapper {
       final pid = _firstNonEmpty([doc['product_id'], doc['inventory_id']]);
       if (productId != null && pid != null && pid != productId) continue;
 
+      final sourceMap = _asMap(doc['source']);
+      final movementMap = _asMap(doc['movement']);
       final sourceType =
-          (doc['source_type'] ??
-                  doc['movement_type'] ??
-                  doc['type'] ??
+          (_firstNonEmpty([
+                    doc['source_type'],
+                    doc['movement_type'],
+                    sourceMap['type'],
+                    doc['type'],
+                  ]) ??
                   'ADJUSTMENT')
-              .toString()
               .toUpperCase();
-      final displayType = sourceType
-          .split('_')
-          .where((w) => w.isNotEmpty)
-          .map(
-            (w) => w == 'PO' ? 'PO' : '${w[0]}${w.substring(1).toLowerCase()}',
-          )
-          .join(' ');
+      final displayType = _movementTypeLabel(sourceType);
 
       final id =
           _firstNonEmpty([doc['id'], doc['stock_movement_id'], doc['_id']]) ??
@@ -745,26 +992,40 @@ class ProductDtoMapper {
           uiId ?? (id.length >= 8 ? id.substring(0, 8).toUpperCase() : id);
       final ts =
           _toDateTimeOrNull(
-            doc['created_at'] ?? doc['adjusted_date'] ?? doc['date'],
+            doc['created_at'] ??
+                movementMap['created_at'] ??
+                doc['adjusted_date'] ??
+                doc['date'],
           ) ??
           DateTime.now();
       final qty =
-          _toDoubleOrNull(doc['change_qty'] ?? doc['qty'] ?? doc['stocks']) ??
+          _toDoubleOrNull(
+            doc['change_qty'] ??
+                movementMap['change_quantity'] ??
+                doc['qty'] ??
+                doc['stocks'],
+          ) ??
           0.0;
       final beforeQty = _toDoubleOrNull(
-        doc['before_qty'] ?? doc['stocks_before'] ?? doc['previous_qty'],
+        doc['before_qty'] ??
+            movementMap['before_quantity'] ??
+            doc['stocks_before'] ??
+            doc['previous_qty'],
       );
       final afterQty =
           _toDoubleOrNull(
-            doc['after_qty'] ?? doc['stocks_after'] ?? doc['new_qty'],
+            doc['after_qty'] ??
+                movementMap['after_quantity'] ??
+                doc['stocks_after'] ??
+                doc['new_qty'],
           ) ??
           (beforeQty != null ? beforeQty + qty : null);
       final variantName = _firstNonEmpty([
         doc['variant_name'],
         doc['variant_label'],
       ]);
-      final sourceCategory = sourceType.contains('PURCHASE') ||
-              sourceType.contains('OPENING')
+      final sourceCategory =
+          sourceType.contains('PURCHASE') || sourceType.contains('OPENING')
           ? 'purchase'
           : sourceType.contains('EXCHANGE')
           ? 'exchange'
@@ -811,14 +1072,25 @@ class ProductDtoMapper {
         continue;
       }
 
+      final purMap = _asMap(p['purchase']);
+      final finMap = _asMap(p['financials']);
+      final tsMap = _asMap(p['timestamps']);
+      final rawPayments = _normalizeCollection(p['payments']);
+      final firstPayment = rawPayments.isNotEmpty ? rawPayments.first : null;
+
       final calcInfos = _asMap(p['calculations'] ?? p['calculation_infos']);
-      final distributeBy = (calcInfos['distribute_by'] ?? 'BY_VALUE')
-          .toString()
-          .toUpperCase();
+      final distributeBy =
+          (purMap['split_type'] ?? calcInfos['distribute_by'] ?? 'BY_VALUE')
+              .toString()
+              .toUpperCase();
       final charges = _asMap(p['charges_infos'] ?? p['charges']);
       final totalCharges =
-          (_toDoubleOrNull(charges['transport_charge']) ?? 0.0) +
-          (_toDoubleOrNull(charges['other_charge']) ?? 0.0);
+          (_toDoubleOrNull(
+                finMap['transport_charge'] ?? charges['transport_charge'],
+              ) ??
+              0.0) +
+          (_toDoubleOrNull(finMap['other_charge'] ?? charges['other_charge']) ??
+              0.0);
 
       final items = _normalizeCollection(p['items'] ?? p['products']);
       var totalQty = 0.0;
@@ -826,13 +1098,22 @@ class ProductDtoMapper {
       for (final it in items) {
         final sInfo = _asMap(it['stocks_infos'] ?? it['stock_infos']);
         final pInfo = _asMap(it['pricing_infos'] ?? it['price_infos']);
+        final qtyObj = _asMap(it['quantity']);
+        final prcObj = _asMap(it['pricing']);
         final q =
             _toDoubleOrNull(
-              sInfo['stocks'] ?? it['stocks'] ?? it['quantity'],
+              qtyObj['ordered'] ??
+                  it['qty'] ??
+                  sInfo['stocks'] ??
+                  it['stocks'] ??
+                  it['quantity'],
             ) ??
             0.0;
         final bp =
-            _toDoubleOrNull(pInfo['buy_price'] ?? it['buy_price']) ?? 0.0;
+            _toDoubleOrNull(
+              prcObj['buy_price'] ?? pInfo['buy_price'] ?? it['buy_price'],
+            ) ??
+            0.0;
         totalQty += q;
         totalSubtotal += q * bp;
       }
@@ -842,28 +1123,45 @@ class ProductDtoMapper {
           _firstNonEmpty([
             p['ui_id'],
             p['po_number'],
+            purMap['invoice_no'],
             p['invoice_no'],
             p['bill_no'],
             if (pid.length >= 8) pid.substring(0, 8).toUpperCase(),
           ]) ??
           pid;
-      final supplierInfos = _asMap(p['supplier_infos'] ?? p['supplier']);
+      final supplierInfos = _asMap(p['supplier'] ?? p['supplier_infos']);
       final vendor =
           _firstNonEmpty([
             supplierInfos['name'],
             supplierInfos['business_name'],
+            supplierInfos['supplier_name'],
             p['supplier_name'],
             p['vendor_name'],
+            purMap['supplier_name'],
           ]) ??
           'Supplier';
       final date =
           _toDateTimeOrNull(
-            p['purchase_date'] ?? p['order_date'] ?? p['created_at'],
+            purMap['invoice_date'] ??
+                p['invoice_date'] ??
+                p['purchase_date'] ??
+                p['order_date'] ??
+                tsMap['created_at'] ??
+                p['created_at'],
           ) ??
           DateTime.now();
 
       for (final it in items) {
+        final prodObj = _asMap(it['product']);
+        final varObj = _asMap(it['variant']);
+        final qtyObj = _asMap(it['quantity']);
+        final prcObj = _asMap(it['pricing']);
+        final sellObj = _asMap(it['selling_prices']);
+        final invObj = _asMap(it['inventory']);
+        final trkObj = _asMap(it['tracking']);
+
         final itPid = _firstNonEmpty([
+          prodObj['id'],
           it['product_id'],
           it['inventory_id'],
           it['id'],
@@ -874,18 +1172,29 @@ class ProductDtoMapper {
         final pInfo = _asMap(it['pricing_infos'] ?? it['price_infos']);
         final qty =
             _toDoubleOrNull(
-              sInfo['stocks'] ?? it['stocks'] ?? it['quantity'],
+              qtyObj['ordered'] ??
+                  it['qty'] ??
+                  sInfo['stocks'] ??
+                  it['stocks'] ??
+                  it['quantity'],
             ) ??
             0.0;
         var baseBuyPrice =
-            _toDoubleOrNull(pInfo['buy_price'] ?? it['buy_price']) ?? 0.0;
+            _toDoubleOrNull(
+              prcObj['buy_price'] ?? pInfo['buy_price'] ?? it['buy_price'],
+            ) ??
+            0.0;
         if (baseBuyPrice <= 0 && qty > 0) {
-          baseBuyPrice = (_toDoubleOrNull(it['total_amount']) ?? 0.0) / qty;
+          baseBuyPrice =
+              (_toDoubleOrNull(prcObj['line_total'] ?? it['total_amount']) ??
+                  0.0) /
+              qty;
         }
         if (baseBuyPrice <= 0) baseBuyPrice = fallbackCost;
 
-        var allocatedPerUnit = 0.0;
-        if (totalCharges > 0) {
+        var allocatedPerUnit =
+            _toDoubleOrNull(prcObj['allocated_additional_charge']) ?? 0.0;
+        if (allocatedPerUnit <= 0 && totalCharges > 0) {
           if (distributeBy.contains('UNIT') && totalQty > 0) {
             allocatedPerUnit = totalCharges / totalQty;
           } else if (distributeBy.contains('EQUAL') && items.isNotEmpty) {
@@ -901,16 +1210,73 @@ class ProductDtoMapper {
         double round2(double v) => (v * 100).round() / 100.0;
         final unitRounded = round2(baseBuyPrice);
         final allocRounded = round2(allocatedPerUnit);
+        final rawInvoiceNo = _firstNonEmpty([
+          purMap['invoice_no'],
+          p['invoice_no'],
+          p['bill_no'],
+          p['invoice_number'],
+        ]);
+        final rawVariant = _firstNonEmpty([
+          varObj['name'],
+          varObj['variant_name'],
+          it['variant_name'],
+        ]);
+        final batchesList = _normalizeCollection(
+          trkObj['batches'] ?? it['batches'],
+        );
+        final firstBatch = batchesList.isNotEmpty ? batchesList.first : null;
+        final rawBatch = _firstNonEmpty([
+          firstBatch?['batch_name'],
+          firstBatch?['name'],
+          it['batch_name'],
+        ]);
+        final rawSellPrice = _toDoubleOrNull(
+          sellObj['offline'] ??
+              it['offline_sell_price'] ??
+              it['sell_price'] ??
+              pInfo['sell_price'],
+        );
+        final rawPaymentMethod = _firstNonEmpty([
+          firstPayment?['payment_method'],
+          p['payment_method'],
+          finMap['payment_status'],
+          p['payment_status'],
+        ]);
+        final rawGstType = _firstNonEmpty([
+          purMap['gst_type'],
+          p['gst_type'],
+          it['gst_type'],
+        ]);
+        final rawStatus = (p['status'] ?? '').toString().trim().toUpperCase();
+        final versionLabel = rawStatus == 'EDITED' ? 'EDITED' : 'v1';
+        final currentStockQty = _toDoubleOrNull(
+          invObj['stock_qty'] ?? it['stock_qty'],
+        );
+        final stockAfter =
+            _toDoubleOrNull(it['stock_after'] ?? it['after_qty']) ??
+            currentStockQty;
+
         rows.add(
           PurchaseHistoryItem(
-            id: '$pid-${rows.length}',
+            id: pid,
             poNumber: poNo,
+            invoiceNo: rawInvoiceNo,
             vendorName: vendor,
             date: date,
             unitPrice: unitRounded,
+            sellPrice: rawSellPrice != null && rawSellPrice > 0
+                ? round2(rawSellPrice)
+                : null,
             allocatedCharges: allocRounded,
             landedCost: round2(unitRounded + allocRounded),
             qty: qty,
+            stockAfter: stockAfter,
+            variantName: rawVariant,
+            batchName: rawBatch,
+            paymentMethod: rawPaymentMethod,
+            gstType: rawGstType?.toUpperCase(),
+            version: versionLabel,
+            isReturn: rawStatus.contains('RETURN'),
           ),
         );
       }

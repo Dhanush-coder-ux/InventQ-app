@@ -1292,6 +1292,27 @@ class SettingsDtoMapper {
 
   /// Maps an `inventq-utility-service` activity log record
   /// (`{id, shop_id, actor_id, actor_name, actor_role, service_name, action,
+  static final RegExp _uuidRegex = RegExp(
+    r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',
+    caseSensitive: false,
+  );
+
+  static bool _isUuid(String? s) {
+    if (s == null) return false;
+    final t = s.trim();
+    return t.length == 36 && _uuidRegex.hasMatch(t);
+  }
+
+  static String _replaceUuidsInText(String text, Map<String, String> idLookup) {
+    if (text.isEmpty || idLookup.isEmpty) return text;
+    return text.replaceAllMapped(_uuidRegex, (match) {
+      final raw = match.group(0)!;
+      return idLookup[raw] ?? idLookup[raw.toLowerCase()] ?? raw;
+    });
+  }
+
+  /// Parses an Audit Log entry from `inventq-utility-service`
+  /// (`{id, shop_id, service_name, action, actor_id, actor_name, actor_role,
   /// entity_type, entity_id, entity_ui_id, summary, details, created_at}`).
   /// Legacy flat `changes` / `metadata` shapes remain supported.
   static AuditLogEntry auditLogFromApi(
@@ -1303,9 +1324,24 @@ class SettingsDtoMapper {
       details['meta'] ?? json['metadata'] ?? json['meta'],
     );
 
-    final actorName =
+    final rawActorName =
         (json['actor_name'] ?? json['user_name'] ?? '').toString().trim();
-    final isSystem = actorName.isEmpty || actorName.toLowerCase() == 'system';
+    final actorId =
+        (json['actor_id'] ?? json['user_id'] ?? meta['user_id'] ?? '')
+            .toString()
+            .trim();
+    final resolvedActorName = rawActorName.isNotEmpty && !_isUuid(rawActorName)
+        ? (idLookup[rawActorName] ??
+            idLookup[rawActorName.toLowerCase()] ??
+            rawActorName)
+        : (idLookup[actorId] ??
+            idLookup[actorId.toLowerCase()] ??
+            idLookup[rawActorName] ??
+            idLookup[rawActorName.toLowerCase()] ??
+            '');
+    final isSystem = resolvedActorName.isEmpty ||
+        resolvedActorName.toLowerCase() == 'system';
+    final actorName = isSystem ? 'System' : resolvedActorName;
     final rawRole =
         (json['actor_role'] ?? json['user_role'] ?? '').toString().trim();
     final role = isSystem
@@ -1436,15 +1472,30 @@ class SettingsDtoMapper {
     final rawAction = (json['action'] ?? 'UPDATED').toString();
     final normAction = _normalizeAction(rawAction);
     final entityType = (json['entity_type'] ?? '').toString().trim();
+    final entityId = (json['entity_id'] ?? '').toString().trim();
     final rawEntityName =
         (_cleanStr(details['entity_name']) ?? _cleanStr(json['entity_name']) ?? '')
             .trim();
-    final entityName = idLookup[rawEntityName] ?? rawEntityName;
-    final recordUiId = _cleanStr(
+    final lookupEntity = idLookup[rawEntityName] ??
+        idLookup[rawEntityName.toLowerCase()] ??
+        idLookup[entityId] ??
+        idLookup[entityId.toLowerCase()];
+    final entityName = (rawEntityName.isNotEmpty && !_isUuid(rawEntityName))
+        ? rawEntityName
+        : (lookupEntity ?? (_isUuid(rawEntityName) ? '' : rawEntityName));
+    final rawRecordUiId = _cleanStr(
       json['entity_ui_id'] ?? json['ui_id'] ?? meta['ui_id'],
     );
-    final customerName =
+    final recordUiId = (rawRecordUiId != null && _isUuid(rawRecordUiId))
+        ? (idLookup[rawRecordUiId] ?? idLookup[rawRecordUiId.toLowerCase()])
+        : rawRecordUiId;
+    final rawCustomerName =
         _cleanStr(meta['customer_name'] ?? json['customer_name']);
+    final customerName = rawCustomerName != null
+        ? (idLookup[rawCustomerName] ??
+            idLookup[rawCustomerName.toLowerCase()] ??
+            (_isUuid(rawCustomerName) ? null : rawCustomerName))
+        : null;
     final paymentSummary =
         _cleanStr(meta['payment_mode'] ?? json['payment_mode']);
 
@@ -1462,15 +1513,16 @@ class SettingsDtoMapper {
 
     final rawSummary =
         (json['summary'] ?? json['description'] ?? '').toString().trim();
-    final computedSummary = rawSummary.isNotEmpty
-        ? rawSummary
+    final cleanedSummary = _replaceUuidsInText(rawSummary, idLookup);
+    final computedSummary = cleanedSummary.isNotEmpty
+        ? cleanedSummary
         : (changes.isNotEmpty
             ? 'Updated ${changes.map((c) => c.field).take(4).join(', ')}'
             : actionTitle);
 
     return AuditLogEntry(
       id: (json['id'] ?? json['_id'] ?? '').toString(),
-      actorName: isSystem ? 'System' : actorName,
+      actorName: actorName,
       actorRole: role,
       module: auditModuleFromService(service),
       action: normAction,

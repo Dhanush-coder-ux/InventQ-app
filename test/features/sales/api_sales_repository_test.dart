@@ -77,21 +77,16 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text('ORD-PLAIN'), findsOneWidget);
-      final returnsChip = find.widgetWithText(ChoiceChip, 'Sales Returns');
-      await tester.ensureVisible(returnsChip);
-      await tester.tap(returnsChip);
-      await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(returnsChip).selected, true);
-      expect(find.text('ORD-PLAIN'), findsNothing);
       expect(find.text('ORD-RETURN'), findsOneWidget);
       expect(find.text('Returned'), findsOneWidget);
+      // Per React SalesPage.tsx (e36e2ed), origin chips only show All/Offline/Online.
+      expect(find.widgetWithText(ChoiceChip, 'Sales Returns'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Offline Orders'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Online Store'), findsOneWidget);
 
       final allChip = find.widgetWithText(ChoiceChip, 'All Sales');
       await tester.ensureVisible(allChip);
-      await tester.tap(allChip);
-      await tester.pumpAndSettle();
       expect(tester.widget<ChoiceChip>(allChip).selected, true);
-      expect(find.text('ORD-PLAIN'), findsOneWidget);
     });
 
     testWidgets(

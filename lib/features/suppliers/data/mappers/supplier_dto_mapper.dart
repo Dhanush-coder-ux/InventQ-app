@@ -123,10 +123,10 @@ class SupplierDtoMapper {
       name: _str(json['name']) ?? 'Unknown Supplier',
       phone: _str(json['phone'] ?? json['mobile_number']) ?? '',
       email: _str(json['email']),
-      gstNumber: _str(json['gst_number'] ?? json['gst_no'] ?? json['gstNumber']),
-      type: SupplierType.fromString(
-        _str(json['category'] ?? json['type']),
+      gstNumber: _str(
+        json['gst_number'] ?? json['gst_no'] ?? json['gstNumber'],
       ),
+      type: SupplierType.fromString(_str(json['category'] ?? json['type'])),
       address: SupplierAddress(
         fullAddress: _str(json['address']) ?? '',
         city: _str(json['city']) ?? '',
@@ -137,19 +137,22 @@ class SupplierDtoMapper {
       contactPerson: contactPerson,
       internalNotes: _str(json['internal_notes']),
       outstanding: extractOutstanding(json, statsJson: statsJson),
-      totalPurchasesCount: _toInt(
+      totalPurchasesCount:
+          _toInt(
             statsJson?['total_purchases_count'] ??
                 statsJson?['total_purchases'] ??
                 json['total_purchases_count'],
           ) ??
           0,
-      totalPurchasedAmount: _toDouble(
+      totalPurchasedAmount:
+          _toDouble(
             statsJson?['total_purchased_amount'] ??
                 statsJson?['total_amount'] ??
                 json['total_purchased_amount'],
           ) ??
           0.0,
-      totalPaidAmount: _toDouble(
+      totalPaidAmount:
+          _toDouble(
             statsJson?['total_paid_amount'] ??
                 statsJson?['total_paid'] ??
                 json['total_paid_amount'],
@@ -210,8 +213,8 @@ class SupplierDtoMapper {
     final hasContactPerson = cp != null && !cp.isEmpty;
     final cpPhone = hasContactPerson
         ? ((cp.mobileNumber ?? '').trim().isNotEmpty
-            ? cp.mobileNumber!.trim()
-            : phone)
+              ? cp.mobileNumber!.trim()
+              : phone)
         : '';
     final cpEmail = hasContactPerson
         ? ((cp.email ?? '').trim().isNotEmpty ? cp.email!.trim() : email)
@@ -253,17 +256,21 @@ class SupplierDtoMapper {
       final rawType = (_str(json['type']) ?? '').toUpperCase();
       final notes = _str(json['note'] ?? json['notes']) ?? '';
       final lowerNotes = notes.toLowerCase();
-      final rawMethod =
-          (_str(json['payment_method'] ?? json['method']) ?? '').toUpperCase();
+      final rawMethod = (_str(json['payment_method'] ?? json['method']) ?? '')
+          .toUpperCase();
       final entityName = (_str(json['entity_name']) ?? '').toLowerCase();
 
       var amount =
-          _toDouble(json['cleared_amount'] ?? json['paid_amount'] ?? json['amount']) ??
-              0.0;
-      final outstandingAmt =
-          _toDouble(json['outstanding_amount'] ?? json['remaining_amount']);
+          _toDouble(
+            json['cleared_amount'] ?? json['paid_amount'] ?? json['amount'],
+          ) ??
+          0.0;
+      final outstandingAmt = _toDouble(
+        json['outstanding_amount'] ?? json['remaining_amount'],
+      );
 
-      final isReturn = rawType == 'PURCHASE_RETURN' ||
+      final isReturn =
+          rawType == 'PURCHASE_RETURN' ||
           rawType == 'REFUND' ||
           rawType == 'REFUNDED' ||
           entityName.contains('return') ||
@@ -283,17 +290,17 @@ class SupplierDtoMapper {
 
       SupplierLedgerEntryType entryType;
       if (isReturn) {
-        entryType = (rawMethod == 'ADJUSTED' ||
-                lowerNotes.contains('adjusted against'))
+        entryType =
+            (rawMethod == 'ADJUSTED' || lowerNotes.contains('adjusted against'))
             ? SupplierLedgerEntryType.purchaseReturnAdjusted
             : SupplierLedgerEntryType.purchaseReturnRefund;
       } else if (rawType == 'INCREMENT') {
         entryType = lowerNotes.contains('grn') || lowerNotes.contains('receipt')
             ? SupplierLedgerEntryType.poReceipt
             : (lowerNotes.contains('created') ||
-                    entityName.contains('purchase'))
-                ? SupplierLedgerEntryType.purchase
-                : SupplierLedgerEntryType.balanceIncrement;
+                  entityName.contains('purchase'))
+            ? SupplierLedgerEntryType.purchase
+            : SupplierLedgerEntryType.balanceIncrement;
       } else if (rawType == 'DIRECT') {
         entryType = SupplierLedgerEntryType.balanceDirectSet;
       } else if (rawType == 'DECREMENT' &&
@@ -315,34 +322,46 @@ class SupplierDtoMapper {
         entryType = SupplierLedgerEntryType.purchaseReturnAdjusted;
       }
 
-      final refNo = _str(
-            json['reference_no'] ??
-                json['purchase_id'] ??
-                json['invoice_no'] ??
-                json['ref_no'] ??
-                json['entity_id'],
-          ) ??
-          '—';
+      final uuidRe = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        caseSensitive: false,
+      );
+      String? nonUuidStr(dynamic v) {
+        final s = _str(v);
+        return (s == null || uuidRe.hasMatch(s)) ? null : s;
+      }
+
+      final refNo =
+          nonUuidStr(json['purchase_ui_id']) ??
+          nonUuidStr(json['ui_id']) ??
+          nonUuidStr(json['reference_no']) ??
+          nonUuidStr(json['invoice_no']) ??
+          nonUuidStr(json['ref_no']) ??
+          nonUuidStr(json['entity_id']) ??
+          nonUuidStr(json['purchase_id']) ??
+          '';
 
       return SupplierLedgerEntry(
-        id: _str(json['id'] ?? json['_id']) ??
+        id:
+            _str(json['id'] ?? json['_id']) ??
             'sled-${DateTime.now().microsecondsSinceEpoch}',
         supplierId: _str(json['supplier_id']) ?? supplierId,
         purchaseId: _str(json['purchase_id'] ?? json['entity_id']),
         referenceNo: refNo,
         type: entryType,
-        amount: entryType == SupplierLedgerEntryType.purchase ||
+        amount:
+            entryType == SupplierLedgerEntryType.purchase ||
                 entryType == SupplierLedgerEntryType.poReceipt
             ? (outstandingAmt ?? amount)
             : amount,
-        adjustedAmount: entryType ==
-                SupplierLedgerEntryType.purchaseReturnAdjusted
+        adjustedAmount:
+            entryType == SupplierLedgerEntryType.purchaseReturnAdjusted
             ? amount
             : 0.0,
         cashRefundAmount:
             entryType == SupplierLedgerEntryType.purchaseReturnRefund
-                ? amount
-                : 0.0,
+            ? amount
+            : 0.0,
         paymentMethod: rawMethod.isEmpty ? null : rawMethod,
         transactionRef: _str(json['transaction_ref']),
         runningInvoiceBalance: outstandingAmt,

@@ -286,6 +286,35 @@ void main() {
     );
 
     test(
+      'return request rejection posts to /return-request/reject with reason',
+      () async {
+        String? capturedPath;
+        String? capturedShopId;
+        Map<String, dynamic>? capturedData;
+        final repo = _buildRepo((options) async {
+          if (options.method == 'POST' &&
+              options.path.contains('/return-request/reject')) {
+            capturedPath = options.path;
+            capturedShopId = options.queryParameters['shop_id']?.toString();
+            capturedData = options.data as Map<String, dynamic>?;
+            return _json({'status': 'REJECTED'});
+          }
+          return _json({'items': []});
+        });
+
+        final rejected = await repo.updateReturnRequestStatus(
+          requestId: 'ord_9',
+          status: ReturnRequestStatus.rejected,
+          adminNotes: 'Seal broken',
+        );
+        expect(capturedPath, '/orders/ord_9/return-request/reject');
+        expect(capturedShopId, 'shop_1');
+        expect(capturedData?['reason'], 'Seal broken');
+        expect(rejected.status, ReturnRequestStatus.rejected);
+      },
+    );
+
+    test(
       'orderRepositoryProvider switches cleanly between mock and live modes',
       () {
         final mockContainer = ProviderContainer(

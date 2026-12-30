@@ -67,8 +67,11 @@ class AssetUrl {
     }
 
     final isDirectMinioPort = parsed.port == 9000;
+    final isLegacyAssetBucket = parsed.path.startsWith('/inventoryassets/');
     final shouldProxy =
-        _isPrivateOrLocalHost(parsed.host) || isDirectMinioPort;
+        _isPrivateOrLocalHost(parsed.host) ||
+        isDirectMinioPort ||
+        (parsed.scheme == 'http' && isLegacyAssetBucket);
 
     if (shouldProxy) {
       final cleanPath = parsed.path.replaceFirst(RegExp(r'^/+'), '');

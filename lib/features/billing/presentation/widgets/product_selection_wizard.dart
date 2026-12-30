@@ -34,8 +34,23 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
   ProductBatchModel? _selectedBatch;
   final List<ProductSerialModel> _selectedSerialModels = [];
   double _quantity = 1.0;
+  late final TextEditingController _qtyCtrl;
+  late final FocusNode _qtyFocusNode;
   late String _selectedUnit;
   double _unitFactor = 1.0;
+
+  static String _formatQty(double v) =>
+      v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  void _setQuantity(double next, {bool updateText = true}) {
+    _quantity = next;
+    if (updateText) {
+      final t = _formatQty(next);
+      if (_qtyCtrl.text != t) {
+        _qtyCtrl.text = t;
+      }
+    }
+  }
 
   bool get _hasSerialStep => _steps.contains('Serials');
 
@@ -45,6 +60,16 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
     _selectedUnit = widget.initialSelection?.unit ?? widget.product.unit;
     _unitFactor = widget.initialSelection?.unitFactor ?? 1.0;
     _quantity = widget.initialSelection?.qty ?? 1.0;
+    _qtyCtrl = TextEditingController(text: _formatQty(_quantity));
+    _qtyFocusNode = FocusNode()
+      ..addListener(() {
+        if (_qtyFocusNode.hasFocus) {
+          _qtyCtrl.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _qtyCtrl.text.length,
+          );
+        }
+      });
 
     _steps = [];
     if (widget.product.hasVariants && widget.product.variants.isNotEmpty) {
@@ -60,21 +85,31 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
 
     if (widget.product.variants.isNotEmpty) {
       final initVid = widget.initialSelection?.variantId;
-      _selectedVariant = widget.product.variants.cast<ProductVariantModel?>().firstWhere(
-            (v) => v != null && (initVid != null ? v.id == initVid : v.stock > 0),
+      _selectedVariant = widget.product.variants
+          .cast<ProductVariantModel?>()
+          .firstWhere(
+            (v) =>
+                v != null && (initVid != null ? v.id == initVid : v.stock > 0),
             orElse: () => widget.product.variants.first,
           );
     }
     if (widget.product.batches.isNotEmpty) {
       final initBid = widget.initialSelection?.batchId;
-      _selectedBatch = widget.product.batches.cast<ProductBatchModel?>().firstWhere(
-            (b) => b != null && (initBid != null ? b.id == initBid : b.currentQty > 0),
+      _selectedBatch = widget.product.batches
+          .cast<ProductBatchModel?>()
+          .firstWhere(
+            (b) =>
+                b != null &&
+                (initBid != null ? b.id == initBid : b.currentQty > 0),
             orElse: () => widget.product.batches.first,
           );
     }
-    if (widget.initialSelection != null && widget.initialSelection!.serialNumbers.isNotEmpty) {
+    if (widget.initialSelection != null &&
+        widget.initialSelection!.serialNumbers.isNotEmpty) {
       for (final sn in widget.initialSelection!.serialNumbers) {
-        final match = widget.product.serials.cast<ProductSerialModel?>().firstWhere(
+        final match = widget.product.serials
+            .cast<ProductSerialModel?>()
+            .firstWhere(
               (s) => s != null && s.serialNumber == sn,
               orElse: () => null,
             );
@@ -85,6 +120,13 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
     }
   }
 
+  @override
+  void dispose() {
+    _qtyFocusNode.dispose();
+    _qtyCtrl.dispose();
+    super.dispose();
+  }
+
   double get _baseUnitPrice {
     if (_selectedVariant != null && _selectedVariant!.sellingPrice > 0) {
       return _selectedVariant!.sellingPrice;
@@ -93,7 +135,8 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
   }
 
   double get effectivePrice {
-    return ((_baseUnitPrice * _unitFactor) * 1000000).roundToDouble() / 1000000.0;
+    return ((_baseUnitPrice * _unitFactor) * 1000000).roundToDouble() /
+        1000000.0;
   }
 
   double get _baseStock {
@@ -112,17 +155,25 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
   }
 
   List<ProductSerialModel> get _matchingAvailableSerials {
-    final initSerials = widget.initialSelection?.serialNumbers.toSet() ?? const <String>{};
+    final initSerials =
+        widget.initialSelection?.serialNumbers.toSet() ?? const <String>{};
     return widget.product.serials.where((s) {
-      final isAvailable = s.status == SerialStatus.available || initSerials.contains(s.serialNumber);
+      final isAvailable =
+          s.status == SerialStatus.available ||
+          initSerials.contains(s.serialNumber);
       if (!isAvailable) return false;
-      if (widget.excludedSerialNumbers.contains(s.serialNumber) && !initSerials.contains(s.serialNumber)) {
+      if (widget.excludedSerialNumbers.contains(s.serialNumber) &&
+          !initSerials.contains(s.serialNumber)) {
         return false;
       }
-      if (_selectedVariant != null && s.variantId != null && s.variantId != _selectedVariant!.id) {
+      if (_selectedVariant != null &&
+          s.variantId != null &&
+          s.variantId != _selectedVariant!.id) {
         return false;
       }
-      if (_selectedBatch != null && s.batchId != null && s.batchId != _selectedBatch!.id) {
+      if (_selectedBatch != null &&
+          s.batchId != null &&
+          s.batchId != _selectedBatch!.id) {
         return false;
       }
       return true;
@@ -140,7 +191,8 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
         return !widget.product.haveTracking || _selectedBatch!.currentQty > 0;
       case 'Quantity':
         if (widget.product.haveTracking && effectiveStock <= 0) return false;
-        return _quantity > 0 && (!widget.product.haveTracking || _quantity <= effectiveStock);
+        return _quantity > 0 &&
+            (!widget.product.haveTracking || _quantity <= effectiveStock);
       case 'Serials':
         final needed = _quantity.round();
         if (_selectedSerialModels.length != needed) return false;
@@ -155,26 +207,36 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
   void _finishAndAdd() {
     if (!_canProceed) return;
 
-    final serialNumbers = _selectedSerialModels.map((s) => s.serialNumber).toList();
+    final serialNumbers = _selectedSerialModels
+        .map((s) => s.serialNumber)
+        .toList();
     final serialIds = <String, String>{
       for (final s in _selectedSerialModels)
-        if (s.id.trim().isNotEmpty && !s.id.startsWith('ser-')) s.serialNumber: s.id.trim(),
+        if (s.id.trim().isNotEmpty && !s.id.startsWith('ser-'))
+          s.serialNumber: s.id.trim(),
     };
 
     final finalItem = CartItemModel(
-      id: widget.initialSelection?.id ??
+      id:
+          widget.initialSelection?.id ??
           '${widget.product.id}_${_selectedVariant?.id ?? 'base'}_${_selectedBatch?.id ?? 'nobatch'}_$_selectedUnit',
       inventoryId: widget.product.id,
       name: widget.product.name,
-      code: _selectedVariant?.sku ??
-          (widget.product.barcode.isNotEmpty ? widget.product.barcode : widget.product.sku),
+      code:
+          _selectedVariant?.sku ??
+          (widget.product.barcode.isNotEmpty
+              ? widget.product.barcode
+              : widget.product.sku),
       price: effectivePrice,
       qty: _quantity,
       mrp: _selectedVariant?.mrp ?? widget.product.mrp,
-      costPrice: _selectedVariant?.costPrice ??
+      costPrice:
+          _selectedVariant?.costPrice ??
           _selectedBatch?.costPrice ??
           widget.product.costPrice,
-      gstRate: double.tryParse(widget.product.gstRate.replaceAll('%', '').trim()) ?? 0.0,
+      gstRate:
+          double.tryParse(widget.product.gstRate.replaceAll('%', '').trim()) ??
+          0.0,
       variantId: _selectedVariant?.id,
       variantName: _selectedVariant?.displayName,
       batchId: _selectedBatch?.id,
@@ -248,12 +310,19 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text('SKU: ${widget.product.sku}', style: AppTypography.caption),
+                        Text(
+                          'SKU: ${widget.product.sku}',
+                          style: AppTypography.caption,
+                        ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, size: 20, color: AppColors.textSecondary),
+                    icon: const Icon(
+                      Icons.close,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -266,13 +335,15 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                   return Expanded(
                     child: Container(
                       height: 4,
-                      margin: EdgeInsets.only(right: idx < _steps.length - 1 ? 4 : 0),
+                      margin: EdgeInsets.only(
+                        right: idx < _steps.length - 1 ? 4 : 0,
+                      ),
                       decoration: BoxDecoration(
                         color: isCurrent
                             ? AppColors.primary
                             : isPast
-                                ? AppColors.success
-                                : AppColors.border,
+                            ? AppColors.success
+                            : AppColors.border,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -344,7 +415,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
           groupValue: _selectedVariant?.id,
           onChanged: (val) {
             if (val == null) return;
-            final found = widget.product.variants.where((e) => e.id == val).firstOrNull;
+            final found = widget.product.variants
+                .where((e) => e.id == val)
+                .firstOrNull;
             if (found != null) {
               setState(() {
                 _selectedVariant = found;
@@ -363,7 +436,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                 decoration: BoxDecoration(
                   color: outOfStock
                       ? AppColors.surfaceMuted
-                      : (isSelected ? AppColors.primary.withValues(alpha: 0.05) : AppColors.background),
+                      : (isSelected
+                            ? AppColors.primary.withValues(alpha: 0.05)
+                            : AppColors.background),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: isSelected ? AppColors.primary : AppColors.border,
@@ -373,14 +448,18 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                   enabled: !outOfStock,
                   title: Text(
                     v.displayName,
-                    style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                    style: AppTypography.bodyMedium.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   subtitle: Text(
                     outOfStock
                         ? 'Out of Stock · SKU: ${v.sku}'
                         : 'Stock: ${v.stock.toStringAsFixed(0)} · SKU: ${v.sku}',
                     style: AppTypography.caption.copyWith(
-                      color: outOfStock ? AppColors.error : AppColors.textSecondary,
+                      color: outOfStock
+                          ? AppColors.error
+                          : AppColors.textSecondary,
                     ),
                   ),
                   trailing: Text(
@@ -391,9 +470,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                   onTap: outOfStock
                       ? null
                       : () => setState(() {
-                            _selectedVariant = v;
-                            _selectedSerialModels.clear();
-                          }),
+                          _selectedVariant = v;
+                          _selectedSerialModels.clear();
+                        }),
                 ),
               );
             },
@@ -405,7 +484,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
           groupValue: _selectedBatch?.id,
           onChanged: (val) {
             if (val == null) return;
-            final found = widget.product.batches.where((e) => e.id == val).firstOrNull;
+            final found = widget.product.batches
+                .where((e) => e.id == val)
+                .firstOrNull;
             if (found != null) {
               setState(() {
                 _selectedBatch = found;
@@ -418,16 +499,21 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
             itemBuilder: (context, idx) {
               final b = widget.product.batches[idx];
               final isSelected = _selectedBatch?.id == b.id;
-              final outOfStock = widget.product.haveTracking && b.currentQty <= 0;
+              final outOfStock =
+                  widget.product.haveTracking && b.currentQty <= 0;
               final expStr = DateFormat('dd MMM yyyy').format(b.expDate);
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
                   color: outOfStock
                       ? AppColors.surfaceMuted
-                      : (isSelected ? AppColors.info.withValues(alpha: 0.05) : AppColors.background),
+                      : (isSelected
+                            ? AppColors.info.withValues(alpha: 0.05)
+                            : AppColors.background),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: isSelected ? AppColors.info : AppColors.border),
+                  border: Border.all(
+                    color: isSelected ? AppColors.info : AppColors.border,
+                  ),
                 ),
                 child: ListTile(
                   enabled: !outOfStock,
@@ -436,7 +522,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                       Expanded(
                         child: Text(
                           'Batch: ${b.batchNumber}',
-                          style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+                          style: AppTypography.bodyMedium.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       if (b.isExpired)
@@ -462,17 +550,22 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                   subtitle: Text(
                     'Expires: $expStr · Qty: ${b.currentQty.toStringAsFixed(b.currentQty % 1 == 0 ? 0 : 2)}',
                     style: AppTypography.caption.copyWith(
-                      color: outOfStock ? AppColors.error : AppColors.textSecondary,
+                      color: outOfStock
+                          ? AppColors.error
+                          : AppColors.textSecondary,
                     ),
                   ),
-                  trailing: Text('₹${effectivePrice.toStringAsFixed(2)}', style: AppTypography.monoBold),
+                  trailing: Text(
+                    '₹${effectivePrice.toStringAsFixed(2)}',
+                    style: AppTypography.monoBold,
+                  ),
                   leading: Radio<String>(value: b.id),
                   onTap: outOfStock
                       ? null
                       : () => setState(() {
-                            _selectedBatch = b;
-                            _selectedSerialModels.clear();
-                          }),
+                          _selectedBatch = b;
+                          _selectedSerialModels.clear();
+                        }),
                 ),
               );
             },
@@ -493,7 +586,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
               children: [
                 Text(
                   'Select $needed Serial Number(s):',
-                  style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                  style: AppTypography.bodySmall.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   '${_selectedSerialModels.length} / $needed selected',
@@ -519,7 +614,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                   ? Center(
                       child: Text(
                         'No available serial numbers in stock for this selection.',
-                        style: AppTypography.caption.copyWith(color: AppColors.error),
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.error,
+                        ),
                       ),
                     )
                   : SingleChildScrollView(
@@ -527,12 +624,15 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                         spacing: 8,
                         runSpacing: 8,
                         children: available.map((serialObj) {
-                          final isSel = _selectedSerialModels
-                              .any((s) => s.serialNumber == serialObj.serialNumber);
+                          final isSel = _selectedSerialModels.any(
+                            (s) => s.serialNumber == serialObj.serialNumber,
+                          );
                           return FilterChip(
                             label: Text(
                               serialObj.serialNumber,
-                              style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold),
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             selected: isSel,
                             onSelected: (selected) {
@@ -543,7 +643,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                                   }
                                 } else {
                                   _selectedSerialModels.removeWhere(
-                                    (s) => s.serialNumber == serialObj.serialNumber,
+                                    (s) =>
+                                        s.serialNumber ==
+                                        serialObj.serialNumber,
                                   );
                                 }
                               });
@@ -558,7 +660,9 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
 
       case 'Quantity':
       default:
-        final maxAllowed = widget.product.haveTracking ? effectiveStock : 9999.0;
+        final maxAllowed = widget.product.haveTracking
+            ? effectiveStock
+            : 9999.0;
         final canIncrease = maxAllowed > 0 && _quantity < maxAllowed;
         final unitOptions = <(String name, double factor)>[
           (widget.product.unit, 1.0),
@@ -571,7 +675,12 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.product.subUnits.isNotEmpty && !_hasSerialStep) ...[
-                  Text('Selling Unit', style: AppTypography.caption.copyWith(fontWeight: FontWeight.bold)),
+                  Text(
+                    'Selling Unit',
+                    style: AppTypography.caption.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -616,23 +725,60 @@ class _ProductSelectionWizardState extends State<ProductSelectionWizard> {
                         onPressed: _quantity <= 1
                             ? null
                             : () => setState(
-                                  () => _quantity = (_quantity - 1).clamp(1.0, maxAllowed),
+                                () => _setQuantity(
+                                  (_quantity - 1).clamp(1.0, maxAllowed),
                                 ),
+                              ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Text(
-                          _quantity.toStringAsFixed(0),
-                          style: AppTypography.h1.copyWith(fontSize: 32),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 104,
+                        child: TextField(
+                          controller: _qtyCtrl,
+                          focusNode: _qtyFocusNode,
+                          textAlign: TextAlign.center,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textInputAction: TextInputAction.done,
+                          style: AppTypography.h2.copyWith(fontSize: 28),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 8,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onChanged: (raw) {
+                            final parsed = double.tryParse(raw.trim());
+                            if (parsed == null || parsed <= 0) return;
+                            setState(() {
+                              _setQuantity(
+                                parsed.clamp(1.0, maxAllowed),
+                                updateText: false,
+                              );
+                            });
+                          },
+                          onSubmitted: (_) {
+                            setState(() {
+                              _setQuantity(_quantity.clamp(1.0, maxAllowed));
+                            });
+                          },
                         ),
                       ),
+                      const SizedBox(width: 12),
                       IconButton.filledTonal(
                         icon: const Icon(Icons.add),
                         onPressed: !canIncrease
                             ? null
                             : () => setState(
-                                  () => _quantity = (_quantity + 1).clamp(1.0, maxAllowed),
+                                () => _setQuantity(
+                                  (_quantity + 1).clamp(1.0, maxAllowed),
                                 ),
+                              ),
                       ),
                     ],
                   ),

@@ -243,18 +243,32 @@ class OrderDtoMapper {
           ) ??
           (unitPrice * qty);
       final gstRate =
-          _toDouble(m['gst_rate'] ?? m['gst'] ?? matchedCalc?['gst_rate']) ??
-          18.0;
-      final taxable =
+          _toDouble(
+            m['gst_percent'] ??
+                m['gst_rate'] ??
+                m['gst'] ??
+                matchedCalc?['gst_percent'] ??
+                matchedCalc?['gst_rate'] ??
+                matchedSnap?['gstRate'] ??
+                matchedSnap?['gst_rate'] ??
+                matchedSnap?['gst_percent'],
+          ) ??
+          0.0;
+      final rawTaxable =
           _toDouble(
             m['taxable_value'] ??
                 m['taxable_amount'] ??
                 matchedCalc?['taxable_value'],
           ) ??
           (gstRate > 0 ? finalIncl / (1 + gstRate / 100) : finalIncl);
-      final gstAmt =
+      final taxable = (rawTaxable * 100).roundToDouble() / 100;
+      final rawGstAmt =
           _toDouble(m['gst_amount'] ?? matchedCalc?['gst_amount']) ??
           (finalIncl - taxable);
+      final gstAmt = (rawGstAmt * 100).roundToDouble() / 100;
+      final resolvedGstRate = (gstRate == 0 && gstAmt > 0 && finalIncl > 0)
+          ? ((gstAmt * 100) / finalIncl).roundToDouble()
+          : gstRate;
       final itemDiscount =
           (_toDouble(
                 m['product_discount_amount'] ??
@@ -340,7 +354,8 @@ class OrderDtoMapper {
       );
 
       final hasCalcPrice = matchedCalc?['price'] != null;
-      final displayUnitPrice = (!hasCalcPrice &&
+      final displayUnitPrice =
+          (!hasCalcPrice &&
               billShare > 0 &&
               qty > 0 &&
               ((unitPrice * qty) - finalIncl).abs() < 0.05)
@@ -366,7 +381,7 @@ class OrderDtoMapper {
         discountAmount: discountAmt,
         finalInclusive: finalIncl,
         taxableValue: taxable,
-        gstRate: gstRate,
+        gstRate: resolvedGstRate,
         gstAmount: gstAmt,
         variantId: variantId,
         variantName: _str(
@@ -511,24 +526,79 @@ class OrderDtoMapper {
     final totalDiscount = explicitDiscount > 0
         ? explicitDiscount
         : (components > 0 ? components : itemDiscounts);
+    final isGstRegisteredOrder = json['is_gst_registered'] as bool? ?? true;
+    double round2(double v) => (v * 100).roundToDouble() / 100;
+    final itemsTaxable = items.fold<double>(0.0, (s, i) => s + i.taxableValue);
+    final itemsGst = items.fold<double>(0.0, (s, i) => s + i.gstAmount);
+    final hasItemGst = items.any((i) => i.gstRate > 0 && i.gstAmount > 0);
+    final resolvedTotalTaxable =
+        _toDouble(
+          calc['taxable_amount'] ??
+              json['taxable_amount'] ??
+              json['total_taxable'],
+        ) ??
+        (isGstRegisteredOrder && hasItemGst ? round2(itemsTaxable) : payable);
+    final resolvedTotalGst =
+        _toDouble(
+          calc['gst_amount'] ?? json['gst_amount'] ?? json['total_gst'],
+        ) ??
+        (isGstRegisteredOrder && hasItemGst ? round2(itemsGst) : 0.0);
+    final resolvedTaxGroups = taxGroups.isNotEmpty
+        ? taxGroups
+        : (isGstRegisteredOrder && hasItemGst
+              ? () {
+                  final grouped = <double, ({double taxable, double gst})>{};
+                  for (final it in items) {
+                    if (it.gstRate <= 0) continue;
+                    final prev =
+                        grouped[it.gstRate] ?? (taxable: 0.0, gst: 0.0);
+                    grouped[it.gstRate] = (
+                      taxable: prev.taxable + it.taxableValue,
+                      gst: prev.gst + it.gstAmount,
+                    );
+                  }
+                  return grouped.entries.map((e) {
+                    final taxable = round2(e.value.taxable);
+                    final gst = round2(e.value.gst);
+                    final cgst = round2(gst / 2);
+                    final sgst = round2(gst - cgst);
+                    return TaxGroupBreakdown(
+                      rate: e.key,
+                      taxable: taxable,
+                      gstAmount: gst,
+                      cgst: cgst,
+                      sgst: sgst,
+                    );
+                  }).toList();
+                }()
+              : const <TaxGroupBreakdown>[]);
+    final itemsBaseGross = round2(
+      items.fold<double>(0.0, (s, i) => s + (i.unitPrice * i.quantity)),
+    );
+    final itemsMrpTotal = round2(
+      items.fold<double>(
+        0.0,
+        (s, i) => s + ((i.mrp ?? i.unitPrice) * i.quantity),
+      ),
+    );
     final totals = BillTotals(
-      baseSubtotal: _toDouble(calc['base_subtotal']) ?? payable,
+      baseSubtotal: _toDouble(calc['base_subtotal']) ?? itemsBaseGross,
       subtotal: subtotal ?? payable,
       productDiscountTotal: productDiscount,
       lineDiscountTotal: lineDiscount,
       billDiscountTotal: billDiscount,
-      totalDiscountGiven: (totalDiscount * 100).roundToDouble() / 100,
-      totalTaxable: _toDouble(calc['taxable_amount']) ?? payable,
-      totalGst: _toDouble(calc['gst_amount']) ?? 0.0,
-      gross: _toDouble(calc['gross']) ?? payable,
+      totalDiscountGiven: round2(totalDiscount),
+      totalTaxable: resolvedTotalTaxable,
+      totalGst: resolvedTotalGst,
+      gross: _toDouble(calc['gross']) ?? itemsBaseGross,
       roundOff: signedRoundOff,
       payable: payable,
-      totalMrp: _toDouble(calc['total_mrp']) ?? payable,
+      totalMrp: _toDouble(calc['total_mrp']) ?? itemsMrpTotal,
       totalSavings: _toDouble(calc['customer_savings']) ?? 0.0,
       totalQty:
           _toDouble(calc['total_quantity'] ?? json['total_quantity']) ??
           items.fold<double>(0.0, (s, i) => s + i.quantity),
-      taxGroups: taxGroups,
+      taxGroups: resolvedTaxGroups,
     );
 
     final customerFields = _customerFields(json);
@@ -542,7 +612,9 @@ class OrderDtoMapper {
     final addrParts = <String>[
       if (_str(customerFields.info['address']) != null)
         _str(customerFields.info['address'])!,
-      if (_str(addrInfo['address'] ?? addrInfo['line1'] ?? addrInfo['street']) !=
+      if (_str(
+            addrInfo['address'] ?? addrInfo['line1'] ?? addrInfo['street'],
+          ) !=
           null)
         _str(addrInfo['address'] ?? addrInfo['line1'] ?? addrInfo['street'])!,
       if (_str(addrInfo['city'] ?? customerFields.info['city']) != null)
@@ -568,7 +640,8 @@ class OrderDtoMapper {
         (fallbackCustomer.id == customerFields.id ||
             (!json.containsKey('customer_id') && customerFields.id == null)) &&
         customerFields.name == null) {
-      customer = combinedAddress.isNotEmpty &&
+      customer =
+          combinedAddress.isNotEmpty &&
               (fallbackCustomer.address == null ||
                   fallbackCustomer.address!.isEmpty)
           ? fallbackCustomer.copyWith(address: combinedAddress)
@@ -778,7 +851,9 @@ class OrderDtoMapper {
       }
     }
     final qty =
-        _toDouble(m['entered_qty'] ?? m['return_qty'] ?? m['quantity'] ?? m['qty']) ??
+        _toDouble(
+          m['entered_qty'] ?? m['return_qty'] ?? m['quantity'] ?? m['qty'],
+        ) ??
         1.0;
     final amount =
         _toDouble(
@@ -794,9 +869,7 @@ class OrderDtoMapper {
     final dtRaw = m['created_at'] ?? m['date'];
     return SaleReturnItemModel(
       id: _str(m['id'] ?? m['order_item_id']) ?? '',
-      name:
-          _str(m['product_name'] ?? m['name'] ?? m['product_id']) ??
-          'Item',
+      name: _str(m['product_name'] ?? m['name'] ?? m['product_id']) ?? 'Item',
       uiId: _str(m['ui_id']) ?? '',
       quantity: qty,
       unit: _str(m['entered_unit'] ?? m['unit']) ?? '',
@@ -848,7 +921,8 @@ class OrderDtoMapper {
       replacementAmount: _toDouble(json['exchange_total']) ?? 0,
       creditAddedAmount: _toDouble(json['credit_amount']) ?? 0,
       nonCreditPaidAmount: _toDouble(json['non_credit_amount']) ?? 0,
-      paymentMode: _str(json['payment_method']) ??
+      paymentMode:
+          _str(json['payment_method']) ??
           (splits.isNotEmpty ? splits.keys.first : ''),
       paymentSplits: splits,
       reason: _str(json['note'] ?? json['reason']) ?? '',

@@ -340,6 +340,11 @@ class ApiSalesRepository implements ISalesRepository {
     };
   }
 
+  static double _roundQty4(double value) {
+    final rounded = (value * 10000).roundToDouble() / 10000.0;
+    return rounded < 0.0001 ? 0.0001 : rounded;
+  }
+
   @override
   Future<SaleRecordModel> processReturn(ReturnRequestModel request) async {
     final shopId = _requireShopId();
@@ -363,7 +368,7 @@ class ApiSalesRepository implements ISalesRepository {
       final items = nonZero.map((retItem) {
         return {
           'order_item_id': retItem.itemId,
-          'return_qty': retItem.returnQty,
+          'return_qty': _roundQty4(retItem.returnQty),
           'serial_numbers': retItem.selectedSerials,
         };
       }).toList();
@@ -389,7 +394,7 @@ class ApiSalesRepository implements ISalesRepository {
       final exchangeItems = nonZero.map((i) {
         return {
           'order_item_id': i.itemId,
-          'return_qty': i.returnQty,
+          'return_qty': _roundQty4(i.returnQty),
           'serial_numbers': i.selectedSerials,
         };
       }).toList();
@@ -413,7 +418,7 @@ class ApiSalesRepository implements ISalesRepository {
             'variant_id': rep.variantId,
           if (rep.batchNumber != null && rep.batchNumber!.isNotEmpty)
             'batch_name': rep.batchNumber,
-          'qty': rep.qty,
+          'qty': _roundQty4(rep.qty),
           'unit': rep.unit,
           'unit_factor': rep.unitFactor,
           'serial_numbers': rep.serialNumbers,
