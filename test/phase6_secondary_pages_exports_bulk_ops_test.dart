@@ -408,7 +408,10 @@ void main() {
         );
 
         await prodRepo.bulkDeleteProducts(['p1', 'p2']);
-        expect(calls, containsAll(['DELETE /products/p1', 'DELETE /products/p2']));
+        expect(
+          calls,
+          containsAll(['DELETE /products/p1', 'DELETE /products/p2']),
+        );
 
         final names = await prodRepo.getProductNames();
         expect(names.first['name'], 'Rice');
@@ -746,7 +749,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Or Paste CSV Data'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Or Paste CSV Data'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byType(TextField).last);
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byType(TextField).last,

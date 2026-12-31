@@ -39,6 +39,89 @@ class BackendExportSheet extends ConsumerStatefulWidget {
   final Future<List<Map<String, dynamic>>> Function(int start, int end)?
   localRowsLoader;
 
+  /// Extracts a display value for an export column key from flat or nested
+  /// InventQ backend JSON records (including `stock-movements` `_serialize`
+  /// and projection payloads).
+  static String cellValueForExport(Map<String, dynamic> row, String key) {
+    dynamic val = row[key];
+    if (val == null) {
+      // Common field aliases across InventQ services
+      const aliases = <String, List<String>>{
+        'product_name': ['name'],
+        'full_name': ['name'],
+        'mobile_number': ['phone'],
+        'phone': ['mobile_number'],
+        'available_qty': ['qty', 'stock_qty', 'physical_qty'],
+        'physical_qty': ['qty', 'available_qty'],
+        'sell_price': ['offline_sell_price', 'selling_price'],
+        'offline_sell_price': ['sell_price'],
+        'gst_rate': ['gst_percent', 'gst'],
+        'gst_percent': ['gst_rate', 'gst'],
+        'category': ['category_name'],
+        'brand': ['brand_name'],
+        'unit': ['unit_name'],
+        'supplier_name': ['vendor'],
+        'customer_name': ['full_name', 'name'],
+        'movement_type': ['source_type', 'type'],
+        'quantity_change': ['change_qty', 'change_quantity'],
+        'before_qty': ['before_quantity', 'stocks_before'],
+        'after_qty': ['after_quantity', 'stocks_after'],
+        'reference_type': ['source_type', 'type'],
+        'reference_id': ['source_id', 'source_reference'],
+        'notes': ['reason', 'description'],
+        'reason': ['notes', 'description'],
+      };
+      for (final alt in aliases[key] ?? const <String>[]) {
+        if (row[alt] != null) {
+          val = row[alt];
+          break;
+        }
+      }
+    }
+    if (val == null) {
+      final product = row['product'];
+      final movement = row['movement'];
+      final source = row['source'];
+      if (product is Map) {
+        if (key == 'product_name') val = product['name'];
+        if (key == 'product_id') val = product['id'];
+      }
+      if (val == null && movement is Map) {
+        switch (key) {
+          case 'quantity_change':
+            val = movement['change_quantity'] ?? movement['change_qty'];
+          case 'before_qty':
+            val = movement['before_quantity'] ?? movement['before_qty'];
+          case 'after_qty':
+            val = movement['after_quantity'] ?? movement['after_qty'];
+          case 'reason':
+          case 'notes':
+            val = movement['reason'] ?? movement['notes'];
+          case 'created_at':
+            val = movement['created_at'];
+        }
+      }
+      if (val == null && source is Map) {
+        switch (key) {
+          case 'movement_type':
+          case 'reference_type':
+            val = source['type'];
+          case 'reference_id':
+            val = source['id'] ?? source['reference'];
+        }
+      }
+    }
+    if (val == null) return '';
+    if (val is bool) return val ? 'Yes' : 'No';
+    if (val is Map) {
+      return '${val['name'] ?? val['full_address'] ?? val['value'] ?? ''}';
+    }
+    if (val is List) {
+      return val.map((e) => '$e').join(', ');
+    }
+    return '$val';
+  }
+
   const BackendExportSheet({
     super.key,
     required this.servicePath,
@@ -159,44 +242,8 @@ class _BackendExportSheetState extends ConsumerState<BackendExportSheet> {
     }
   }
 
-  String _cellValue(Map<String, dynamic> row, String key) {
-    dynamic val = row[key];
-    if (val == null) {
-      // Common field aliases across InventQ services
-      const aliases = <String, List<String>>{
-        'product_name': ['name'],
-        'full_name': ['name'],
-        'mobile_number': ['phone'],
-        'phone': ['mobile_number'],
-        'available_qty': ['qty', 'stock_qty', 'physical_qty'],
-        'physical_qty': ['qty', 'available_qty'],
-        'sell_price': ['offline_sell_price', 'selling_price'],
-        'offline_sell_price': ['sell_price'],
-        'gst_rate': ['gst_percent', 'gst'],
-        'gst_percent': ['gst_rate', 'gst'],
-        'category': ['category_name'],
-        'brand': ['brand_name'],
-        'unit': ['unit_name'],
-        'supplier_name': ['vendor'],
-        'customer_name': ['full_name', 'name'],
-      };
-      for (final alt in aliases[key] ?? const <String>[]) {
-        if (row[alt] != null) {
-          val = row[alt];
-          break;
-        }
-      }
-    }
-    if (val == null) return '';
-    if (val is bool) return val ? 'Yes' : 'No';
-    if (val is Map) {
-      return '${val['name'] ?? val['full_address'] ?? val['value'] ?? ''}';
-    }
-    if (val is List) {
-      return val.map((e) => '$e').join(', ');
-    }
-    return '$val';
-  }
+  String _cellValue(Map<String, dynamic> row, String key) =>
+      BackendExportSheet.cellValueForExport(row, key);
 
   Future<void> _exportLocally() async {
     final shopId = ref.read(activeShopIdProvider)?.trim() ?? '';
@@ -624,28 +671,114 @@ class _BackendExportSheetState extends ConsumerState<BackendExportSheet> {
               if (_loadingFields)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Loading fields...',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 )
               else
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: _fields.map((f) {
-                    final selected = _selectedKeys.contains(f.key);
-                    return FilterChip(
-                      label: Text(f.label),
-                      selected: selected,
-                      onSelected: (v) {
-                        setState(() {
-                          if (v) {
-                            _selectedKeys.add(f.key);
-                          } else {
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 200),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    itemCount: _fields.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                          childAspectRatio: 3.4,
+                        ),
+                    itemBuilder: (_, idx) {
+                      final f = _fields[idx];
+                      final checked = _selectedKeys.contains(f.key);
+                      return InkWell(
+                        onTap: () => setState(() {
+                          if (checked) {
                             _selectedKeys.remove(f.key);
+                          } else {
+                            _selectedKeys.add(f.key);
                           }
-                        });
-                      },
-                    );
-                  }).toList(),
+                        }),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: checked ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: checked
+                                  ? AppColors.primary.withValues(alpha: 0.45)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: Checkbox(
+                                  value: checked,
+                                  activeColor: AppColors.primary,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  visualDensity: VisualDensity.compact,
+                                  onChanged: (v) => setState(() {
+                                    if (v == true) {
+                                      _selectedKeys.add(f.key);
+                                    } else {
+                                      _selectedKeys.remove(f.key);
+                                    }
+                                  }),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  f.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.caption.copyWith(
+                                    color: checked
+                                        ? AppColors.textPrimary
+                                        : AppColors.textSecondary,
+                                    fontWeight: checked
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               const SizedBox(height: AppSpacing.md),
 

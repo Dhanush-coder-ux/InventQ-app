@@ -140,6 +140,37 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
+  void _openExportSheet({
+    required bool isDemo,
+    required ProductFilter filter,
+    required List<ProductModel> visibleProducts,
+  }) {
+    if (isDemo) {
+      ProductExportSheet.show(
+        context,
+        activeFilter: filter,
+        visibleProducts: visibleProducts,
+      );
+    } else {
+      BackendExportSheet.show(
+        context,
+        servicePath: '/products',
+        title: 'Export Products',
+        filters: {
+          if (filter.query.trim().isNotEmpty) 'search': filter.query.trim(),
+          if (filter.categoryId != null && filter.categoryId!.isNotEmpty)
+            'category': filter.categoryId,
+          if (filter.brand != null && filter.brand!.isNotEmpty)
+            'brand': filter.brand,
+        },
+      );
+    }
+  }
+
+  void _openImportSheet() {
+    ExcelImportSheet.show(context, entityType: ImportEntityType.products);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDemo = ref.watch(appDataModeProvider) == DataSourceMode.mock;
@@ -189,33 +220,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
                 if (value == 'export') {
-                  if (isDemo) {
-                    ProductExportSheet.show(
-                      context,
-                      activeFilter: filter,
-                      visibleProducts: productsAsync.valueOrNull ?? const [],
-                    );
-                  } else {
-                    BackendExportSheet.show(
-                      context,
-                      servicePath: '/inventory',
-                      title: 'Export Products',
-                      filters: {
-                        if (filter.query.trim().isNotEmpty)
-                          'search': filter.query.trim(),
-                        if (filter.categoryId != null &&
-                            filter.categoryId!.isNotEmpty)
-                          'category': filter.categoryId,
-                        if (filter.brand != null && filter.brand!.isNotEmpty)
-                          'brand': filter.brand,
-                      },
-                    );
-                  }
-                } else if (value == 'import') {
-                  ExcelImportSheet.show(
-                    context,
-                    entityType: ImportEntityType.products,
+                  _openExportSheet(
+                    isDemo: isDemo,
+                    filter: filter,
+                    visibleProducts: productsAsync.valueOrNull ?? const [],
                   );
+                } else if (value == 'import') {
+                  _openImportSheet();
                 }
               });
             },
@@ -346,35 +357,94 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     );
                   },
                 ),
-          // Search & Action Header
+          // Search & Action Header (React ProductInfos Import / Export parity)
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
               vertical: AppSpacing.xs,
             ),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search by name, SKU, barcode, brand...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          _onSearchChanged('');
-                        },
-                      )
-                    : IconButton(
-                        icon: const Icon(Icons.qr_code_scanner, size: 18),
-                        onPressed: _openBarcodeScanner,
-                      ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search by name, SKU, barcode, brand...',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              _onSearchChanged('');
+                            },
+                          )
+                        : IconButton(
+                            icon: const Icon(Icons.qr_code_scanner, size: 18),
+                            onPressed: _openBarcodeScanner,
+                          ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                  onChanged: _onSearchChanged,
                 ),
-              ),
-              onChanged: _onSearchChanged,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textPrimary,
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: AppColors.border),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: _openImportSheet,
+                        icon: const Icon(Icons.upload_file_outlined, size: 16),
+                        label: const Text(
+                          'Import',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textPrimary,
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: AppColors.border),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => _openExportSheet(
+                          isDemo: isDemo,
+                          filter: filter,
+                          visibleProducts:
+                              productsAsync.valueOrNull ?? const [],
+                        ),
+                        icon: const Icon(Icons.download_outlined, size: 16),
+                        label: const Text(
+                          'Export',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
 

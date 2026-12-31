@@ -193,9 +193,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Or Paste CSV Data'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Or Paste CSV Data'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.byType(TextField).last);
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.byType(TextField).last,
           'name,qty,buy_price,sell_price,mrp\n'
@@ -215,6 +219,7 @@ void main() {
 
         // Trying to import with errors shows blocking banner and switches to Errors Only
         await tester.ensureVisible(find.text('Import 2 Row(s)'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Import 2 Row(s)'));
         await tester.pumpAndSettle();
         expect(

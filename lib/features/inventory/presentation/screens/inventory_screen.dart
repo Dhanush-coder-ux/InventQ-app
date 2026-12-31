@@ -1,4 +1,9 @@
+import 'package:mobile_app/core/constants/api_endpoints.dart';
+import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_response_parser.dart';
 import 'package:mobile_app/core/notifications/toast_service.dart';
+import 'package:mobile_app/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:mobile_app/features/products/data/repositories/product_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -126,6 +131,69 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
     }
   }
 
+  void _openStockExportSheet(StockFilterModel currentStockFilter) {
+    BackendExportSheet.show(
+      context,
+      servicePath: '/inventory',
+      title: 'Export Live Stock',
+      filters: {
+        if (currentStockFilter.searchQuery.trim().isNotEmpty)
+          'search': currentStockFilter.searchQuery.trim(),
+        if (currentStockFilter.category != 'All')
+          'category': currentStockFilter.category,
+        if (currentStockFilter.location != 'All Locations')
+          'storage_location': currentStockFilter.location,
+      },
+    );
+  }
+
+  void _openMovementsExportSheet() {
+    BackendExportSheet.show(
+      context,
+      servicePath: '/stock-movements',
+      title: 'Export Stock Movements',
+      localRowsLoader: (start, end) async {
+        final shopId = ref.read(activeShopIdProvider)?.trim() ?? '';
+        if (shopId.isEmpty) return const [];
+        final api = ref.read(apiClientProvider);
+        final raw = await api.get(
+          ApiEndpoints.stockMovementsByShop(shopId),
+          queryParameters: <String, dynamic>{
+            'limit': end - start + 1,
+            'offset': start - 1,
+          },
+        );
+        final productNames = <String, String>{};
+        try {
+          for (final p
+              in await ref.read(productRepositoryProvider).getProducts()) {
+            productNames[p.id] = p.name;
+          }
+        } catch (_) {
+          // Product name enrichment is best-effort; ledger rows still export.
+        }
+        return ApiResponseParser.extractList(raw).map((row) {
+          final productMap = row['product'];
+          final productId =
+              '${row['product_id'] ?? (productMap is Map ? productMap['id'] : '') ?? ''}'
+                  .trim();
+          final existingName =
+              '${row['product_name'] ?? (productMap is Map ? productMap['name'] : '') ?? ''}'
+                  .trim();
+          return <String, dynamic>{
+            ...row,
+            if (existingName.isEmpty && productId.isNotEmpty)
+              'product_name': productNames[productId] ?? productId,
+          };
+        }).toList();
+      },
+    );
+  }
+
+  void _openImportSheet() {
+    ExcelImportSheet.show(context, entityType: ImportEntityType.inventory);
+  }
+
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(inventorySummaryProvider);
@@ -185,30 +253,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
                 if (value == 'export_stock') {
-                  BackendExportSheet.show(
-                    context,
-                    servicePath: '/inventory',
-                    title: 'Export Live Stock',
-                    filters: {
-                      if (currentStockFilter.searchQuery.trim().isNotEmpty)
-                        'search': currentStockFilter.searchQuery.trim(),
-                      if (currentStockFilter.category != 'All')
-                        'category': currentStockFilter.category,
-                      if (currentStockFilter.location != 'All Locations')
-                        'storage_location': currentStockFilter.location,
-                    },
-                  );
+                  _openStockExportSheet(currentStockFilter);
                 } else if (value == 'export_movements') {
-                  BackendExportSheet.show(
-                    context,
-                    servicePath: '/stock-movements',
-                    title: 'Export Stock Movements',
-                  );
+                  _openMovementsExportSheet();
                 } else if (value == 'import') {
-                  ExcelImportSheet.show(
-                    context,
-                    entityType: ImportEntityType.inventory,
-                  );
+                  _openImportSheet();
                 }
               });
             },
@@ -469,60 +518,113 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
             },
           ),
 
-          // Search Field
+          // Search Field & Import / Export Actions (React Inventory parity)
           Container(
             color: Colors.white,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search SKU, name, barcode or location...',
-                hintStyle: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textLight,
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search SKU, name, barcode or location...',
+                    hintStyle: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textLight,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              ref
+                                  .read(stockFilterProvider.notifier)
+                                  .update((s) => s.copyWith(searchQuery: ''));
+                              ref
+                                  .read(movementFilterProvider.notifier)
+                                  .update((m) => m.copyWith(searchQuery: ''));
+                            },
+                          )
+                        : null,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                  ),
+                  onChanged: (val) {
+                    ref
+                        .read(stockFilterProvider.notifier)
+                        .update((s) => s.copyWith(searchQuery: val));
+                    ref
+                        .read(movementFilterProvider.notifier)
+                        .update((m) => m.copyWith(searchQuery: val));
+                  },
                 ),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  size: 20,
-                  color: AppColors.textSecondary,
+                const SizedBox(height: 8),
+                AnimatedBuilder(
+                  animation: _tabController,
+                  builder: (context, _) {
+                    final isLiveStockTab = _tabController.index == 0;
+                    final buttonStyle = OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: AppColors.border),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    );
+                    const labelStyle = TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    );
+                    return Row(
+                      children: [
+                        if (isLiveStockTab) ...[
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: buttonStyle,
+                              onPressed: _openImportSheet,
+                              icon: const Icon(
+                                Icons.upload_file_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('Import', style: labelStyle),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: buttonStyle,
+                            onPressed: isLiveStockTab
+                                ? () =>
+                                      _openStockExportSheet(currentStockFilter)
+                                : _openMovementsExportSheet,
+                            icon: const Icon(Icons.download_outlined, size: 16),
+                            label: const Text('Export', style: labelStyle),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          ref
-                              .read(stockFilterProvider.notifier)
-                              .update((s) => s.copyWith(searchQuery: ''));
-                          ref
-                              .read(movementFilterProvider.notifier)
-                              .update((m) => m.copyWith(searchQuery: ''));
-                        },
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                filled: true,
-                fillColor: const Color(0xFFF8FAFC),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-              ),
-              onChanged: (val) {
-                ref
-                    .read(stockFilterProvider.notifier)
-                    .update((s) => s.copyWith(searchQuery: val));
-                ref
-                    .read(movementFilterProvider.notifier)
-                    .update((m) => m.copyWith(searchQuery: val));
-              },
+              ],
             ),
           ),
 

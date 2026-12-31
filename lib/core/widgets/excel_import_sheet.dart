@@ -513,83 +513,403 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
           }).toList()
         : _parsedRows;
 
+    final schemaColumns = ExcelImportValidator.columnsFor(
+      widget.entityType.schema,
+    );
+    final hasCategoryUnit =
+        widget.entityType == ImportEntityType.products ||
+        widget.entityType == ImportEntityType.inventory;
+
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // React ExcelImportModal header
               Row(
                 children: [
-                  const Icon(
-                    Icons.upload_file_rounded,
-                    color: AppColors.primary,
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Icon(
+                      Icons.table_chart_outlined,
+                      color: AppColors.textSecondary,
+                      size: 18,
+                    ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      widget.entityType.title,
-                      style: AppTypography.h4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Import ${widget.entityType.entityLabel}',
+                          style: AppTypography.h4,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          'Bulk import from Excel spreadsheet',
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close, size: 18),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              // 4-step indicator matching React ExcelImportModal
-              _buildStepIndicator(
-                currentStep: _submitting
-                    ? 3
-                    : _parsedRows.isNotEmpty
-                    ? 2
-                    : (_showPasteBox || _loadingFile ? 1 : 0),
-              ),
               const SizedBox(height: 10),
-              Text(
-                'Columns: ${widget.entityType.headers.join(', ')}',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.textSecondary,
+              // 4-step indicator matching React ExcelImportModal
+              Container(
+                padding: const EdgeInsets.only(bottom: 12),
+                decoration: const BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: AppColors.borderLight),
+                  ),
+                ),
+                child: _buildStepIndicator(
+                  currentStep: _submitting
+                      ? 3
+                      : _parsedRows.isNotEmpty
+                      ? 2
+                      : (_showPasteBox || _loadingFile ? 1 : 0),
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _downloadTemplate(asXlsx: true),
-                    icon: const Icon(Icons.table_view_outlined, size: 16),
-                    label: const Text('Template (.xlsx)'),
+              const SizedBox(height: 12),
+
+              // Template / Intro cards (hidden once rows are loaded into Preview)
+              if (_parsedRows.isEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderLight),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _downloadTemplate(asXlsx: false),
-                    icon: const Icon(Icons.description_outlined, size: 16),
-                    label: const Text('Template (.csv)'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.table_rows_outlined,
+                            size: 15,
+                            color: AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Required columns for ${widget.entityType.entityLabel}',
+                              style: AppTypography.captionBold.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        childAspectRatio: 5.0,
+                        mainAxisSpacing: 4,
+                        crossAxisSpacing: 6,
+                        children: [
+                          for (final col in schemaColumns)
+                            Row(
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: col.required
+                                        ? AppColors.error
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    col.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.caption.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (col.required)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.errorBg,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'REQ',
+                                      style: TextStyle(
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.error,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          if (hasCategoryUnit) ...[
+                            _matchColumnChip(
+                              label: 'Category',
+                              color: const Color(0xFF7C3AED),
+                              bg: const Color(0xFFF5F3FF),
+                            ),
+                            _matchColumnChip(
+                              label: 'Unit',
+                              color: const Color(0xFF2563EB),
+                              bg: const Color(0xFFEFF6FF),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (hasCategoryUnit) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F3FF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFDDD6FE)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.label_outline_rounded,
+                          size: 15,
+                          color: Color(0xFF7C3AED),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Smart Category & Unit Matching',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF5B21B6),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Add "Category" and "Unit" columns in your Excel. We automatically match them to your shop\'s categories and units.',
+                                style: AppTypography.caption.copyWith(
+                                  color: const Color(0xFF6D28D9),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.tonalIcon(
-                  onPressed: _loadingFile || _submitting ? null : _pickFile,
-                  icon: _loadingFile
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 15,
+                        color: Color(0xFFD97706),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Before you begin',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '• Download the sample template for the correct column structure\n'
+                              '• Fill in your data starting from Row 2 (Row 1 = headers)\n'
+                              '• Fields marked REQ must not be empty\n'
+                              '• Boolean fields: use true or false',
+                              style: AppTypography.caption.copyWith(
+                                color: const Color(0xFFB45309),
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textPrimary,
+                          side: const BorderSide(color: AppColors.border),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => _downloadTemplate(asXlsx: true),
+                        icon: const Icon(Icons.download_outlined, size: 16),
+                        label: const Text(
+                          'Download Sample Template (.xlsx)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                        side: const BorderSide(color: AppColors.border),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 11,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => _downloadTemplate(asXlsx: false),
+                      icon: const Icon(Icons.description_outlined, size: 15),
+                      label: const Text('.csv'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // Upload dropzone matching React ExcelImportModal upload step
+              InkWell(
+                onTap: _loadingFile || _submitting ? null : _pickFile,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: _parsedRows.isEmpty ? 20 : 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _selectedFileName != null
+                        ? AppColors.successBg.withValues(alpha: 0.45)
+                        : AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _selectedFileName != null
+                          ? AppColors.primary.withValues(alpha: 0.5)
+                          : AppColors.border,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_loadingFile)
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.folder_open_rounded),
-                  label: Text(
-                    _selectedFileName == null
-                        ? 'Choose .xlsx or .csv File'
-                        : 'Selected: $_selectedFileName',
+                      else
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Icon(
+                            _selectedFileName != null
+                                ? Icons.check_circle_outline
+                                : Icons.upload_file_outlined,
+                            size: 18,
+                            color: _selectedFileName != null
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _selectedFileName == null
+                                  ? 'Tap to upload spreadsheet'
+                                  : 'Selected: $_selectedFileName',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodySmall.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              _selectedFileName == null
+                                  ? 'Supports .xlsx, .xls and .csv files'
+                                  : 'Tap to change file',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -978,6 +1298,50 @@ class _ExcelImportSheetState extends ConsumerState<ExcelImportSheet> {
           ],
         );
       }),
+    );
+  }
+
+  Widget _matchColumnChip({
+    required String label,
+    required Color color,
+    required Color bg,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.caption.copyWith(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            'MATCH',
+            style: TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
