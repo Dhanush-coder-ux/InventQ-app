@@ -41,7 +41,9 @@ class _BatchManagerViewState extends State<BatchManagerView> {
     DateTime mfgDate = DateTime.now().subtract(const Duration(days: 5));
     DateTime expDate = DateTime.now().add(const Duration(days: 180));
     final qtyCtrl = TextEditingController(text: '10');
-    final costCtrl = TextEditingController(text: widget.defaultCostPrice.toStringAsFixed(0));
+    final costCtrl = TextEditingController(
+      text: widget.defaultCostPrice.toStringAsFixed(0),
+    );
     String? validationError;
 
     showModalBottomSheet(
@@ -76,7 +78,9 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                             Expanded(
                               child: Text(
                                 'Add New Inventory Batch',
-                                style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
+                                style: AppTypography.titleMedium.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             IconButton(
@@ -85,126 +89,150 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                             ),
                           ],
                         ),
-                  const Divider(),
-                  if (validationError != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.xs),
-                      decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      ),
-                      child: Text(
-                        validationError!,
-                        style: AppTypography.caption.copyWith(color: AppColors.error),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                  ],
-                  AppTextField(
-                    controller: batchNumCtrl,
-                    label: 'Batch Number *',
-                    hint: 'e.g. B-2024-001',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.calendar_today, size: 16),
-                          label: Text('Mfg: ${DateFormat('dd/MM/yy').format(mfgDate)}'),
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: mfgDate,
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime.now(),
-                            );
-                            if (picked != null) {
-                              setSheetState(() => mfgDate = picked);
+                        const Divider(),
+                        if (validationError != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(AppSpacing.xs),
+                            decoration: BoxDecoration(
+                              color: AppColors.error.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusSm,
+                              ),
+                            ),
+                            child: Text(
+                              validationError!,
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
+                        AppTextField(
+                          controller: batchNumCtrl,
+                          label: 'Batch Number *',
+                          hint: 'e.g. B-2024-001',
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                icon: const Icon(
+                                  Icons.calendar_today,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  'Mfg: ${DateFormat('dd/MM/yy').format(mfgDate)}',
+                                ),
+                                onPressed: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: mfgDate,
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime.now(),
+                                  );
+                                  if (picked != null) {
+                                    setSheetState(() => mfgDate = picked);
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.event_busy, size: 16),
+                                label: Text(
+                                  'Exp: ${DateFormat('dd/MM/yy').format(expDate)}',
+                                ),
+                                onPressed: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: expDate,
+                                    firstDate: DateTime.now().subtract(
+                                      const Duration(days: 365),
+                                    ),
+                                    lastDate: DateTime(2035),
+                                  );
+                                  if (picked != null) {
+                                    setSheetState(() => expDate = picked);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppTextField(
+                                controller: qtyCtrl,
+                                label: 'Batch Quantity *',
+                                keyboardType: TextInputType.number,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: AppTextField(
+                                controller: costCtrl,
+                                label: 'Cost Price (₹)',
+                                keyboardType: TextInputType.number,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        AppButton(
+                          text: 'Add Batch',
+                          variant: ButtonVariant.primary,
+                          onPressed: () {
+                            final bNum = batchNumCtrl.text.trim();
+                            if (bNum.isEmpty) {
+                              setSheetState(
+                                () => validationError =
+                                    'Batch number is required',
+                              );
+                              return;
                             }
+                            if (!expDate.isAfter(mfgDate)) {
+                              setSheetState(
+                                () => validationError =
+                                    'Expiry Date must be strictly after Manufacturing Date',
+                              );
+                              return;
+                            }
+                            final qty =
+                                double.tryParse(qtyCtrl.text.trim()) ?? 0;
+                            if (qty <= 0) {
+                              setSheetState(
+                                () => validationError =
+                                    'Quantity must be greater than 0',
+                              );
+                              return;
+                            }
+                            final cost =
+                                double.tryParse(costCtrl.text.trim()) ??
+                                widget.defaultCostPrice;
+
+                            final newBatch = ProductBatchModel(
+                              id: 'bat-${DateTime.now().millisecondsSinceEpoch}',
+                              batchNumber: bNum,
+                              mfgDate: mfgDate,
+                              expDate: expDate,
+                              initialQty: qty,
+                              currentQty: qty,
+                              costPrice: cost,
+                            );
+
+                            setState(() {
+                              _batches.add(newBatch);
+                            });
+                            widget.onBatchesChanged(_batches);
+                            Navigator.of(ctx).pop();
                           },
                         ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.event_busy, size: 16),
-                          label: Text('Exp: ${DateFormat('dd/MM/yy').format(expDate)}'),
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                              context: context,
-                              initialDate: expDate,
-                              firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                              lastDate: DateTime(2035),
-                            );
-                            if (picked != null) {
-                              setSheetState(() => expDate = picked);
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppTextField(
-                          controller: qtyCtrl,
-                          label: 'Batch Quantity *',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: AppTextField(
-                          controller: costCtrl,
-                          label: 'Cost Price (₹)',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    text: 'Add Batch',
-                    variant: ButtonVariant.primary,
-                    onPressed: () {
-                      final bNum = batchNumCtrl.text.trim();
-                      if (bNum.isEmpty) {
-                        setSheetState(() => validationError = 'Batch number is required');
-                        return;
-                      }
-                      if (!expDate.isAfter(mfgDate)) {
-                        setSheetState(() => validationError =
-                            'Expiry Date must be strictly after Manufacturing Date');
-                        return;
-                      }
-                      final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0;
-                      if (qty <= 0) {
-                        setSheetState(() => validationError = 'Quantity must be greater than 0');
-                        return;
-                      }
-                      final cost = double.tryParse(costCtrl.text.trim()) ?? widget.defaultCostPrice;
-
-                      final newBatch = ProductBatchModel(
-                        id: 'bat-${DateTime.now().millisecondsSinceEpoch}',
-                        batchNumber: bNum,
-                        mfgDate: mfgDate,
-                        expDate: expDate,
-                        initialQty: qty,
-                        currentQty: qty,
-                        costPrice: cost,
-                      );
-
-                      setState(() {
-                        _batches.add(newBatch);
-                      });
-                      widget.onBatchesChanged(_batches);
-                      Navigator.of(ctx).pop();
-                    },
-                  ),
-                ],
+                      ],
                     ),
                   ),
                 ),
@@ -231,13 +259,18 @@ class _BatchManagerViewState extends State<BatchManagerView> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Batch & Expiry Tracking (${_batches.length})',
-              style: AppTypography.titleSmall.copyWith(
-                fontWeight: FontWeight.bold,
-                color: AppColors.primaryDark,
+            Expanded(
+              child: Text(
+                'Batch & Expiry Tracking (${_batches.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.titleSmall.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryDark,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             TextButton.icon(
               icon: const Icon(Icons.add, size: 16),
               label: const Text('Add Batch'),
@@ -256,7 +289,9 @@ class _BatchManagerViewState extends State<BatchManagerView> {
             child: Center(
               child: Text(
                 'No batches added yet. Tap "Add Batch" to register stock with manufacturing & expiry dates.',
-                style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textSecondary,
+                ),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -266,7 +301,8 @@ class _BatchManagerViewState extends State<BatchManagerView> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _batches.length,
-            separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.xs),
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: AppSpacing.xs),
             itemBuilder: (context, index) {
               final b = _batches[index];
               return AppCard(
@@ -279,8 +315,8 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                       color: b.isExpired
                           ? AppColors.error
                           : b.isNearExpiry
-                              ? AppColors.warning
-                              : AppColors.primary,
+                          ? AppColors.warning
+                          : AppColors.primary,
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
@@ -294,7 +330,9 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                                   b.batchNumber,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold),
+                                  style: AppTypography.bodySmall.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: AppSpacing.xs),
@@ -311,7 +349,10 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                                   compact: true,
                                 )
                               else
-                                StatusBadge.product(isActive: true, compact: true),
+                                StatusBadge.product(
+                                  isActive: true,
+                                  compact: true,
+                                ),
                             ],
                           ),
                           const SizedBox(height: 2),
@@ -333,7 +374,11 @@ class _BatchManagerViewState extends State<BatchManagerView> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: AppColors.error,
+                      ),
                       onPressed: () => _removeBatch(index),
                     ),
                   ],

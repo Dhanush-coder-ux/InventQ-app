@@ -1078,7 +1078,10 @@ class PurchaseDtoMapper {
       if ((item.storageLocation ?? '').trim().isNotEmpty)
         'storage_location': item.storageLocation!.trim(),
       if (batches.isNotEmpty) 'batches': batches,
-      if (item.serialNumbers.isNotEmpty) 'serial_numbers': item.serialNumbers,
+      // Send serials inside the batch entry for batch+serial items so backend
+      // does not double-count top-level + batch serial_numbers (causes 422).
+      if (batches.isEmpty && item.serialNumbers.isNotEmpty)
+        'serial_numbers': item.serialNumbers,
     };
   }
 

@@ -104,25 +104,34 @@ class ApiBillingRepository implements IBillingRepository {
   }
 
   Map<String, dynamic> _cartItemPayload(CartItemModel item) {
-    if (item.qty <= 0 || item.qty != item.qty.roundToDouble()) {
+    if (item.qty <= 0) {
       throw ArgumentError(
-        'Order Service requires a positive whole quantity for ${item.name}.',
+        'Order Service requires a positive quantity for ${item.name}.',
       );
     }
     final serials = item.serialNumbers
         .where((s) => s.trim().isNotEmpty)
         .toList();
-    if (item.isSerialTracked && serials.length != item.qty.round()) {
+    if (item.isSerialTracked &&
+        (item.qty != item.qty.roundToDouble() ||
+            serials.length != item.qty.round())) {
       throw ArgumentError(
         'Select ${item.qty.round()} serial numbers for ${item.name}.',
       );
     }
+    // Flutter stores unitFactor as base-units-per-sub-unit (e.g. 0.001 for 'g'),
+    // while Order Service expects sub-units-per-base-unit (e.g. 1000 for 'g').
+    final backendUnitFactor = item.unitFactor > 0
+        ? ((1.0 / item.unitFactor) * 1000000).round() / 1000000.0
+        : 1.0;
     return {
       'product_id': item.inventoryId,
       if (item.variantId?.isNotEmpty == true) 'variant_id': item.variantId,
       if (item.batchNumber?.isNotEmpty == true) 'batch_name': item.batchNumber,
       'serial_numbers': serials,
-      'qty': item.qty.round(),
+      'qty': item.qty % 1 == 0 ? item.qty.round() : item.qty,
+      if (item.unit.trim().isNotEmpty) 'unit': item.unit.trim(),
+      'unit_factor': backendUnitFactor,
       'discount_enabled': !item.sellAtMrp && item.productDiscountEnabled,
       'sell_at_mrp': item.sellAtMrp,
       'expected_unit_price': item.qty <= 0
